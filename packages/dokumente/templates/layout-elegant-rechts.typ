@@ -54,9 +54,9 @@
 #if d.at("logo", default: none) != none {
   place(top + if look.logoLeft { left } else { right }, dx: if look.logoLeft { 0mm } else { 200mm - (210mm - rechts-rand) }, logo-bild(d.logo, d.author, look.logoHeight * 1mm, look.logoWidth * 1mm))
 }
-#place(top + left, dx: spiegel.anschrift, dy: 45mm - oben, box(width: 80mm, height: 45mm, {
+#place(top + left, dx: spiegel.anschrift, dy: 45mm - oben, box(width: 80mm, height: 45mm, context {
   set block(spacing: 0pt)
-  box(height: 17.7mm, width: 80mm, align(bottom, pad(bottom: 2mm, text(size: 7pt, fill: muted, d.senderLine))))
+  box(height: 17.7mm - anschrift-hub(d.recipient), width: 80mm, align(bottom, pad(bottom: 2mm, text(size: 7pt, fill: muted, d.senderLine))))
   set par(leading: 0.5em)
   d.recipient.join(linebreak())
 }))
@@ -94,6 +94,7 @@
       if tag != none { parts.push(text(size: 7.8pt, fill: muted, emph(zellentext(tag)))) }
       if itemNumbers and item != "" { parts.push(text(size: 7.8pt, fill: muted, zellentext(cols.at("itemNumber", default: "Art.-Nr.") + " " + item))) }
       parts.push(zellentext(l.description))
+      parts = mit-bild(l, parts, 1.2mm)
       let detail = l.at("detail", default: none)
       if detail != none { parts.push(text(size: 8.3pt, fill: muted, zellenbloecke(l.detailBlocks, footer-wrap, run-style))) }
       let discount = l.at("discount", default: none)

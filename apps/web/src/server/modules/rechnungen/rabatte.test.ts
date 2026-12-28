@@ -94,7 +94,8 @@ describe.skipIf(!testDatabaseUrl)("Rabatte (Postgres)", () => {
   it("behält den eingefügten Kundenrabatt in Entwurf, Rechnung und XML auch nach einer Änderung am Artikel", async () => {
     await setup("SKR03", "ist");
     const { createArticle, updateArticle, editorArticles } = await import("../stammdaten/index.ts");
-    const { emptyLine, lineWithArticle, parseLine } = await import("../../../lib/editor-lines.ts");
+    const { emptyLine, parseLine } = await import("../../../lib/editor-lines.ts");
+    const { lineWithArticle } = await import("../../../lib/artikel-position.ts");
     const artikel = { description: "Wartung", unit: "Std.", unitPrice: 20_000, taxRate: 1900 as const };
     const { id } = await createArticle(actor, artikel, [{ contactId, discount: { kind: "prozent", value: 1000 } }]);
     const position = async () => {

@@ -1,5 +1,5 @@
 {
-  "id": "c3d8c3ef-0b8d-46ee-af5e-4f0f93b8787e",
+  "id": "cf5f3c46-7734-4265-bd5c-c8ffc0b360f6",
   "prevId": "156d243f-a176-4254-962b-1280d14ce90e",
   "version": "7",
   "dialect": "postgresql",
@@ -7014,6 +7014,13 @@
         },
         "funktion": {
           "name": "funktion",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "''"
+        },
+        "abteilung": {
+          "name": "abteilung",
           "type": "text",
           "primaryKey": false,
           "notNull": true,
@@ -28331,12 +28338,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "sevdesk_id": {
-          "name": "sevdesk_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
         "archived_at": {
           "name": "archived_at",
           "type": "timestamp with time zone",
@@ -28484,15 +28485,7 @@
         }
       },
       "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "text_blocks_sevdesk_id_unique": {
-          "name": "text_blocks_sevdesk_id_unique",
-          "nullsNotDistinct": false,
-          "columns": [
-            "sevdesk_id"
-          ]
-        }
-      },
+      "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {
         "text_blocks_kind": {

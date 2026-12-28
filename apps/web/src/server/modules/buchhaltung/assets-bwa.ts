@@ -1,10 +1,11 @@
-import { nutztHandelsplan, type BwaAnlagenJahr, type BwaFahrzeugJahr } from "@haben/core";
+import { nutztHandelsplan, type BwaAnlagenJahr, type BwaFahrzeugJahr, wirtschaftsjahrNummer } from "@haben/core";
 import { asc } from "drizzle-orm";
 import { db, schema, type Db, type Tx } from "../../db/index.ts";
 import { loadCompany } from "../stammdaten/index.ts";
 import { withdrawalForYear } from "./asset-entnahme.ts";
 import { kleinunternehmerInYear } from "./asset-kleinunternehmer.ts";
 import { bookedYears, privateUseForYear } from "./assets.ts";
+import { withAdditions } from "./asset-nachtrag.ts";
 import { scheduleOf } from "./asset-plan.ts";
 import { iabHerabsetzungen } from "./iab.ts";
 import { vehicleBookedYears, vehicleUseForYear } from "./leased-vehicles.ts";
@@ -16,7 +17,7 @@ import { vehicleBookedYears, vehicleUseForYear } from "./leased-vehicles.ts";
  */
 
 export async function anlagenFuerBwa(jahre: readonly number[], q: Db | Tx = db): Promise<BwaAnlagenJahr[]> {
-  const assets = await q.select().from(schema.assets).orderBy(asc(schema.assets.acquisitionDate), asc(schema.assets.name));
+  const assets = await withAdditions(q, await q.select().from(schema.assets).orderBy(asc(schema.assets.acquisitionDate), asc(schema.assets.name)));
   if (assets.length === 0) return [];
   const ids = assets.map((a) => a.id);
   const gebucht = await bookedYears(ids, q);
@@ -50,6 +51,7 @@ export async function anlagenFuerBwa(jahre: readonly number[], q: Db | Tx = db):
         sonderAfa: row?.specialDepreciation ?? 0,
         restbuchwert: row?.disposal ?? 0,
         privatnutzung: (privat?.months ?? []).map((monat, i) => ({ monat, entnahme: privat!.byMonth[i]!.withdrawal, ust: privat!.byMonth[i]!.vat })),
+        additions: asset.additions.filter((a) => wirtschaftsjahrNummer(a.date, beginnMonat) === jahr),
         entnahme: entnahme ? { wert: entnahme.value, ust: entnahme.umsatz.vat } : null,
       });
     }

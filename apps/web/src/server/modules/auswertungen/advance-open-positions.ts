@@ -1,4 +1,5 @@
 import { advanceReceivablesAt } from "../rechnungen/index.ts";
+import { daysBetween } from "./raten-posten.ts";
 import type { OpenPosition } from "./reports.ts";
 
 /** Die vorhandenen OPOS-Karten verwenden dieselbe Stichtagsgrenze wie Abgleich und Restlaufzeiten. */
@@ -14,7 +15,7 @@ export async function advanceOpenPositions(today: string) {
         dueDate: p.dueDate,
         gross: p.gross,
         open: p.open,
-        daysOverdue: Math.round((Date.parse(`${today}T00:00:00Z`) - Date.parse(`${p.dueDate}T00:00:00Z`)) / 86_400_000),
+        daysOverdue: daysBetween(p.dueDate, today),
         balanceKind: p.kind,
       }),
     )

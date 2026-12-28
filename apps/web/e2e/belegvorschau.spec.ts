@@ -206,8 +206,9 @@ test("Rechnungen: Fenster mit Rechnungsdaten, am Handy bedienbar", async ({ page
   await page.setViewportSize(HANDY);
   await gehe(page, "/rechnungen");
   const liste = page.getByRole("region", { name: "Rechnungsliste" });
+  // Festgeschriebene Rechnung öffnen (kein flüchtiger Entwurf eines parallelen mit-daten-Tests)
   await liste
-    .getByRole("button", { name: /^Vorschau von / })
+    .getByRole("button", { name: /^Vorschau von .*, (?!Entwurf$)/ })
     .first()
     .click();
   await expect(page.getByRole("dialog").getByRole("region", { name: "Rechnungsdaten" })).toContainText("%");

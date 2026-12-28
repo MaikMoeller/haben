@@ -95,6 +95,24 @@ describe("Beleg-Menü: Als Vorlage anlegen (#3298)", () => {
     expect(label(null)).toBe("Zur Rechnung");
   });
 
+  it("„An Kunden weiterberechnen“ nur für Inhaber, mit „Rechnungen schreiben“ und solange vom Aufwand etwas frei ist (#1519)", () => {
+    const weiterberechnen = vi.fn();
+    const mit = (cost: number | null, vergeben: number, head: Partial<BelegHeadState> = {}) =>
+      punkte(angaben({ rest: { weiterberechnung: { cost, recharges: vergeben > 0 ? [{ costCents: vergeben }] : [], fromReplaced: [] } } }), {
+        ...kopf(),
+        weiterberechnen,
+        ...head,
+      }).find((i) => i.key === "weiterberechnen");
+    mit(9_000, 5_000)?.onSelect?.();
+    expect(weiterberechnen).toHaveBeenCalledOnce();
+    expect(mit(9_000, 9_000)).toBeUndefined();
+    // Storniert oder ohne eigenen Aufwand (etwa ein Anlagegut): keine Grenze, also nichts anzubieten
+    expect(mit(null, 0)).toBeUndefined();
+    expect(mit(9_000, 0, { inhaber: false })).toBeUndefined();
+    expect(mit(9_000, 0, { weiterberechnen: null })).toBeUndefined();
+    expect(punkte(angaben({ rest: { weiterberechnung: null } }), { ...kopf(), weiterberechnen }).some((i) => i.key === "weiterberechnen")).toBe(false);
+  });
+
   it("zeigt ihn nicht, wer nicht buchen darf", () => {
     expect(punkte(angaben(), kopf(false)).some((i) => i.key === "vorlage")).toBe(false);
   });

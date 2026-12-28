@@ -2,11 +2,12 @@ import { tabTitel } from "../../lib/tab-titel.ts";
 import { currentYear } from "@haben/core";
 import { Link, createFileRoute } from "@tanstack/react-router";
 import { useState, type MouseEvent } from "react";
+import { DatevExportStand } from "../../components/DatevExportStand.tsx";
 import { Icon } from "../../components/Icon.tsx";
 import { NoticeBanner } from "../../components/NoticeBanner.tsx";
 import { TwoFactorCard } from "../../components/TwoFactorCard.tsx";
 import { PasskeysCard } from "../../components/PasskeysCard.tsx";
-import { downloadFrom } from "../../lib/download.ts";
+import { EXPORT_HEADER, downloadFrom } from "../../lib/download.ts";
 import { formatDateTime } from "../../lib/format.ts";
 import { useAction } from "../../lib/use-action.ts";
 import { getSteuerberatungStart } from "../../server/functions/zugang.ts";
@@ -118,13 +119,15 @@ function Aenderungen({ data }: { data: Data["aenderungen"] }) {
 function Exporte({ years }: { years: number[] }) {
   const [year, setYear] = useState(() => currentYear());
   const { wirtschaftsjahrBeginn, wirtschaftsjahr } = Route.useRouteContext();
+  const [exporte, setExporte] = useState(0);
   const { notice, setNotice, run } = useAction();
   // Über fetch, damit eine Ablehnung (etwa neue Personenkonten, die nur der Inhaber festschreibt) hier lesbar erscheint (#452),
-  // ebenso Nummern, die im Belegfeld 1 zusammenfallen (#675)
+  // ebenso Nummern, die im Belegfeld 1 zusammenfallen (#675). Öffnet der Inhaber die Seite, zählt sein Download als Export (#4056)
   function onDatev(event: MouseEvent<HTMLAnchorElement>) {
     event.preventDefault();
     void run(async () => {
-      const hinweis = await downloadFrom(`/api/datev/${year}`, `EXTF_Buchungsstapel_${year}.csv`);
+      const hinweis = await downloadFrom(`/api/datev/${year}`, `EXTF_Buchungsstapel_${year}.csv`, { [EXPORT_HEADER]: "1" });
+      setExporte((n) => n + 1);
       if (hinweis) setNotice({ tone: "info", text: hinweis });
     });
   }
@@ -161,6 +164,7 @@ function Exporte({ years }: { years: number[] }) {
         </a>
       </div>
       <NoticeBanner notice={notice} />
+      <DatevExportStand year={year} period="jahr" exporte={exporte} />
     </section>
   );
 }

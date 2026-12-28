@@ -1,8 +1,9 @@
 import type postgres from "postgres";
 
 /** Arten, die eine Migration nach 0480 mit ihrem ersten Format anlegt (geleaste_fahrzeuge_trigger: leased_vehicle_years, #3085;
- * bank_kontoauszuege_trigger: Kontoauszüge, #2546) */
-const SPAETERE_ARTEN = ["leased_vehicle_years", "bank_statements", "bank_statement_cancellations"];
+ * bank_kontoauszuege_trigger: Kontoauszüge, #2546; fahrtenbuch_trigger und fahrtenbuch_buchungen_trigger: Fahrten und gebuchter
+ * Privatanteil, #1092) */
+const SPAETERE_ARTEN = ["leased_vehicle_years", "bank_statements", "bank_statement_cancellations", "trips", "trip_log_postings"];
 
 /**
  * Für Tests, die die Einträge der Migrationen im Audit-Log zählen: wie viele Siegelformate 0480 vor dem Hinweis auf die

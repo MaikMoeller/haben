@@ -208,6 +208,7 @@ export function InvoiceCurrencyFields({ editor }: { editor: InvoiceEditorModel }
   const {
     currency,
     currencyCode,
+    error,
     exchangeRate,
     exchangeRateDate,
     foreign,
@@ -223,7 +224,7 @@ export function InvoiceCurrencyFields({ editor }: { editor: InvoiceEditorModel }
   const withRate = !quote;
   return (
     <>
-      <Field label="Währung" describedBy={foreign ? "invoice-currency-hint" : undefined}>
+      <Field label="Währung" error={error("currency")} describedBy={foreign ? "invoice-currency-hint" : undefined}>
         {(control) => <WaehrungFeld {...control} value={currency} onChange={touch(setCurrency)} />}
       </Field>
       {foreign && withRate && (

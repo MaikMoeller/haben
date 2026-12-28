@@ -16,7 +16,7 @@ import {
 import { and, eq, inArray, isNotNull } from "drizzle-orm";
 import { OHNE_KONTAKT, type KundenZahl } from "../../../lib/kunden-auswahl.ts";
 import { db, schema, type Db, type Tx } from "../../db/index.ts";
-import { invoiceLosses, invoicePaymentDates, listInvoices } from "../rechnungen/index.ts";
+import { invoiceLosses, invoicePaymentDates, listInvoices, ratenplaeneFor } from "../rechnungen/index.ts";
 
 /*
  * Auswertungen › Kunden (#1384, #3181): Rangliste nach Umsatz mit Status, Abhängigkeit von den größten Kunden und
@@ -59,15 +59,20 @@ const anteil = (teil: number, summe: number): BasisPoints => (summe > 0 ? roundH
 
 /**
  * Zahlungsdauer je bezahlter Rechnung (`zahlungsdauerRechnung`) aus den Zahlungseingängen mit Tag und Betrag. Rechnungen
- * ohne Eingang, etwa durch Verrechnung oder Ausbuchung ganz erledigt, haben keine Dauer und fehlen.
+ * ohne Eingang, etwa durch Verrechnung oder Ausbuchung ganz erledigt, haben keine Dauer und fehlen. Auch Rechnungen mit
+ * Ratenzahlung (#4065) fehlen: Gemessen an der Rechnung wäre jede Rate zu spät, vereinbart war sie so.
  */
 export async function zahlungsdauern(rechnungen: { id: string }[], q: Db | Tx = db): Promise<Map<string, RechnungsDauer>> {
   const zahlungen = await invoicePaymentDates(
     rechnungen.map((i) => i.id),
     q,
   );
+  const raten = await ratenplaeneFor(
+    rechnungen.map((i) => i.id),
+    q,
+  );
   const dauern = new Map<string, RechnungsDauer>();
-  for (const i of rechnungen) {
+  for (const i of rechnungen.filter(({ id }) => !raten.has(id))) {
     // Bei einer ersetzten Rechnung rechnen Datum und Frist der ursprünglichen, die der Kunde bezahlt hat
     const stand = zahlungen.get(i.id);
     const dauer = stand && zahlungsdauerRechnung({ issueDate: stand.issueDate, dueDate: stand.dueDate, zahlungen: stand.zahlungen });

@@ -13,6 +13,7 @@ export function RechnungAngaben({ data, cancelled }: { data: Detail; cancelled: 
   const { invoice, corrects } = data;
   const { factoring } = invoice;
   const buyer = invoice.buyer as { name: string } | null;
+  const kaution = data.lines.reduce((summe, line) => summe + (line.kaution ? line.net : 0), 0);
   const schreiben = useBereichAktiv("rechnungserstellung");
   return (
     <section className="card" aria-labelledby="facts-heading">
@@ -32,7 +33,8 @@ export function RechnungAngaben({ data, cancelled }: { data: Detail; cancelled: 
             </>
           ) : (
             <>
-              <dt>Fällig</dt>
+              {/* Mit Raten (#4065) gelten deren Termine, sie stehen in der Karte „Ratenzahlung“ */}
+              <dt>{data.statusFacts?.raten ? "Fällig laut Rechnung" : "Fällig"}</dt>
               <dd>{formatDate(invoice.dueDate)}</dd>
             </>
           ))}
@@ -54,6 +56,12 @@ export function RechnungAngaben({ data, cancelled }: { data: Detail; cancelled: 
         <dd className="amount">{formatEuro(invoice.net)}</dd>
         <dt>Umsatzsteuer</dt>
         <dd className="amount">{formatEuro(invoice.tax)}</dd>
+        {kaution !== 0 && (
+          <>
+            <dt>Kaution (ohne Umsatzsteuer)</dt>
+            <dd className="amount">{formatEuro(kaution)}</dd>
+          </>
+        )}
         <dt>Brutto</dt>
         <dd className="amount" style={{ fontWeight: 600 }}>
           {formatEuro(invoice.gross)}

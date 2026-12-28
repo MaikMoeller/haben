@@ -1,6 +1,6 @@
 import type postgres from "postgres";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
+import { altbestandSchreiben, leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
 import { today } from "../../today.ts";
 import { mitKontierung } from "../belege/test-kontierung.ts";
 
@@ -245,7 +245,7 @@ describe.skipIf(!testDatabaseUrl)("REST-API: Belege ändern und buchen (#439, Po
     });
 
     it("bucht einen Beleg mit mehreren Anlagegütern und nennt jede entstandene Anlage (#1469)", async () => {
-      const t = await token(["belege:bearbeiten", "belege:buchen"]);
+      const t = await token(["belege:bearbeiten", "belege:buchen", "anlagen:lesen"]);
       const id = await beleg();
       const automat = { name: "Automat", kind: "sonstiges", method: "linear", usefulLifeMonths: 60 };
       const leser = { name: "Akzeptor", kind: "sonstiges", method: "gwg", usefulLifeMonths: null };
@@ -259,6 +259,15 @@ describe.skipIf(!testDatabaseUrl)("REST-API: Belege ändern und buchen (#439, Po
       expect(geaendert.status).toBe(200);
       expect(geaendert.json).toMatchObject({ asset: automat, furtherAssets: [leser], issues: [], assetId: null, assetIds: [] });
       expect((geaendert.json!.lines as { assetNumber: number }[]).map((l) => l.assetNumber)).toEqual([1, 1, 2]);
+
+      // Eine vorhandene Anlage (#3938) bestimmt Name, Art und Abschreibung selbst; eine unbekannte lehnt Haben ab
+      const [vorhandene] =
+        await sql`insert into assets (name, kind, method, account, acquisition_date, cost, useful_life_months, opening_date, opening_book_value)
+        values ('Drehbank', 'sonstiges', 'linear', '0490', '2024-01-15', 100000, 60, '2026-01-01', 60000) returning id`;
+      const zu = async (assetId: string) => send(t, "PATCH", `/belege/${id}`, { version: await version(t, id), asset: { ...automat, assetId } });
+      expect((await zu(vorhandene!.id)).json).toMatchObject({ asset: { name: "Drehbank", usefulLifeMonths: 60, assetId: vorhandene!.id } });
+      expect((await zu("00000000-0000-4000-8000-000000000000")).status).toBe(422);
+      expect((await send(t, "PATCH", `/belege/${id}`, { version: await version(t, id), asset: automat })).json).toMatchObject({ asset: automat });
 
       // Ohne lines und furtherAssets bleibt die Zuordnung, wie sie gespeichert ist
       const notiz = await send(t, "PATCH", `/belege/${id}`, { version: await version(t, id), note: "Sammelrechnung" });
@@ -1092,7 +1101,7 @@ describe.skipIf(!testDatabaseUrl)("REST-API: Belege ändern und buchen (#439, Po
       const gemeldet = `insert into vat_returns (year, month, status, source, sent_at, locked_at) values (2026, 9, 'sent', 'manuell', now(), now())`;
       const gmbh = "update company set rechtsform = 'gmbh'";
       const klein = "update company set kleinunternehmer = true";
-      type Fall = [string, Record<string, unknown>, [string, RegExp][], { firma?: string; danach?: string }?];
+      type Fall = [string, Record<string, unknown>, [string, RegExp][], { firma?: string; danach?: string; altbestand?: string }?];
       it.each<Fall>([
         ["Anlage ohne Angaben", { category: "anlage", ...netto(150_000) }, [["asset", /^Angaben zur Anlage fehlen$/]]],
         [
@@ -1208,7 +1217,7 @@ describe.skipIf(!testDatabaseUrl)("REST-API: Belege ändern und buchen (#439, Po
             ["lines", /^Ein Privatanteil mit Aufteilung/],
             ["lines", /^Fremdwährung mit Aufteilung/],
           ],
-          { danach: "update documents set private_share = 20" },
+          { altbestand: "update documents set private_share = 20" },
         ],
         [
           "Aufteilung mit Plus und Minus im selben Satz",
@@ -1240,6 +1249,8 @@ describe.skipIf(!testDatabaseUrl)("REST-API: Belege ändern und buchen (#439, Po
         if (umstand.firma) await sql.unsafe(umstand.firma);
         const id = await beleg(felder as Partial<Eingabe>);
         if (umstand.danach) await sql.unsafe(umstand.danach);
+        const { altbestand } = umstand;
+        if (altbestand) await altbestandSchreiben(sql, (tx) => tx.unsafe(altbestand));
         const t = await token(["belege:buchen"]);
         const antwort = await send(t, "POST", `/belege/${id}/buchen`, { version: await version(t, id) });
         expect(antwort.status).toBe(422);
@@ -1295,5 +1306,39 @@ describe.skipIf(!testDatabaseUrl)("REST-API: Belege ändern und buchen (#439, Po
       expect(abgelehnt.json!.error!.issues).toEqual([{ path: "", message: abgelehnt.json!.error!.message }]);
       expect(await journal(id)).toEqual([]);
     });
+  });
+
+  it("wählt eine vorhandene Anlage nur mit anlagen:lesen; eine schon gewählte bleibt ohne das Recht änderbar (#3938)", async () => {
+    const buchhaltung = await import("../buchhaltung/index.ts");
+    const { id: assetId } = await buchhaltung.createAsset(
+      actor,
+      buchhaltung.assetInputSchema.parse({
+        name: "Prototyp",
+        kind: "sonstiges",
+        method: "linear",
+        usefulLifeMonths: 156,
+        acquisitionDate: "2024-01-15",
+        cost: 130_000,
+        openingDate: "2026-01-01",
+        openingBookValue: 110_000,
+        disposalDate: null,
+        note: "",
+      }),
+    );
+    const id = await beleg({ category: "anlage", asset: { name: "Kühler", kind: "sonstiges", method: "linear", usefulLifeMonths: 60 } });
+    const nurBelege = await token(["belege:bearbeiten"]);
+    const asset = { name: "Kühler", kind: "sonstiges", method: "linear", usefulLifeMonths: 60, assetId };
+    const patch = async (t: string, felder: object) => {
+      const { json } = await send(nurBelege, "GET", `/belege/${id}`);
+      return send(t, "PATCH", `/belege/${id}`, { version: json!.version, ...felder });
+    };
+    const verweigert = await patch(nurBelege, { asset });
+    expect(verweigert).toMatchObject({ status: 403, json: { error: { code: "forbidden", message: expect.stringContaining("anlagen:lesen") } } });
+    expect(JSON.stringify(verweigert.json)).not.toContain("Prototyp");
+    expect(await patch(await token(["belege:bearbeiten", "anlagen:lesen"]), { asset })).toMatchObject({
+      status: 200,
+      json: { asset: { assetId, name: "Prototyp" } },
+    });
+    expect((await patch(nurBelege, { asset, note: "geprüft" })).status).toBe(200);
   });
 });

@@ -1,28 +1,18 @@
-import { compactIban } from "@haben/core";
-import { eq, sql } from "drizzle-orm";
+import { bekannteIbans } from "@haben/core";
+import { eq } from "drizzle-orm";
 import { db, schema } from "../../db/index.ts";
+import { belegMitAuslesung } from "./auslesung-merker.ts";
+import { girocodeAus } from "./girocode-vorschlag.ts";
 import { supplierSuggestion } from "./lieferantenvorschlag.ts";
 
-/** Von der KI gelesene IBAN, die von der des Kontakts abweicht; beide ohne Leerzeichen */
+/** IBAN aus KI oder GiroCode, die der Kontakt nicht kennt; alle ohne Leerzeichen */
 export interface KiIbanAbweichung {
-  kontaktIban: string;
+  /** Aktive Bankverbindungen des Kontakts, die bevorzugte zuerst (#915) */
+  kontaktIbans: string[];
   geleseneIban: string;
   /** Wörtlicher Ausschnitt des Belegs, in dem die IBAN steht, wenn die KI ihn nennt */
   fundstelle: string | null;
-}
-
-/**
- * Der Beleg, dessen Auslesung gilt: er selbst, nach „Neu erfassen“ (reenterDocument) der stornierte Vorgänger, auch über
- * mehrere Schritte. Die Neuerfassung nutzt dieselbe Datei, aber ohne deren Auslesung; liest die KI sie neu aus, gilt die
- * neue. `union` statt `union all` beendet die Suche auch, falls sich Belege im Kreis ersetzen.
- */
-async function belegMitAuslesung(documentId: string): Promise<string | null> {
-  const [zeile] = await db.execute<{ id: string }>(sql`with recursive kette(id, vorgaenger, ausgelesen) as (
-    select id, replaces_document_id, extraction is not null from documents where id = ${documentId}
-    union select d.id, d.replaces_document_id, d.extraction is not null
-      from kette join documents d on d.id = kette.vorgaenger where not kette.ausgelesen
-  ) select id from kette where ausgelesen`);
-  return zeile?.id ?? null;
+  ausGirocode?: true;
 }
 
 /**
@@ -33,15 +23,20 @@ async function belegMitAuslesung(documentId: string): Promise<string | null> {
  */
 export async function kiIbanAbweichung(documentId: string): Promise<KiIbanAbweichung | null> {
   const [kontakt] = await db
-    .select({ iban: schema.contacts.iban })
+    .select({ iban: schema.contacts.iban, bankverbindungen: schema.contacts.bankverbindungen })
     .from(schema.documents)
     .innerJoin(schema.contacts, eq(schema.contacts.id, schema.documents.supplierContactId))
     .where(eq(schema.documents.id, documentId));
-  const kontaktIban = compactIban(kontakt?.iban ?? "");
-  if (kontaktIban === "") return null;
+  const kontaktIbans = bekannteIbans(kontakt ?? {});
+  if (kontaktIbans.length === 0) return null;
   const quelle = await belegMitAuslesung(documentId);
   if (!quelle) return null;
-  const { iban: gelesen } = await supplierSuggestion(quelle);
-  if (gelesen?.source !== "ki" || !gelesen.valid || gelesen.iban === kontaktIban) return null;
-  return { kontaktIban, geleseneIban: gelesen.iban, fundstelle: gelesen.fundstelle };
+  const { iban: gelesen } = await supplierSuggestion(quelle.id);
+  if (gelesen?.source === "ki" && gelesen.valid && !kontaktIbans.includes(gelesen.iban)) {
+    return { kontaktIbans, geleseneIban: gelesen.iban, fundstelle: gelesen.fundstelle };
+  }
+  // Auch wenn die KI das bekannte Konto nennt, kann der aufgedruckte Code ein anderes enthalten.
+  const code = girocodeAus(quelle);
+  if (!code || kontaktIbans.includes(code.iban)) return null;
+  return { kontaktIbans, geleseneIban: code.iban, fundstelle: null, ausGirocode: true };
 }

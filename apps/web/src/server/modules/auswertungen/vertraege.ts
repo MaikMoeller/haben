@@ -2,6 +2,7 @@ import {
   betriebeAktiv,
   computeInvoiceTotals,
   dauerbelegKosten,
+  kuendigungstermin,
   ordneBetriebeZu,
   ordneVertraege,
   vertragEndetBald,
@@ -35,6 +36,8 @@ interface Vertrag {
   nextDate: string;
   endDate: string | null;
   endetBald: boolean;
+  /** Der nächste Kündigungstermin (#4050); null ohne Angaben zur Laufzeit */
+  kuendigung: { kuendigenBis: string; vertragsende: string; erledigt: boolean } | null;
 }
 
 export interface EinnahmenVertrag extends Vertrag {
@@ -60,10 +63,11 @@ export interface VertragsBericht {
 
 type Laufend = Pick<Vertrag, "name" | "recurrence" | "betrag" | "nextDate" | "endDate">;
 
-const mitMonat = <V extends Laufend>(vertrag: V, heute: string) => ({
+const mitMonat = <V extends Laufend>(vertrag: V, vorlage: Parameters<typeof kuendigungstermin>[0], heute: string) => ({
   ...vertrag,
   monat: vertragswert([vertrag]).monat,
   endetBald: vertragEndetBald(vertrag.endDate, heute),
+  kuendigung: kuendigungstermin(vorlage, heute),
 });
 
 async function einnahmenVertraege(heute: string, standardprofil: string | null): Promise<EinnahmenVertrag[]> {
@@ -80,6 +84,7 @@ async function einnahmenVertraege(heute: string, standardprofil: string | null):
         betrag: computeInvoiceTotals(vorlage.lines, vorlage.priceMode).net,
         markenprofilId: vorlage.letterheadProfileId ?? contactLetterheadProfileId ?? standardprofil,
       },
+      { ...vorlage, endDate },
       heute,
     ),
   );
@@ -105,7 +110,7 @@ async function ausgabenVertraege(heute: string): Promise<AusgabenVertrag[]> {
     if (betrieblich === 0 && privat !== 0) return [];
     const { id, name, supplierName: lieferant, recurrence, nextDate, endDate } = vorlage;
     const amounts = vorlage.amounts.map(({ category }) => ({ category }));
-    return [mitMonat({ id, name, lieferant, recurrence, nextDate, endDate, betrag: betrieblich, privat, amounts }, heute)];
+    return [mitMonat({ id, name, lieferant, recurrence, nextDate, endDate, betrag: betrieblich, privat, amounts }, vorlage, heute)];
   });
   return ordneVertraege(vertraege, heute);
 }

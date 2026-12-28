@@ -117,6 +117,7 @@ describe.skipIf(!testDatabaseUrl)("Vorlage aus einem Beleg (Postgres, #3298)", (
       startDate: "2027-01-01",
       endDate: null,
       dueDays: 0,
+      laufzeit: { minTermEnd: null, renewalMonths: null, noticePeriod: null },
     });
   });
 

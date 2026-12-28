@@ -7,6 +7,7 @@ import { loadCompany } from "../stammdaten/index.ts";
 import { kleinunternehmerInYear } from "./asset-kleinunternehmer.ts";
 import { privateUseForYear } from "./assets.ts";
 import type { LeasedVehicleInput } from "./leased-vehicle-schema.ts";
+import { assertNoTripLogPosting } from "./trip-log-postings.ts";
 
 /*
  * Gemietete und geleaste Fahrzeuge mit Privatnutzung (#3085): dieselbe Rechnung wie ein Firmenwagen im Anlagenverzeichnis
@@ -117,6 +118,8 @@ export async function updateLeasedVehicle(actor: string, id: string, input: Leas
     const lastBooked = years.length ? Math.max(...years) : null;
     if (lastBooked === null) await assertPrivateUseAllowed(tx);
     const values = lastBooked === null ? input : bookedValues(vehicle, input, lastBooked);
+    const onePercentIn = (year: number) => vehicleUseForYear({ ...vehicle, ...values }, year).withdrawal !== 0;
+    await assertNoTripLogPosting(tx, { leasedVehicleId: id }, "die 1-%-Regel gilt", onePercentIn);
     const [updated] = await tx
       .update(schema.leasedVehicles)
       .set({ ...values, updatedAt: new Date() })
@@ -151,6 +154,7 @@ export async function deleteLeasedVehicle(actor: string, id: string): Promise<vo
     if (((await vehicleBookedYears(tx)).get(id) ?? []).length > 0) {
       throw new LeasedVehicleUserError("Für das Fahrzeug ist schon gebucht; es kann nicht mehr gelöscht werden.");
     }
+    await assertNoTripLogPosting(tx, { leasedVehicleId: id }, "du das Fahrzeug löschst");
     await tx.delete(schema.leasedVehicles).where(eq(schema.leasedVehicles.id, id));
   });
 }

@@ -1,12 +1,10 @@
 import { describe, expect, it } from "vitest";
+import { articleDiscount, insertCatalogLine, lineWithArticle } from "./artikel-position.ts";
 import {
-  articleDiscount,
   articleTexts,
-  insertCatalogLine,
   updateEditorLine,
   emptyLine,
   linesInLanguage,
-  lineWithArticle,
   nullPosition,
   parseLine,
   positionenFehler,
@@ -285,5 +283,40 @@ describe("Positionen zu 0,00 € (#2430)", () => {
     expect(nullPosition(geparst("0,001", "4,99"))).toBe(true); // 0,499 Cent → 0
     expect(nullPosition(geparst("0,001", "5,00"))).toBe(false); // 0,5 Cent → 1 Cent
     expect(nullPosition(geparst("0,001", "-5,00"))).toBe(false); // −0,5 Cent → −1 Cent
+  });
+});
+
+describe("Kaution (#1664)", () => {
+  const kaution = { ...zeile({ ...gueltig, unitPrice: "200,00", discount: "5 %", arbeitskosten: true }), kaution: true };
+
+  it("rechnet mit 0 %, ohne Rabatt und Arbeitskosten; der Steuersatz bleibt für den Weg zurück stehen", () => {
+    expect(parseLine(kaution)).toMatchObject({ kaution: true, taxRate: 0, discount: null, arbeitskosten: false, valid: true });
+    // Auch ein Rabatt, den man an einer Kaution nicht mehr ändern kann, darf das Speichern nicht aufhalten
+    expect(positionsFehler({ ...kaution, discount: "abc" }).rabatt).toBeNull();
+    expect(parseLine({ ...kaution, discount: "abc" }).valid).toBe(true);
+    // Zurück zur Leistung ist alles wieder da
+    expect(parseLine({ ...kaution, kaution: false })).toMatchObject({ taxRate: 1900, discount: { kind: "prozent", value: 500 }, arbeitskosten: true });
+    expect(parseLine({ ...kaution, kaution: false })).not.toHaveProperty("kaution");
+  });
+
+  it("bleibt nach Speichern und Öffnen eine Kaution", () => {
+    const { valid: _valid, discountError: _error, ...gespeichert } = parseLine(kaution);
+    expect(toLineState(gespeichert).kaution).toBe(true);
+  });
+
+  it("ein Artikel aus dem Katalog macht daraus keine Leistung", () => {
+    const artikel = {
+      number: "K-1",
+      description: "Kaution Lastenrad",
+      unit: "Stk.",
+      unitPrice: 20_000,
+      taxRate: 1900,
+      priceIncludesTax: false,
+      arbeitskosten: true,
+    };
+    const line = lineWithArticle(kaution, { detail: "", discounts: [], requiredFields: [], ...artikel } as never, "", "de", "netto", null);
+    expect(parseLine(line)).toMatchObject({ kaution: true, taxRate: 0, discount: null, arbeitskosten: false });
+    // Mit Bruttopreisen bleibt der Betrag stehen: Auf eine Kaution kommt keine Umsatzsteuer
+    expect(lineWithArticle(kaution, { detail: "", discounts: [], requiredFields: [], ...artikel } as never, "", "de", "brutto", null).unitPrice).toBe("200,00");
   });
 });

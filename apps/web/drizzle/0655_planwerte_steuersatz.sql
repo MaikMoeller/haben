@@ -1,0 +1,1 @@
+ALTER TABLE "business_plan_values" ADD COLUMN "tax_rate" integer;

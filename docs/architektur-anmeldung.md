@@ -104,7 +104,7 @@ Geschützt wird an vier Stellen:
 
     `lesend` lässt Handler und Body für die Steuerberatung in `runReadOnly` laufen wie die Middleware; ein Schreibversuch im Handler ergibt 403, einer im gestreamten Body (Jahresarchiv) bricht den Download ab. Damit der Rahmen auch beim Streamen gilt, erzeugt eine Hülle jeden Teil des Bodys darin; der Body der Steuerberatung kommt deshalb immer gestreamt, ohne Content-Length.
 
-    Inhaber und `vertrieb` laufen ohne Rahmen: Der DATEV-Export schreibt neue Personenkonten nur für ihn fest und lehnt für die Steuerberatung ab, bevor er schreibt. Fehlen die Firmendaten, legt `loadCompany` sie beim Lesen an; für die Steuerberatung lehnt der Rahmen das ab (403), bei Server Functions wie bei Routen. Ausnahmen mit eigenem Token statt Sitzung sind das Kalender-Abo, `/api/mcp`, die REST-API unter `/api/v1` und das Adressbuch unter `/api/carddav`; deren Tokens legt nur ein Inhaber an.
+    Inhaber und `vertrieb` laufen ohne Rahmen: Der DATEV-Export hält sich selbst (`datev_exports`) und neue Personenkonten nur für den Inhaber fest; der Steuerberatung lehnt er einen Stapel mit neuen Nummern ab, bevor er schreibt. Fehlen die Firmendaten, legt `loadCompany` sie beim Lesen an; für die Steuerberatung lehnt der Rahmen das ab (403), bei Server Functions wie bei Routen. Ausnahmen mit eigenem Token statt Sitzung sind das Kalender-Abo, `/api/mcp`, die REST-API unter `/api/v1` und das Adressbuch unter `/api/carddav`; deren Tokens legt nur ein Inhaber an.
 
 `rollen.test.ts` liest alle Server Functions und API-Routen aus dem Quelltext und bricht ab, wenn
 
@@ -156,7 +156,7 @@ Eine stornierte Rechnung behält ihre Referenz. Der Index geht deshalb auch übe
 
 Die drei Spalten sind gewöhnliche Spalten der versiegelten Tabelle: Das Siegel einer ab jetzt festgeschriebenen Rechnung schließt sie ein (den Zähler seit Format 8), ältere Siegel behalten ihre Spaltenliste und bleiben gültig; an ihren Zeilen erwartet die Prüfung den Zähler 0.
 
-Belege aus der API (`POST /api/v1/belege`, multipart/form-data mit eigener Grenze je Endpunkt statt der 1 MB für JSON) gehen durch `uploadDocument` wie ein Upload in Haben: dieselbe Prüfung der Datei (`documentFileProblem`), Ablage unter dem SHA-256, E-Rechnung lesen oder KI-Auslesung im Hintergrund, Status `neu`.
+Belege aus der API (`POST /api/v1/belege`, multipart/form-data mit eigener Grenze je Endpunkt statt der 1 MB für JSON) gehen durch `uploadDocument` wie ein Upload in Haben: dieselbe Prüfung der Datei (`documentFileProblem`), Ablage unter dem SHA-256, E-Rechnung lesen oder KI-Auslesung im Hintergrund, Status `neu`. Ein mitgeschickter OCR-Text (`ocrText`) steht mit eigener Herkunft in `file_texts` und geht als fremder Text gekennzeichnet in die Nutzernachricht der Auslesung, nie in die Anweisung.
 
 Die Referenz (`documents.external_source`, `external_id`) wird nur beim Anlegen gesetzt. `uploadDocument` sucht zuerst nach ihr, dann nach dem Hash; fängt der eindeutige Index `documents_external_ref` eine gleichzeitige Anfrage ab, gilt der Beleg der anderen. Ob ein vorhandener Beleg zur Anfrage passt (gleiche oder keine Referenz: `200`, sonst `409`), entscheidet der Handler. Wie bei Rechnungen sind die Spalten gewöhnliche Spalten der versiegelten Tabelle: Ein ab jetzt gebuchter Beleg schließt sie in sein Siegel ein, der Trigger `documents_locked` sperrt sie mit dem Beleg; Siegel älterer Belege bleiben gültig.
 

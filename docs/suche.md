@@ -23,7 +23,7 @@ Seiten erscheinen sofort, Daten ab zwei Zeichen. Je Bereich stehen bis zu fünf 
 
 | Gruppe | Gesucht wird in |
 | --- | --- |
-| Seiten | Name der Seite und ihrer Gruppe, auch die Bereiche der Einstellungen (mit Untertext und Fachwörtern wie ERiC, DATEV, MCP oder Handelsregister), die Seiten unter Auswertungen (BWA, Kunden, Liquidität, Verträge, Vorprüfung, auch über „Mindestbestand“ oder „Fixkosten“) und [eigene Seiten](eigene-seiten.md), ohne [ausgeblendete Menüpunkte](einrichtung.md#bereiche-ausblenden) |
+| Seiten | Name der Seite und ihrer Gruppe, auch die Bereiche der Einstellungen (mit Untertext und Fachwörtern wie ERiC, DATEV, MCP oder Handelsregister), die Seiten unter Auswertungen (BWA, Kunden, Liquidität, Planung, Verträge, Vorprüfung, auch über „Mindestbestand“ oder „Fixkosten“) und [eigene Seiten](eigene-seiten.md), ohne [ausgeblendete Menüpunkte](einrichtung.md#bereiche-ausblenden) |
 | Kontakte, ohne archivierte | Name, Kunden- und Lieferantennummer, E-Mail, Ort, USt-IdNr. und Name und E-Mail der Ansprechpartner (in der Vergleichsform, siehe unten), DATEV-Debitor und -Kreditor, Ende der IBAN ab vier Ziffern; Text der [Notizen](kontakte.md#notizen) |
 | Rechnungen | Nummer, Kunde, Bestellnummer, eigene Auftragsnummer, Betrag, Datum; Positionen (Bezeichnung, Beschreibung, Artikelnummer), Einleitung, Hinweis, Lieferscheinnummer, Text im Original-PDF bei [Fremdrechnungen](rechnungen.md#rechnungen-aus-einem-fremdsystem) und [Rechnungen aus dem Umzug](umzug.md#schritt-3-offene-posten-übernehmen) |
 | Angebote | Nummer, Kunde, Betrag, Datum; Positionen, Einleitung, Hinweis |
@@ -36,7 +36,7 @@ Seiten erscheinen sofort, Daten ab zwei Zeichen. Je Bereich stehen bis zu fünf 
 | Anlagen und Darlehen | Name, bei Anlagen auch Anlagekonto und Notiz |
 | Kasse und Pauschalen | Nummer, Text/Anlass, Art, Datum, Betrag |
 | Mitarbeiter | Name und Personalnummer (nie Steuer-ID, SV-Nummer, IBAN oder Geburtsdatum) |
-| Finanzamt und Meldungen | Zeitraum bei Voranmeldungen und ZM („03/2026“, „Q1 2026“), auch bei einer außerhalb von Haben abgegebenen und vermerkten ZM, Bezeichnung im Postfach |
+| Finanzamt und Meldungen | Zeitraum bei Voranmeldungen und ZM („03/2026“, „Q1 2026“, bei jährlicher ZM „2026“), auch bei einer außerhalb von Haben abgegebenen und vermerkten ZM, Bezeichnung im Postfach |
 | Archiv aus dem Umzug (abschaltbar unter Einstellungen › Bereiche › Schnellsuche) | Nummer, Kontakt, Bemerkung, Betrag, Datum; Text in den PDFs |
 
 **Beträge** vergleicht die Suche mit dem Bruttobetrag bzw. dem gezahlten Betrag, nicht mit Netto, Steuer oder offenem Rest; bei Bankumsätzen, Kasse, Archivbelegen und Buchungen zählen beide Vorzeichen.
@@ -56,7 +56,7 @@ Rechnungen, in Haben erstellte Angebote und Belege in Fremdwährung findest du i
 
 **Dieselbe Vergleichsform** gilt in der Kontaktliste auch für Telefon und PLZ. Ausgenommen bleiben Datum, Betrag, IBAN-Ende ab vier Ziffern, DATEV-Debitor und -Kreditor sowie Kontonummer und Kontoname in der Schnellsuche; sie vergleichen wörtlich oder ohne Akzent.
 
-**Text im PDF** von Belegen, übernommenen Rechnungen und dem Umzugsarchiv findet die Suche über Wortanfänge in beliebiger Reihenfolge: „Lindenhof Hausmeister“ findet „Hausmeisterdienst Lindenhof“, „meisterdienst“ nicht. Passt nur der PDF-Text, zeigt die Schnellsuche einen Ausschnitt mit dem Hinweis **PDF**. Scans ohne Textebene und Fotos findest du nur über ihre Felder.
+**Text im PDF** von Belegen, übernommenen Rechnungen und dem Umzugsarchiv findet die Suche über Wortanfänge in beliebiger Reihenfolge: „Lindenhof Hausmeister“ findet „Hausmeisterdienst Lindenhof“, „meisterdienst“ nicht. Passt nur der PDF-Text, zeigt die Schnellsuche einen Ausschnitt mit dem Hinweis **PDF**. Scans ohne Textebene und Fotos findest du nur über ihre Felder, außer ein Dokumentenarchiv hat den [OCR-Text mitgeschickt](api.md#ocr-text-mitschicken). Ihn durchsucht Haben dann auch bei einem PDF statt der Textebene, der Hinweis heißt **OCR-Text**.
 
 ## Aktionen
 

@@ -30,7 +30,7 @@ Ergebnis und Ziel stehen unter **Einstellungen › Prüfung und Betrieb** und in
 > [!IMPORTANT]
 > Sichere diese Werte getrennt vom Server, zum Beispiel im Passwortmanager, und verwende sie beim Wiederherstellen unverändert:
 >
-> - `HABEN_ENCRYPTION_KEY` (Compose: `ENCRYPTION_KEY`, Quadlet-Secret: `haben-encryption-key`): Ohne ihn sind ELSTER-Zertifikat, PIN, Mail-Zugänge, Bankabruf, die Schlüssel für Lexoffice und sevDesk und der in den Einstellungen hinterlegte Schlüssel der KI-Auslesung im Backup nicht lesbar; den Schlüssel trägst du dann neu ein.
+> - `HABEN_ENCRYPTION_KEY` (Compose: `ENCRYPTION_KEY`, Quadlet-Secret: `haben-encryption-key`): Ohne ihn sind ELSTER-Zertifikat, PIN, Mail-Zugänge, Bankabruf, die Zugänge zu Zahlungsdienstleistern, Stores und Marktplätzen, die Schlüssel für Lexoffice und sevDesk und der in den Einstellungen hinterlegte Schlüssel der KI-Auslesung im Backup nicht lesbar; die Zugänge trägst du dann neu ein. Was dann gilt, steht für Banken über Enable Banking unter [Zustimmung](bank.md#zustimmung), für Zahlungsdienstleister, Stores, Etsy und Amazon unter [Zugang nicht mehr lesbar](bank-zahlungsdienstleister.md#zugang-nicht-mehr-lesbar).
 > - `STORAGE_ENCRYPTION_KEY` (Quadlet-Secret: `haben-storage-key`), falls gesetzt ([Belegdateien verschlüsseln](installation-konfiguration.md#belegdateien-verschlüsseln)): Ohne ihn sind alle Belege verloren, auch im Backup. Nach einem Wechsel oder dem Ausschalten auch den bisherigen, solange es Backups von vorher gibt.
 > - `BETTER_AUTH_SECRET` (Compose: `AUTH_SECRET`, Quadlet-Secret: `haben-auth-secret`): Ohne ihn sind Authenticator-Schlüssel und Wiederherstellungscodes nicht lesbar; die Passwort-Anmeldung mit aktiviertem Authenticator scheitert. Ein vorhandener Passkey bleibt nutzbar.
 > - `RESTIC_PASSWORD` (Quadlet-Secret: `haben-restic-password`): Ohne dieses Passwort lässt sich das Backup nicht öffnen.
@@ -268,7 +268,7 @@ Ein rest-server mit `--append-only` geht nicht als direktes Ziel. Er verbietet d
 Alle `RESTORE_CHECK_DAYS` Tage (Standard 7, `0` schaltet es ab) macht der Backup-Container Folgendes:
 
 - Er liest einen Teil der Daten im Repository (`restic check`, `RESTORE_CHECK_SUBSET`, Standard `5%`).
-- Er spielt das neue Backup in eine Wegwerf-Datenbank ein und prüft darin Hash-Kette und Siegel wie **Kette prüfen**.
+- Er spielt das neue Backup in eine Wegwerf-Datenbank ein und prüft darin Hash-Kette und Siegel wie **Kette prüfen**. Auch ein [erklärter Befund](buchhaltung.md#befund-erklären) lässt ihn scheitern.
 - Er vergleicht darin den letzten Eintrag mit der laufenden Datenbank.
 - Er vergleicht den [Prüfwert](buchhaltung.md#manipulationserkennung-hash-kette-und-siegel) jedes älteren Stands mit der laufenden Datenbank. Dafür liegt in jedem Stand die Datei `pruefwert.txt` mit Nummer und Hash des letzten Eintrags; eingespielt wird der ältere Stand nicht. Fehlt die Datei in einem jüngeren Stand, obwohl ältere sie haben, schlägt der Test-Restore fehl.
 - Er prüft zufällige Dateien gegen ihre Prüfsumme (`RESTORE_CHECK_FILES`, Standard 20). Verschlüsselte Belege entschlüsselt er dafür mit demselben `STORAGE_ENCRYPTION_KEY` wie die App ([Belegdateien verschlüsseln](installation-konfiguration.md#belegdateien-verschlüsseln)); eine Datei, die die App so nicht öffnen würde, lässt ihn scheitern.
@@ -371,6 +371,8 @@ systemctl --user start haben-app
 Liegt das Repository per SFTP auf einem anderen System, gehört `-v ~/.ssh:/root/.ssh:ro` dazu, bei einem rclone-Ziel `-v ~/haben/rclone.conf:/var/lib/haben-backup/rclone.conf:ro`. Bei verschlüsselten Belegen kommt `--secret haben-storage-key,type=env,target=STORAGE_ENCRYPTION_KEY` dazu.
 
 Stammt der Stand aus der Zeit vor einem Wechsel von `STORAGE_ENCRYPTION_KEY`, liegen seine Belege unter dem damaligen Schlüssel. Trag ihn vor dem Einspielen ein, in der `.env` bzw. im Secret `haben-storage-key` wie beim Wechseln unter [Belegdateien verschlüsseln](installation-konfiguration.md#belegdateien-verschlüsseln). `docker compose up -d` gibt App und Backup den geänderten Schlüssel, `start` würde die alten Container mit dem alten starten. Zum heutigen Schlüssel kommst du danach wie bei einem Wechsel.
+
+Ein [geplanter Versand](rechnungen.md#später-senden), der im Stand noch offen ist, gilt nach dem Start wieder, auch wenn die E-Mail seither hinausging oder du ihn zurückgenommen hast. Starte Haben in dem Fall zuerst mit [`HABEN_SCHEDULER=off`](installation-konfiguration.md#umgebungsvariablen), nimm ihn am Beleg zurück und schalte die Hintergrundjobs danach wieder ein.
 
 Danach meldest du dich an und prüfst Stichproben, etwa die letzte Rechnung, den letzten Beleg und die Bankumsätze. War es nicht der neueste Stand, gibst du den jüngeren einen [anderen Tag](#wenn-der-vergleich-abweicht), sonst schlägt der nächste Test-Restore fehl.
 

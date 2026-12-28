@@ -22,7 +22,8 @@ function useDunningTexts(draft: DunningDraft) {
   const [level, setLevel] = useState<DunningLevel>(draft.level);
   const [intro, setIntro] = useState(draft.texts[draft.level].intro);
   const [closing, setClosing] = useState(draft.texts[draft.level].closing);
-  const { ansprechpartner } = draft.invoice;
+  const { ansprechpartner, kundennummer } = draft.invoice;
+  const werte = { ansprechpartner, kundennummer };
 
   function chooseLevel(next: DunningLevel) {
     setLevel(next);
@@ -32,8 +33,8 @@ function useDunningTexts(draft: DunningDraft) {
 
   return {
     ...{ level, chooseLevel, intro, setIntro, closing, setClosing },
-    placeholders: placeholderGroups(MAHNUNG_PLATZHALTER, { ansprechpartner }),
-    introMissing: !mahnText(intro, ansprechpartner).trim(),
+    placeholders: placeholderGroups(MAHNUNG_PLATZHALTER, werte),
+    introMissing: !mahnText(intro, werte).trim(),
   };
 }
 
@@ -51,6 +52,7 @@ export function useDunningForm(draft: DunningDraft) {
   const amounts = dunningAmounts({
     open: draft.invoice.open,
     dueDate: draft.invoice.dueDate,
+    raten: draft.invoice.raten ?? undefined,
     date: draft.date,
     fee: validFee,
     flatFee,

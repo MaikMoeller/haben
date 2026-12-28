@@ -1,4 +1,5 @@
-// Bilanz einer Kleinstkapitalgesellschaft zur Hinterlegung beim Unternehmensregister (§ 326 Abs. 2 HGB).
+// Bilanz einer Kleinstkapitalgesellschaft zur Hinterlegung beim Unternehmensregister (§ 326 Abs. 2 HGB) und
+// Eröffnungsbilanz zum Gründungstag (§ 242 Abs. 1 HGB).
 // Alle Texte und Beträge kommen fertig formatiert als JSON über sys.inputs.data; hier wird nichts berechnet.
 // Schlicht in Schwarz und Grau, ohne Logo: Das Register übernimmt das Blatt, wie es ist.
 
@@ -65,20 +66,24 @@
 #v(6mm)
 #seite("Passiva", d.passiva, d.summePassiva)
 
-#v(8mm)
-#block(breakable: false, {
-  semibold(d.angabenTitel)
-  v(1mm)
-  for a in d.angaben {
-    block(spacing: 3mm, {
-      text(fill: muted, a.titel)
-      linebreak()
-      a.text
-    })
-  }
-})
-
-#v(6mm)
-#d.hinweis
-
-#d.feststellung
+// Unter der Eröffnungsbilanz (#4172) steht nur die Unterschrift, unter der Bilanz zur Hinterlegung stehen die Angaben
+#if "unterschrift" in d {
+  v(22mm)
+  block(breakable: false, width: 90mm, stroke: (top: 0.6pt + ink), inset: (top: 1.6mm), text(size: 9pt, fill: muted, d.unterschrift))
+} else {
+  v(8mm)
+  block(breakable: false, {
+    semibold(d.angabenTitel)
+    v(1mm)
+    for a in d.angaben {
+      block(spacing: 3mm, {
+        text(fill: muted, a.titel)
+        linebreak()
+        a.text
+      })
+    }
+  })
+  v(6mm)
+  par(d.hinweis)
+  par(d.feststellung)
+}

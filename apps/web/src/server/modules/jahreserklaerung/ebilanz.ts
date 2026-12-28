@@ -9,6 +9,7 @@ import {
   gewinnermittlungImJahr,
   isEinzelunternehmen,
   isKapitalgesellschaft,
+  KAPITAL_KONTEN,
   nutztHandelsplan,
   restbuchwertKonto,
   toElsterSteuernummer,
@@ -89,10 +90,12 @@ function betriebsvermoegen(
   einzelunternehmen = false,
 ): EbilanzDaten["bvv"] {
   const equity = rows.filter((r) => ebilanzPosition(kontenrahmen, r.account, 1, einzelunternehmen)?.startsWith(EIGENKAPITAL));
+  // Nicht eingeforderte Einlagen (#4172) mindern die Einlage, statt als Ausschüttung zu zählen
+  const nichtEingefordert = equity.filter((r) => r.account === KAPITAL_KONTEN[kontenrahmen].nichtEingefordert).reduce((sum, r) => sum + r.sollJahr, 0);
   return {
     eigenkapitalVorjahr: -equity.reduce((sum, r) => sum + r.vortrag, 0),
-    einlagen: equity.reduce((sum, r) => sum + r.habenJahr, 0),
-    ausschuettungen: equity.reduce((sum, r) => sum + r.sollJahr, 0),
+    einlagen: equity.reduce((sum, r) => sum + r.habenJahr, 0) - nichtEingefordert,
+    ausschuettungen: equity.reduce((sum, r) => sum + r.sollJahr, 0) - nichtEingefordert,
   };
 }
 
@@ -114,12 +117,16 @@ async function ebilanzAnlagen(year: number, company: Company, ueberleitungen: Aw
   const verzeichnis = await listAssets(year);
   for (const asset of verzeichnis) {
     const steuer = steueranlagen.get(asset.id);
+    const minderung = asset.anschaffungskosten - (steuer ?? asset).steuerlicheAnschaffungskosten;
     const zeile = anlagenspiegelZeile(
       company.kontenrahmen,
       {
         account: asset.account,
         acquisitionDate: asset.acquisitionDate,
-        cost: nutztHandelsplan(company.rechtsform) ? (steuer?.steuerlicheAnschaffungskosten ?? asset.cost) : asset.steuerlicheAnschaffungskosten,
+        // Ursprüngliche Kosten: Die nachträglichen zeigt der Spiegel aus `additions` im Jahr ihres Zugangs
+        cost: asset.cost - minderung,
+        additions: asset.additions,
+        beginnMonat: company.wirtschaftsjahrBeginn,
         method: asset.method,
         usefulLifeMonths: asset.usefulLifeMonths,
         opening: asset.openingDate && asset.openingBookValue !== null ? { date: asset.openingDate, bookValue: asset.openingBookValue } : null,

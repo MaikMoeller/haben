@@ -24,7 +24,8 @@ const ART: Record<Frist["art"], { name: string; klartext: string; aktionen?: rea
   vorauszahlung: { name: "Vorauszahlung", klartext: "Einkommensteuer im Voraus zahlen", aktionen: ["Zahlung"] },
   einspruch: { name: "Einspruch", klartext: "Einspruch gegen einen Bescheid einlegen" },
   zertifikat: { name: "Zertifikat", klartext: "Zertifikat für das Senden an ELSTER erneuern" },
-  zugang: { name: "Anbieterfreigabe", klartext: "Freigabe zum Abruf beim Zahlungsdienstleister erneuern" },
+  zugang: { name: "Kontoabruf", klartext: "Freigabe zum Abruf bei der Bank oder beim Zahlungsdienstleister erneuern" },
+  vertrag: { name: "Vertrag", klartext: "Letzter Tag, an dem sich ein Vertrag kündigen lässt" },
   sv: { name: "Sozialversicherung", klartext: "Beiträge und Meldungen für Mitarbeiter an die Sozialversicherung", aktionen: ["Abgabe"] },
 };
 

@@ -1,6 +1,6 @@
 import { type FintsClient, type FintsKonto, fintsClient, fintsStatement, fintsUmsaetze, fintsVormerkungen } from "@haben/import";
 import { and, eq } from "drizzle-orm";
-import { kontenOhneAbruf } from "./konto-stilllegen.ts";
+import { abzurufendeKonten, kontenOhneAbruf } from "./konto-stilllegen.ts";
 import { abrufLaeuft, einzelnerAbruf } from "./abruf-sperre.ts";
 import { zuordnenNachImport } from "./auto-zuordnung.ts";
 import { BankError } from "./bank-error.ts";
@@ -18,7 +18,7 @@ import type { BankConnectionAccount } from "../../db/schema.ts";
 import { fehlertext } from "../../fehlertext.ts";
 import { sha256Of } from "../../storage.ts";
 import { today as todayInGermany } from "../../today.ts";
-import { type AbrufAusloeser, type AbrufBezug, bewerteUmsatzlauf, schreibeAbrufLauf } from "../abrufprotokoll/index.ts";
+import { type AbrufAusloeser, type AbrufBezug, type AbrufKonto, bewerteUmsatzlauf, schreibeAbrufLauf } from "../abrufprotokoll/index.ts";
 
 /*
  * Kontoabruf über FinTS (#654): Umsätze der Konten einer Verbindung holen, je Konto wie eine Datei speichern. Der Abruf
@@ -52,6 +52,8 @@ export interface Abruf {
   ausloeser: AbrufAusloeser;
   gestartetAm: Date;
   bezug: AbrufBezug[];
+  /** Was der Lauf abrufen soll; nicht geholte Konten nennt das Abrufprotokoll (#4221) */
+  konten: AbrufKonto[];
 }
 
 /** Ob der gespeicherte Zugang noch der vom Beginn des Abrufs ist. Die Kundensystem-ID zeigt „Zugang ändern“ auch bei gleicher PIN */
@@ -100,6 +102,7 @@ async function abschliessen(a: Abruf, fehler: string | null, status: "aktiv" | "
       meldung: [fehler, ...a.hinweise].filter(Boolean).join("\n") || null,
     }),
     bezug: a.bezug,
+    konten: a.konten,
   });
   if (neu > 0) await zuordnenNachImport();
   return {
@@ -171,6 +174,7 @@ async function schreibeFehlerzeile(a: Abruf, error: unknown): Promise<void> {
     ergebnis: "fehler",
     meldung: fehlertext(error),
     bezug: a.bezug,
+    konten: a.konten,
   });
 }
 
@@ -222,6 +226,7 @@ async function abrufStarten(actor: string, verbindungId: string, today: string, 
 async function mitGespeichertemZugang(actor: string, id: string, today: string, interaktiv: boolean, ausloeser: AbrufAusloeser): Promise<FintsSchritt> {
   const [c] = await db.select().from(schema.fintsConnections).where(eq(schema.fintsConnections.id, id));
   if (!c) throw new BankError("Verbindung nicht gefunden.");
+  const konten = await abzurufendeKonten(c.accounts);
   const gestartetAm = new Date();
   // let: PIN und Bankdaten entstehen vor dem Lauf; scheitert das, gehört es noch als Zeile ins Protokoll
   let start: ReturnType<typeof fintsGeheimnisLesen>;
@@ -240,7 +245,7 @@ async function mitGespeichertemZugang(actor: string, id: string, today: string, 
       beendetAm: new Date(),
       ergebnis: "fehler",
       meldung: fehlertext(error),
-      bezug: [],
+      konten,
     });
     throw error;
   }
@@ -263,6 +268,7 @@ async function mitGespeichertemZugang(actor: string, id: string, today: string, 
     ausloeser,
     gestartetAm,
     bezug: [],
+    konten,
   });
 }
 

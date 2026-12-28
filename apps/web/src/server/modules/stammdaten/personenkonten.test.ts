@@ -1,5 +1,6 @@
 import type postgres from "postgres";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { sperrtest } from "../../testdaten/test-banksperren.ts";
 import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
 
 describe.skipIf(!testDatabaseUrl)("DATEV-Debitor und -Kreditor am Kontakt (Postgres, #327)", () => {
@@ -78,8 +79,25 @@ describe.skipIf(!testDatabaseUrl)("DATEV-Debitor und -Kreditor am Kontakt (Postg
 
   it("schützt Eindeutigkeit und Bereich auch in der Datenbank", async () => {
     await contacts.createContact(actor, input("Erster", { debitorNr: 10042 }));
+    await contacts.createContact(actor, input("Lieferant", { isCustomer: false, isSupplier: true, kreditorNr: 70087 }));
     await expect(sql`insert into contacts (name, debitor_nr) values ('Direkt', 10042)`).rejects.toThrow(/contacts_debitor_nr_unique/);
+    await expect(sql`insert into contacts (name, kreditor_nr) values ('Direkt', 70087)`).rejects.toThrow(/contacts_kreditor_nr_unique/);
     await expect(sql`insert into contacts (name, debitor_nr) values ('Direkt', 70000)`).rejects.toThrow(/contacts_debitor_nr_bereich/);
     await expect(sql`insert into contacts (name, kreditor_nr) values ('Direkt', 69999)`).rejects.toThrow(/contacts_kreditor_nr_bereich/);
+  });
+
+  // Ohne die Sperren der Anwendung (lockContacts): Der zweite Vorgang muss auf den ersten warten und danach dessen Stand sehen
+  it.each([
+    ["zuerst exportiert", /Debitor 10042 steht schon in einem DATEV-Export und bleibt fest/, 10042],
+    ["zuerst geändert", /Personenkonto 10042 passt nicht zum Kontakt/, 10043],
+  ] as const)("hält eine exportierte Nummer in der Datenbank auch gegen eine gleichzeitige Änderung fest, %s (#4049)", async (fall, meldung, nummer) => {
+    const { id } = await contacts.createContact(actor, input("Erster", { debitorNr: 10042 }));
+    const exportieren = async () => sql`insert into datev_personenkonten (contact_id, rolle, nummer, jahr) values (${id}, 'debitor', 10042, 2026)`;
+    const aendern = async () => sql`update contacts set debitor_nr = 10043 where id = ${id}`;
+    const [erster, zweiter] = fall === "zuerst exportiert" ? [exportieren, aendern] : [aendern, exportieren];
+    const { gleichzeitig, protokoll } = sperrtest(sql);
+    expect(await gleichzeitig(protokoll, erster, zweiter)).toEqual([expect.stringMatching(meldung)]);
+    expect(await sql`select debitor_nr from contacts`).toEqual([{ debitor_nr: nummer }]);
+    expect(await sql`select nummer from datev_personenkonten`).toEqual(fall === "zuerst exportiert" ? [{ nummer }] : []);
   });
 });

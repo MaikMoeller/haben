@@ -21,7 +21,22 @@ export function LockedAndArchived({ lockedAt, ablage }: { lockedAt: Date | null;
   );
 }
 
-/** Weitergabe einer festgeschriebenen Rechnung an das Dokumentenarchiv (Einstellungen › Export › Ablage) */
+/** Eigene Karte am Beleg, wenn seine Datei ins Dokumentenarchiv geht (#1859) */
+export function DocumentArchive({ ablage }: { ablage: DeliveryStatus | null }) {
+  if (!ablage) return null;
+  return (
+    <section className="card" aria-label="Dokumentenarchiv">
+      <dl className="facts">
+        <dt>Archiv</dt>
+        <dd>
+          <ArchiveStatus ablage={ablage} />
+        </dd>
+      </dl>
+    </section>
+  );
+}
+
+/** Weitergabe einer Rechnung oder eines Belegs an das Dokumentenarchiv (Einstellungen › Export › Ablage) */
 function ArchiveStatus({ ablage }: { ablage: DeliveryStatus }) {
   if (ablage.status === "wartet")
     return (

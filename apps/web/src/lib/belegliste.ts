@@ -6,25 +6,14 @@ import { imZeitraum, type ListenZeitraum, zeitraumFelder } from "./listen-zeitra
 import { parseSuchbetrag, suchbetragPasst, type Suchbetraege } from "./suchbetrag.ts";
 import { suchform, suchformNadel } from "./volltext.ts";
 
+import { BELEG_FILTER, BELEG_SPALTEN, RICHTUNGEN, type BelegFilter, type BelegSpalte } from "./belegliste-filter.ts";
+
 /*
  * Filter, Suche und Sortierung der Belegliste. Der Server wendet sie an und schickt höchstens die Grenze an Zeilen (#2118);
  * die Seite sucht mit denselben Funktionen im Browser, solange alle Treffer geladen sind.
  */
 
-/**
- * Filter der Belegliste in der Adresse. Ohne Angabe wählt die Seite „Zu prüfen“, solange Belege warten, sonst „Alle“
- * (#2872); „Alle“ steht deshalb ausdrücklich als `alle` in der Adresse. „Gebucht“ zählt auch stornierte Belege, die im Code „gebucht“
- * bleiben. „Kein Beleg“ sind die ungebuchten, die laut KI gar kein Beleg sind (#2353); sie zählen auch zu „Zu prüfen“.
- * „In Vorlage“ und „Abgelegt“ sind die Vorlagegrundlagen (#3298): abgeleitet bzw. gespeichert, beide ungebucht.
- * „Offen im Zeitraum“ ist der Filter aus dem BWA-Hinweis (#3400): ungebucht, Datum im Zeitraum oder ohne Datum.
- */
-export type BelegFilter = "alle" | "pruefen" | "kein-beleg" | "gebucht" | "in-vorlage" | "abgelegt" | "unvollstaendig";
-export const BELEG_FILTER = ["alle", "pruefen", "kein-beleg", "gebucht", "in-vorlage", "abgelegt", "unvollstaendig"] as const satisfies readonly BelegFilter[];
-
-/** Spaltenköpfe, nach denen die Liste sortiert (#1112) */
-export const BELEG_SPALTEN = ["datum", "lieferant", "kategorie", "brutto", "status"] as const;
-export type BelegSpalte = (typeof BELEG_SPALTEN)[number];
-export const RICHTUNGEN = ["auf", "ab"] as const;
+export { BELEG_FILTER, BELEG_SPALTEN, RICHTUNGEN, type BelegFilter, type BelegSpalte };
 
 /** So lang darf die Suche sein, wie das Suchfeld sie annimmt */
 export const BELEG_SUCHE_HOECHSTENS = 200;
@@ -206,13 +195,20 @@ export function documentStatusText({
  * Kurs fehlt noch. „In Vorlage“ und „Abgelegt“ sind die beiden Zustände der Vorlagegrundlagen (#3298).
  */
 export function filterBelege<
-  T extends { status: "neu" | "gebucht" | "wartend"; keinBeleg?: boolean; abgelegtAm?: string | Date | null; inVorlage?: boolean | null },
+  T extends {
+    status: "neu" | "gebucht" | "wartend";
+    keinBeleg?: boolean;
+    abgelegtAm?: string | Date | null;
+    inVorlage?: boolean | null;
+    weiterberechnungOffen?: boolean;
+  },
 >(documents: T[], filter: BelegFilter | undefined): T[] {
   if (!filter || filter === "alle") return documents;
   if (filter === "in-vorlage") return documents.filter((doc) => belegZustand(doc) === "in_vorlage");
   if (filter === "abgelegt") return documents.filter((doc) => belegZustand(doc) === "abgelegt");
   if (filter === "kein-beleg") return documents.filter((doc) => belegZustand(doc) === "neu" && doc.keinBeleg === true);
   if (filter === "pruefen") return documents.filter((doc) => belegZustand(doc) === "neu");
+  if (filter === "weiterberechnung-offen") return documents.filter((doc) => doc.weiterberechnungOffen === true);
   if (filter === "unvollstaendig") return documents.filter((doc) => doc.status !== "gebucht" && !doc.abgelegtAm && !doc.inVorlage);
   return documents.filter((doc) => {
     const zustand = belegZustand(doc);

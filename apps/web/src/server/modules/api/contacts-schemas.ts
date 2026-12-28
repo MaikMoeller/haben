@@ -1,4 +1,4 @@
-import { E_INVOICE_EXEMPTIONS, TAX_TREATMENT_KEYS, inCents, section4ProvisionSchema } from "@haben/core";
+import { E_INVOICE_EXEMPTIONS, KUNDENART_KEYS, TAX_TREATMENT_KEYS, inCents, section4ProvisionSchema } from "@haben/core";
 import { z } from "zod";
 import { land } from "../../../lib/land.ts";
 import { contactReferenceSchema, contactSchema as contactInputSchema } from "../stammdaten/index.ts";
@@ -82,7 +82,19 @@ export const contactSchema = z
       .array(z.object({ art: z.enum(["email", "telefon", "webseite"]), zweck: z.string(), wert: z.string() }))
       .describe("Alle Kontaktwege mit Zweck (#912); email und telefon sind daraus abgeleitet"),
     ustId: z.string(),
-    iban: z.string(),
+    iban: z.string().describe("Bevorzugte IBAN, an sie überweist Haben; leer: keine"),
+    bankverbindungen: z
+      .array(
+        z.object({
+          iban: z.string(),
+          bic: z.string(),
+          kontoinhaber: z.string(),
+          bezeichnung: z.string(),
+          bevorzugt: z.boolean().describe("Genau eine der aktiven; ihre IBAN steht auch in iban"),
+          aktiv: z.boolean().describe("false: deaktiviert, zählt nicht mehr als bekannt"),
+        }),
+      )
+      .describe("Alle Bankverbindungen (#915); ändern mit bankverbindungen im PATCH, die Liste ersetzt die bisherige"),
     leitwegId: z.string(),
     unsereLieferantennummer: z.string().describe("Unsere Lieferantennummer bei diesem Kunden, auf der Rechnung und im XML als BT-29; leer: keine"),
     anrede: z.string().describe("Anrede für {anrede} in den Texten von Rechnungen und Angeboten ohne gewählten Ansprechpartner; leer: „Guten Tag“"),
@@ -92,6 +104,7 @@ export const contactSchema = z
       .describe("Rolle Kunde: der Kontakt lässt sich bei Rechnungen, Angeboten und Serienrechnungen wählen; mindestens eine der beiden Rollen ist gesetzt"),
     isSupplier: z.boolean().describe("Rolle Lieferant: der Kontakt lässt sich bei Belegen und Dauerbelegen wählen; ein Kontakt kann beide Rollen haben"),
     isSammelkontakt: z.boolean().describe("Sammelkontakt für Fremdrechnungen an Privatkunden ohne USt-IdNr. (#3442); nur Kunden"),
+    kundenart: z.enum(KUNDENART_KEYS).describe("Privatperson oder Rechtsform (#781); ungeklaert: noch nicht eingeordnet"),
     defaultFormat: z.enum(["zugferd", "xrechnung-cii", "xrechnung-ubl"]).nullable(),
     language: z.enum(["de", "en"]),
     paymentTermDays: z
@@ -110,6 +123,9 @@ export const contactSchema = z
       .describe(
         "Warum dieser Lieferant Rechnungen ohne E-Rechnung schicken darf (#4058): uebergang_2027 (nur 2027) oder kleinunternehmer; null: nichts vermerkt",
       ),
+    paymentReminders: z
+      .boolean()
+      .describe("Haben bereitet Zahlungserinnerungen zu überfälligen Rechnungen dieses Kunden vor (#4064); gesendet wird erst nach der Freigabe in Haben"),
     lieferanschriften: z
       .array(
         z.object({

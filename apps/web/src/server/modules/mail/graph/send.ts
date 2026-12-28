@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { MailError } from "../errors.ts";
+import { MailUnresolvedError } from "../errors.ts";
 import type { MailTransport, OutgoingMail } from "../transport.ts";
 import { graphError } from "./errors.ts";
 import { buildSendMailBody } from "./message.ts";
@@ -51,7 +51,7 @@ export function createGraphTransport(mailbox: string, deps: GraphDeps): MailTran
             signal: AbortSignal.timeout(TIMEOUT_MS),
           });
         } catch (error) {
-          throw new MailError(`Keine Verbindung zu Microsoft 365: ${error instanceof Error ? error.message : String(error)}`);
+          throw new MailUnresolvedError(`Keine Verbindung zu Microsoft 365: ${error instanceof Error ? error.message : String(error)}`);
         }
         if (response.status === 202) return;
         const text = await response.text().catch(() => "");

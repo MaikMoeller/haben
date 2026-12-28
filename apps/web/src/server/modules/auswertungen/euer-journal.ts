@@ -3,7 +3,13 @@ import { isKapitalgesellschaft, leereEuerAusJournal, type EuerAusJournal, type K
 import { and, asc, eq, gte, inArray, lt, ne, sql } from "drizzle-orm";
 import { db, schema, type Db, type Tx } from "../../db/index.ts";
 import { imEuerJahr } from "./euer-jahreswechsel.ts";
-import { ausgleichsBuchungenJe, korrekturUndAusbuchungJe, verrechnungenJeRechnung } from "./euer-journal-ausgleiche.ts";
+import {
+  ausgleichsBuchungenJe,
+  korrigierteRechnungen,
+  rechnungskorrekturen,
+  verrechneteRechnungen,
+  verrechnungenJeRechnung,
+} from "./euer-journal-ausgleiche.ts";
 import { bloecke, type Buchung, buchungen, type EuerBeitraege, buchungenJe, melden, meldenVerrechnung } from "./euer-journal-buchungen.ts";
 import { belegNebenbuecher } from "./euer-journal-nebenbuch.ts";
 import { belegZahlungsHistorie } from "./euer-belegzahlungen.ts";
@@ -39,7 +45,11 @@ async function ziele(q: Db | Tx, jahr: readonly Buchung[]): Promise<Map<string, 
       .where(inArray(a.id, block)))
       result.set(r.id, r);
     for (const r of await q.select({ id: w.id, invoiceId: w.invoiceId, documentId: w.documentId }).from(w).where(inArray(w.id, block))) result.set(r.id, r);
-    for (const r of await q.select({ id: c.id, invoiceId: c.invoiceId, documentId: c.documentId }).from(c).where(inArray(c.id, block))) result.set(r.id, r);
+    for (const r of await q
+      .select({ id: c.id, invoiceId: c.invoiceId, documentId: c.documentId, kategorie: c.taxTreatment })
+      .from(c)
+      .where(inArray(c.id, block)))
+      result.set(r.id, r);
     for (const r of await q.select({ id: s.id, invoiceId: s.invoiceId }).from(s).where(inArray(s.id, block))) result.set(r.id, { ...r, documentId: null });
   }
   return result;
@@ -74,7 +84,9 @@ async function darlehenFuerAnlagen(q: Db | Tx, zielVon: ReadonlyMap<string, Ziel
 async function ausgeglicheneRechnungen(q: Db | Tx, zielVon: ReadonlyMap<string, Ziel>) {
   const ids = [...new Set([...zielVon.values()].flatMap((z) => (z.invoiceId ? [z.invoiceId] : [])))];
   const stornierteVon = new Map([...(await stornosWieGezahlt(ids, q))].map(([storno, { rechnung }]) => [storno, rechnung]));
-  return { rechnungIds: [...new Set([...ids, ...stornierteVon.values()])], stornierteVon };
+  const verrechnetMit = await verrechneteRechnungen(q, ids);
+  const rechnungIds = [...new Set([...ids, ...stornierteVon.values(), ...[...verrechnetMit.values()].flat()])];
+  return { rechnungIds, stornierteVon, verrechnetMit };
 }
 
 /**
@@ -162,7 +174,7 @@ export async function euerAusJournal(
   const anlageDarlehen = await darlehenFuerAnlagen(q, zielVon);
 
   // Was die Zahlungen ausgleichen, gesammelt für alle Rechnungen und Belege des Jahres statt je Posten (#542, Schritt 9)
-  const { rechnungIds, stornierteVon } = await ausgeglicheneRechnungen(q, zielVon);
+  const { rechnungIds, stornierteVon, verrechnetMit } = await ausgeglicheneRechnungen(q, zielVon);
   // Verrechnungen des Jahres (#274): Sie wirken wie Zahlungen auf beide Belege, auch wenn in dem Jahr keine Zahlung sie ausgleicht
   const verrechnet = await verrechnungenImJahr(q, year);
   const einfacheBelege = [...zielVon.values()].flatMap((z) => (!z.invoiceId && z.documentId ? [z.documentId] : []));
@@ -175,13 +187,13 @@ export async function euerAusJournal(
     invoice: await buchungenJe(q, "invoice", rechnungIds, { vorDatum: vorBilanz, mitKostenstellen }),
     document: await buchungenJe(q, "document", belegIds, { vorDatum: vorBilanz, mitKostenstellen }),
   };
-  const ausgleicheVon = await ausgleichsBuchungenJe(q, rechnungIds);
+  const ausgleicheVon = await ausgleichsBuchungenJe(q, rechnungIds, mitKostenstellen);
   // Verrechnungen des Jahres (#274): Sie nehmen das Entgelt der Gegenrechnung aus dem Steuermix, an ihrer Stelle in der
   // Reihenfolge der Buchungen — sonst teilt die EÜR eine Zahlung über die volle Rechnung (#877, Befund 3)
   const verrechnungenVon = await verrechnungenJeRechnung(q, rechnungIds, mitKostenstellen);
   const belegHistorie = await belegZahlungsHistorie(q, belegIds);
   const nebenbuchVon = await belegNebenbuecher(q, belegIds, belegHistorie);
-  const korrekturVon = await korrekturUndAusbuchungJe(q, ausgleicheVon);
+  const korrekturVon = await korrigierteRechnungen(q, ausgleicheVon, verrechnungenVon, mitKostenstellen);
   const lauf: EuerLauf = {
     year,
     q,
@@ -193,8 +205,10 @@ export async function euerAusJournal(
     gebuchtVon,
     ausgleicheVon,
     verrechnungenVon,
+    verrechnetMit,
     korrekturVon,
     stornierteVon,
+    rechnungskorrekturen: mitKostenstellen ? await rechnungskorrekturen(q, rechnungIds) : new Set(),
     nebenbuchVon,
     // Ausgeglichene und direkt gebuchte (privat oder bar bezahlt)
     anlagen: await anlagenBelege(q, [...new Set([...belegIds, ...jahr.filter((b) => b.sourceType === "document").map((b) => b.sourceId)])]),

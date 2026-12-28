@@ -22,7 +22,7 @@ export type PaymentRow = Awaited<ReturnType<typeof getInvoiceDetail>>["payments"
 
 /**
  * Zahlungen auf die Rechnung: über die Bank zugeordnet oder bar im Kassenbuch, dazu der Weg zur Bareinnahme und, mit einem
- * Konto für Umsätze von Hand, zur Zahlung von Hand (#1867)
+ * Konto für Umsätze von Hand, zur Zahlung von Hand (#1867), und zur Ratenzahlung (#4065)
  */
 export function Payments({
   invoiceId,
@@ -30,12 +30,14 @@ export function Payments({
   open,
   cashable,
   zahlungVonHand,
+  ratenMoeglich,
 }: {
   invoiceId: string;
   payments: PaymentRow[];
   open: number;
   cashable: boolean;
   zahlungVonHand: boolean;
+  ratenMoeglich: boolean;
 }) {
   // Die Steuerberatung sieht die Rechnung, aber nicht die Bank
   const rolle = appRoute.useRouteContext().user.role;
@@ -44,7 +46,7 @@ export function Payments({
       <h2 id="payments-heading">Zahlungen</h2>
       {payments.length === 0 && <KeineZahlung rolle={rolle} />}
       <ZahlungZeilen zahlungen={payments} rolle={rolle} />
-      {open > 0 && (cashable || zahlungVonHand) && (
+      {open > 0 && (cashable || zahlungVonHand || ratenMoeglich) && (
         <div className="actions">
           {cashable && (
             <Link className="btn" to="/kasse" search={{ rechnung: invoiceId }}>
@@ -54,6 +56,11 @@ export function Payments({
           {zahlungVonHand && (
             <Link className="btn" to="/bank" search={{ rechnung: invoiceId }}>
               Zahlung von Hand eintragen
+            </Link>
+          )}
+          {ratenMoeglich && (
+            <Link className="btn" to="/rechnungen/$id/raten" params={{ id: invoiceId }}>
+              Ratenzahlung vereinbaren
             </Link>
           )}
         </div>

@@ -113,6 +113,28 @@ function zusammenfassen(erste: Zeile, weitere: Zeile) {
   erste.credit += weitere.credit;
 }
 
+/**
+ * Zeilen auf dem Konto der Elternkategorie (#270), Teile mit derselben `euerGruppierung` zu einer zusammengefasst. Erst das Konto,
+ * dann das Zusammenfassen: Sonst bliebe ein Erlös auf eingebautem und eigenem Konto geteilt, und der Rundungscent einer
+ * Teilzahlung ginge auf eine andere Zeile (#1281).
+ */
+function zusammengefasst(b: Buchung, eigene: Parameters<typeof resolveOwnAccount>[2], gruppierungen: ReadonlyMap<Zeile, number>): Zeile[] {
+  const gruppen = new Map<string, Zeile>();
+  return b.zeilen.flatMap((zeile) => {
+    const z = { ...zeile, account: resolveOwnAccount(b.kontenrahmen, zeile.account, eigene) };
+    const gruppierung = gruppierungen.get(zeile);
+    if (gruppierung === undefined) return [z];
+    const key = JSON.stringify([gruppierung, z.account, z.taxCode]);
+    const erste = gruppen.get(key);
+    if (!erste) {
+      gruppen.set(key, z);
+      return [z];
+    }
+    zusammenfassen(erste, z);
+    return [];
+  });
+}
+
 /** Text nach Zeichencode, damit die Reihenfolge nicht von der Sortierregel der Datenbank abhängt */
 const nachCode = (spalte: Column) => sql`${spalte} collate "C"`;
 
@@ -166,7 +188,7 @@ export async function buchungen(q: Db | Tx, where: SQL | undefined, mitKostenste
   const kontenDerGegenbuchung = new Map<string, string[]>();
   // Kostenstellen teilen Buchungszeilen für Journal und DATEV. Für die EÜR bleiben diese Centbeträge vor der Rundung
   // einer Teilzahlung oder der 70-%-Grenze der Bewirtung in derselben ursprünglichen Zeile.
-  const gruppen = new Map<string, Zeile>();
+  const gruppierungen = new Map<Zeile, number>();
   for (const r of rows) {
     // Beim Vergleich mit dem ursprünglichen Kontenrahmen zählt jede tatsächlich gebuchte Zeile.
     if (r.reversesId) {
@@ -192,15 +214,7 @@ export async function buchungen(q: Db | Tx, where: SQL | undefined, mitKostenste
     if (mitKostenstellen && (r.kost1 !== null || r.kost2 !== null)) {
       z.kostenanteile = [{ kost1: r.kost1, kost2: r.kost2, betrag: r.debit - r.credit }];
     }
-    if (r.euerGruppierung !== null) {
-      const key = JSON.stringify([r.id, r.euerGruppierung, r.account, r.taxCode]);
-      const erste = gruppen.get(key);
-      if (erste) {
-        zusammenfassen(erste, z);
-        continue;
-      }
-      gruppen.set(key, z);
-    }
+    if (r.euerGruppierung !== null) gruppierungen.set(z, r.euerGruppierung);
     b.zeilen.push(z);
   }
   await gleicheAlteGegenbuchungenAb(q, byId, kontenDerGegenbuchung);
@@ -208,8 +222,7 @@ export async function buchungen(q: Db | Tx, where: SQL | undefined, mitKostenste
   const eigene = new Map<Kontenrahmen, Awaited<ReturnType<typeof loadOwnAccountParents>>>();
   for (const b of byId.values()) {
     if (!eigene.has(b.kontenrahmen)) eigene.set(b.kontenrahmen, await loadOwnAccountParents(b.kontenrahmen, q));
-    const parents = eigene.get(b.kontenrahmen)!;
-    if (parents.size > 0) b.zeilen = b.zeilen.map((z) => ({ ...z, account: resolveOwnAccount(b.kontenrahmen, z.account, parents) }));
+    b.zeilen = zusammengefasst(b, eigene.get(b.kontenrahmen)!, gruppierungen);
   }
   return [...byId.values()];
 }

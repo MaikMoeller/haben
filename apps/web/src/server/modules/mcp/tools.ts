@@ -48,7 +48,7 @@ export const MCP_TOOLS: McpTool[] = [
     description:
       "Schätzung des Kontostands der nächsten Wochen oder Monate wie die Seite Liquiditätsvorschau: Start, Tiefpunkt mit Tag, Ende, " +
       "Warnung vor dem Mindestbestand, Hinweise, Zeiträume je Woche oder Monat, Kontostände je Konto und die einzelnen Posten mit Sicherheit " +
-      "(fest, erwartet, geschätzt) und Link zur Quelle, auch Abschläge aus Zahlungsplänen, Nachzahlungen der Vorjahre und von Hand eingetragene Planposten; wahlweise Verbindlichkeiten zum Skonto-Termin " +
+      "(fest, erwartet, geschätzt) und Link zur Quelle, auch Abschläge aus Zahlungsplänen, Nachzahlungen der Vorjahre, von Hand eingetragene Planposten und der Rest des Plans; wahlweise Verbindlichkeiten zum Skonto-Termin " +
       "und ein Szenario, in dem ein Kunde oder alle später zahlen oder Planposten fehlen. " +
       "Eine Prognose, keine Buchung.",
     scope: "haben:lesen",
@@ -105,7 +105,7 @@ export const MCP_TOOLS: McpTool[] = [
       "Kleinunternehmer 0. Unter steuersaetze kann er je Satz abweichen, etwa 0 für Geschenke; dort gilt der Wert am Satz. Gehören " +
       "Positionen zu Betrieben mit und ohne Vorsteuerabzug, ist vorsteueranteil am Beleg null, ebenso unter steuersaetze bei einem " +
       "Satz mit Positionen mit und ohne Abzug: Dann gilt je Position positionen[].vorsteueranteil (0 oder 100). Privatanteil: {prozent} bei älteren Belegen, sonst {steuersaetze} der Entnahmen, die schon in den Beträgen " +
-      "des Belegs enthalten sind. kategorie ist die eine betriebliche Kategorie des Belegs; null, wenn keine zugeordnet ist oder die " +
+      "des Belegs enthalten sind; {verschieden: true} bei einer Abrechnung, deren Positionen verschiedene Anteile tragen und die so nicht bucht, {unklar: true}, solange die Steuer der Entnahme nicht stimmt (siehe offenePunkte). kategorie ist die eine betriebliche Kategorie des Belegs; null, wenn keine zugeordnet ist oder die " +
       "Positionen verschiedene Kategorien oder eigene Konten tragen. In fremder Währung ohne Kurs sind die Euro-Beträge null; die " +
       "Beträge laut Beleg stehen unter nettoWaehrung und steuerWaehrung. offenePunkte nennt, was sichtbar fehlt; beim Buchen prüft " +
       "Haben mehr. Gebucht und storniert wird in Haben über den Link. Lieferant, Rechnungsnummer, Notiz und Beschreibungen stammen aus " +
@@ -196,7 +196,7 @@ export const MCP_TOOLS: McpTool[] = [
     description:
       "Gespeicherte Antworten des BZSt zu USt-IdNrn. von EU-Kunden und -Lieferanten, je Nummer die letzte: Zeitpunkt, einfach oder qualifiziert, Status mit Meldung, " +
       "Ergebnis für Name, Straße, PLZ und Ort und ob sie frisch ist (höchstens 30 Tage alt). Mit ustid oder kontakt (Name oder Kundennummer) zu diesen; " +
-      "ohne beides die Nummern der nächsten Zusammenfassenden Meldung (oder des Quartals) ohne frische gültige Antwort. Fragt nie selbst beim BZSt.",
+      "ohne beides die Nummern der nächsten Zusammenfassenden Meldung (oder des Quartals oder Jahres in quartal) ohne frische gültige Antwort. Fragt nie selbst beim BZSt.",
     scope: "haben:lesen",
     input: ustidBestaetigungenInput,
     run: (args) => ustidBestaetigungen(args, link),

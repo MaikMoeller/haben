@@ -4,14 +4,17 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { formatDate, formatDateTime, formatDayMonth, formatLongDate } from "../../lib/format.ts";
 import { KARTEN_AB_WERK } from "../../lib/uebersicht-karten.ts";
+import type { UmsaetzeMitNeuemPreis } from "../../server/modules/bank/index.ts";
 
 // Die Aufgaben der Übersicht im Einzelnen: Text, Ziel samt Bereich der Einstellungen und Reihenfolge der Seite
 const state = vi.hoisted(() => ({ data: {} as Record<string, unknown>, ausgeblendet: [] as string[] }));
 /** Suchangaben der Links zur Bank, in der Reihenfolge der Seite; die Adresse allein zeigt das Konto nicht (#3755) */
 const bankSuchen = vi.hoisted(() => [] as unknown[]);
 vi.mock("../../server/functions/backup.ts", () => ({}));
+vi.mock("../../server/functions/bank-dauerbelege.ts", () => ({}));
 vi.mock("../../server/functions/invoices.ts", () => ({}));
 vi.mock("../../server/functions/vat.ts", () => ({}));
+vi.mock("../../server/functions/zahlungserinnerung.ts", () => ({}));
 vi.mock("../../server/functions/liquiditaet.ts", () => ({}));
 vi.mock("../../server/functions/quotes.ts", () => ({}));
 vi.mock("../../server/functions/uebersicht.ts", () => ({}));
@@ -93,9 +96,15 @@ function fixture() {
     ustIdUngueltig: [] as unknown[],
     /** Überfällige Fristen aus listFristen ohne die Voranmeldung des Zeitraums, das Zertifikat und Einsprüche (getOverview) */
     fristenUeberfaellig: [] as { id: string; titel: string; datum: string; link: string }[],
+    /** Vorbereitete Zahlungserinnerungen, die auf die Freigabe warten (#4064) */
+    erinnerungen: { bereit: 0, nichtGesendet: 0, angehalten: 0 },
+    /** Offene Kündigungstage der nächsten 30 Tage (getOverview, #4050) */
+    vertragsfristen: [] as { titel: string; datum: string; detail: string; link: string }[],
     mindestbestand: null as { datum: string; stand: number; mindestbestand: number; fehlt: number } | null,
     /** Offene Angebote vor dem Ablauf, das früheste zuerst (getExpiringQuotes) */
     angebote: [] as { id: string; number: string; validUntil: string; customer: string }[],
+    /** Abbuchungen mit anderem Betrag als im Dauerbeleg: die älteste und wie viele es sind (getDauerbelegPreise) */
+    dauerbelegPreise: null as UmsaetzeMitNeuemPreis | null,
     /** Offene Belege für die Aufgabe „N Belege zu prüfen“ (getOverview) */
     belegeOffen: 0,
     invoices: {
@@ -107,6 +116,7 @@ function fixture() {
       bank: [] as unknown[],
       payables: { total: 0, count: 0, overdueCount: 0, nextDue: null },
       revenuePreviousMonth: 0,
+      failedMails: [] as { kind: "rechnung" | "angebot"; id: string; number: string; customer: string; label: string; note: string; unresolved: boolean }[],
     },
     backup: { failed: [] as unknown[], overdue: false, state: "ok", lastBackup: null as { at: string } | null },
     karten: KARTEN_AB_WERK,
@@ -168,6 +178,64 @@ describe("Übersicht: Angebote vor dem Ablauf (#4052)", () => {
     data.angebote = [angebot(1, 3)];
     state.ausgeblendet = ["/angebote"];
     expect(render()).not.toContain("Angebot");
+  });
+});
+
+describe("Übersicht: vorbereitete Zahlungserinnerungen (#4064)", () => {
+  it("nennt ihre Zahl und führt zur Freigabe, neben den überfälligen Rechnungen", () => {
+    data.invoices.overdueCount = 4;
+    data.erinnerungen = { bereit: 3, nichtGesendet: 0, angehalten: 2 };
+    const html = render();
+    expect(titel(html)).toEqual(["4 Rechnungen überfällig", expect.stringContaining("Voranmeldung"), "3 Zahlungserinnerungen freigeben"]);
+    expect(aufgabe(html, "3 Zahlungserinnerungen freigeben")).toEqual({ href: "/rechnungen/mahnwesen/freigeben", detail: "Vorbereitet, noch nicht gesendet" });
+    data.erinnerungen = { bereit: 1, nichtGesendet: 0, angehalten: 0 };
+    expect(titel(render())).toContain("1 Zahlungserinnerung freigeben");
+  });
+
+  it("nennt gescheiterte eigens", () => {
+    data.erinnerungen = { bereit: 2, nichtGesendet: 1, angehalten: 0 };
+    expect(aufgabe(render(), "2 Zahlungserinnerungen freigeben")?.detail).toBe("1 nicht gesendet, der Versand ist gescheitert");
+    data.erinnerungen = { bereit: 0, nichtGesendet: 1, angehalten: 0 };
+    expect(aufgabe(render(), "1 Zahlungserinnerung nicht gesendet")?.detail).toBe("Der Versand ist gescheitert");
+  });
+
+  it("ohne vorbereitete und mit ausgeblendetem Mahnwesen steht nichts da", () => {
+    expect(render()).not.toContain("Zahlungserinnerung");
+    data.erinnerungen = { bereit: 2, nichtGesendet: 0, angehalten: 0 };
+    state.ausgeblendet = ["mahnwesen"];
+    expect(render()).not.toContain("Zahlungserinnerung");
+  });
+});
+
+describe("Übersicht: anders abgebucht als im Dauerbeleg (#4053)", () => {
+  const preis = (name: string, bisher: number, neu: number) => ({ name, bisher, neu });
+  const abbuchungen = (anzahl: number, ...preise: ReturnType<typeof preis>[]) => ({ anzahl, umsatzId: "u1", bookingDate: "2026-06-12", preise });
+
+  it("nennt beide Beträge und führt zum Umsatz, auch wenn er auf einem anderen Konto liegt", () => {
+    data.dauerbelegPreise = abbuchungen(1, preis("Software", 49_00, 59_00));
+    const html = render();
+    const text = "Dauerbeleg Software: 59,00\u00a0€ statt 49,00\u00a0€";
+    expect(titel(html)).toContain(text);
+    expect(aufgabe(html, text)).toEqual({ href: "/bank?konto=alle&amp;umsatz=u1", detail: "Abgebucht am 12.06.2026, Beleg noch nicht gebucht" });
+  });
+
+  it("zwei Dauerbelege desselben Lieferanten: beide genannt, keiner gewählt", () => {
+    data.dauerbelegPreise = abbuchungen(1, preis("Software", 49_00, 59_00), preis("Hosting", 45_00, 59_00));
+    expect(titel(render())).toContain("59,00\u00a0€ abgebucht, Dauerbelege: Software (49,00\u00a0€), Hosting (45,00\u00a0€)");
+  });
+
+  it("mehrere Abbuchungen sind ein Eintrag mit der ältesten", () => {
+    data.dauerbelegPreise = abbuchungen(2, preis("Software", 49_00, 59_00));
+    const html = render();
+    expect(titel(html).filter((t) => t?.includes("Dauerbeleg"))).toEqual(["2 Abbuchungen anders als im Dauerbeleg"]);
+    expect(aufgabe(html, "2 Abbuchungen anders als im Dauerbeleg")).toEqual({
+      href: "/bank?konto=alle&amp;umsatz=u1",
+      detail: "Zuerst am 12.06.2026: Dauerbeleg Software: 59,00\u00a0€ statt 49,00\u00a0€",
+    });
+  });
+
+  it("ohne solche Abbuchung keine Aufgabe", () => {
+    expect(render()).not.toContain("Dauerbeleg");
   });
 });
 
@@ -255,6 +323,37 @@ describe("Übersicht: Reihenfolge der Aufgaben", () => {
   });
 });
 
+describe("Übersicht: geplanter Versand (#4062)", () => {
+  const mail = {
+    kind: "rechnung" as "rechnung" | "angebot",
+    id: "r1",
+    number: "2026-004",
+    customer: "Nordwerk Software GmbH",
+    label: "12.05., 8 Uhr",
+    note: "Postfach voll",
+    unresolved: false,
+  };
+
+  it("eine nicht gesendete E-Mail steht als Warnung mit Termin, Kunde und Grund", () => {
+    data.invoices.failedMails = [mail, { ...mail, kind: "angebot", id: "a1", number: "AN-2026-002" }];
+    const html = render();
+    expect(titel(html).slice(0, 2)).toEqual(["Rechnung 2026-004 nicht gesendet", "Angebot AN-2026-002 nicht gesendet"]);
+    expect(aufgabe(html, "Rechnung 2026-004 nicht gesendet")).toEqual({
+      href: "/rechnungen/r1#mail-heading",
+      detail: "Geplant für 12.05., 8 Uhr an Nordwerk Software GmbH: Postfach voll",
+    });
+    expect(aufgabe(html, "Angebot AN-2026-002 nicht gesendet")!.href).toBe("/angebote/a1#mail-heading");
+  });
+
+  it("ging die E-Mail vielleicht doch hinaus, sagt der Titel das und nicht „nicht gesendet“", () => {
+    data.invoices.failedMails = [
+      { ...mail, unresolved: true },
+      { ...mail, unresolved: true, kind: "angebot", id: "a1", number: "AN-2026-002" },
+    ];
+    expect(titel(render()).slice(0, 2)).toEqual(["Versand der Rechnung 2026-004 ungeklärt", "Versand des Angebots AN-2026-002 ungeklärt"]);
+  });
+});
+
 describe("Übersicht: offene Belege (#3401)", () => {
   it("N > 0: „N Belege zu prüfen“ steht als neutrale Aufgabe und führt zur Liste unter „Zu prüfen“", () => {
     data.belegeOffen = 3;
@@ -315,6 +414,80 @@ describe("Übersicht: überfällige Fristen wie auf der Seite Fristen (#2103)", 
 
   it("ohne überfällige Frist kein Eintrag", () => {
     expect(render()).not.toMatch(/Fristen überfällig|href="\/fristen"/);
+  });
+});
+
+describe("Übersicht: Freigaben zum Kontoabruf, die bald ablaufen (#4221)", () => {
+  const freigabe = (bank: string, tage: number) => ({
+    id: `zugang-${bank}`,
+    titel: `Freigabe für ${bank} erneuern`,
+    datum: inTagen(tage),
+    link: "/einstellungen?bereich=bank",
+  });
+
+  it("eine führt mit dem Tag des Ablaufs zur Verbindung und heißt nicht überfällig", () => {
+    data.fristenUeberfaellig = [freigabe("Testbank", 7)];
+    const html = render();
+    expect(aufgabe(html, "Freigabe für Testbank erneuern")).toEqual({
+      href: "/einstellungen?bereich=bank",
+      detail: `Läuft in 7 Tagen (${formatDate(inTagen(7))}) ab`,
+    });
+    expect(html).not.toMatch(/überfällig/i);
+  });
+
+  it("zählt nicht zu den überfälligen Fristen, erst nach dem Ablauf", () => {
+    data.fristenUeberfaellig = [
+      { id: "euer-2025", titel: "Anlage EÜR 2025", datum: inTagen(-121), link: "/jahreserklaerung/2025" },
+      freigabe("Testbank", 0),
+      freigabe("Beispielbank", 9),
+    ];
+    const html = render();
+    expect(titel(html)).toEqual(expect.arrayContaining(["Anlage EÜR 2025", "2 Freigaben bald zu erneuern"]));
+    expect(aufgabe(html, "2 Freigaben bald zu erneuern")).toEqual({
+      href: "/fristen",
+      detail: `Zuerst heute (${formatDate(inTagen(0))}): Freigabe für Testbank erneuern`,
+    });
+    data.fristenUeberfaellig = [freigabe("Testbank", -1)];
+    expect(aufgabe(render(), "Freigabe für Testbank erneuern")?.detail).toBe(`Überfällig seit 1 Tag (${formatLongDate(inTagen(-1))})`);
+  });
+});
+
+describe("Übersicht: Verträge bald zu kündigen (#4050)", () => {
+  const software = {
+    titel: "Letzter Kündigungstag für Buchhaltungssoftware",
+    datum: inTagen(9),
+    detail: "Cloudwerk GmbH, Vertragsende 30.04.2027, sonst Verlängerung um 12 Monate",
+    link: "/dauerbelege/software",
+  };
+
+  it("einer führt mit Tag, Vertragsende und Verlängerung zu seiner Vorlage, nach der überfälligen Steuerfrist", () => {
+    data.vertragsfristen = [software];
+    data.fristenUeberfaellig = [{ id: "euer-2025", titel: "Anlage EÜR 2025", datum: inTagen(-121), link: "/jahreserklaerung/2025" }];
+    const html = render();
+    expect(titel(html).slice(0, 2)).toEqual(["Anlage EÜR 2025", software.titel]);
+    expect(aufgabe(html, software.titel)).toEqual({ href: software.link, detail: `in 9 Tagen (${formatDate(inTagen(9))}) · ${software.detail}` });
+  });
+
+  it("mehrere sind ein Eintrag mit dem frühesten Tag und führen zu den Fristen", () => {
+    data.vertragsfristen = [{ ...software, datum: inTagen(0) }, software];
+    const html = render();
+    expect(aufgabe(html, "2 Verträge bald zu kündigen")).toEqual({
+      href: "/fristen",
+      detail: `Zuerst heute (${formatDate(inTagen(0))}): ${software.titel}`,
+    });
+    expect(titel(html)).not.toContain(software.titel);
+  });
+
+  it.each([
+    [8, "info"],
+    [7, "warn"],
+  ])("%i Tage vorher in der Farbe von %s", (tage, ton) => {
+    data.vertragsfristen = [{ ...software, datum: inTagen(tage) }];
+    expect(render()).toMatch(new RegExp(`class="todo-dot" style="background:var\\(--${ton}[^"]*"></span>(?:(?!</a>).)*?${software.titel}`));
+  });
+
+  it("ohne Kündigungstag kein Eintrag", () => {
+    expect(render()).not.toMatch(/Kündigungstag|zu kündigen/);
   });
 });
 

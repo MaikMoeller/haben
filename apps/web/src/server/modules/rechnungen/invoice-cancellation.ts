@@ -1,4 +1,4 @@
-import { belegartWorte, discountedSelection, discountFromColumns, negateDiscount } from "@haben/core";
+import { belegartWorte, discountedSelection, discountFromColumns, KORREKTUR_MIT_KAUTION, negateDiscount } from "@haben/core";
 import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import { withActor } from "../../db/actor.ts";
 import { schema, type Tx } from "../../db/index.ts";
@@ -199,6 +199,7 @@ function correctionItems(invoice: Invoice, lines: InvoiceLine[], ids?: string[])
 export async function createCorrection(actor: string, id: string, today: string, selection?: CorrectionSelection): Promise<Invoice> {
   return withActor(actor, async (tx) => {
     const { invoice, lines } = await finalOriginal(tx, id);
+    if (lines.some((line) => line.kaution)) throw new InvoiceError(`${KORREKTUR_MIT_KAUTION}.`);
     const items =
       selection?.kind === "rest" ? { lines: await remainingLines(invoice, tx), discount: null } : correctionItems(invoice, lines, selection?.lineIds);
     const draft = await insertDraft(

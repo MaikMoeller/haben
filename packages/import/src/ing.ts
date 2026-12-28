@@ -4,6 +4,9 @@ import { Columns } from "./table.ts";
 import { normalizeHeader, normalizeIban, normalizeText, parseDate, parseGermanAmount, requireDate } from "./text.ts";
 import type { ParsedStatement } from "./types.ts";
 
+/** Anfang der Warnung zu einem Export mit Suche; so ein Import sagt nichts darüber, bis wann Haben alle Umsätze kennt */
+export const GEFILTERTER_EXPORT = "Gefilterter Export";
+
 /*
  * ING exportiert die Umsatzanzeige als Semikolon-CSV in Windows-1252 (#1161): ein Kopfblock mit IBAN, Kontoname,
  * Bank, Kunde, Zeitraum und Saldo, bei einer Suche die Zeile „Filter“, dann die Tabelle Buchung, Wertstellungsdatum,
@@ -92,7 +95,7 @@ export function parseIng(rows: string[][], headerRow: number): ParsedStatement {
     warnings: [],
   };
   if (header.filter) {
-    statement.warnings.push(`Gefilterter Export (Suche „${header.filter}“): Haben übernimmt nur diese Umsätze und keine Salden.`);
+    statement.warnings.push(`${GEFILTERTER_EXPORT} (Suche „${header.filter}“): Haben übernimmt nur diese Umsätze und keine Salden.`);
   } else {
     const balances = balancesOf(list);
     if (balances) {

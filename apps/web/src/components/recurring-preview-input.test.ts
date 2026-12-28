@@ -10,6 +10,7 @@ const werte = (patch: Partial<RecurringValues> = {}): RecurringValues => ({
   ...{ propertyRetention: false, groupedNumbering: false, taxTreatment: "regulaer", taxDetails: null, exemptionReason: "", priceMode: "netto" },
   ...{ lines: [], recurrence: "P1M", nextDate: "2026-12-31", endDate: null, servicePeriod: "laufend", mode: "entwurf" },
   ...{ sendByMail: false, paymentMethod: "ueberweisung", letterheadProfileId: null, contactPersonId: null },
+  laufzeit: { minTermEnd: null, renewalMonths: null, noticePeriod: null },
   ...patch,
 });
 const position = (line: Partial<LineState>) => parseLine({ ...newLine(undefined), description: "Wartung", quantity: "1", unitPrice: "50,00", ...line }, false);

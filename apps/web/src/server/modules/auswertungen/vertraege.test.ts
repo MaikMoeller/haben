@@ -118,6 +118,7 @@ describe.skipIf(!testDatabaseUrl)("Auswertungen › Verträge (Postgres)", () =>
       nextDate: "2027-05-01",
       endDate: null,
       endetBald: false,
+      kuendigung: null,
       markenprofilId: null,
     });
     expect(bericht.ausgaben[1]).toEqual({
@@ -130,9 +131,23 @@ describe.skipIf(!testDatabaseUrl)("Auswertungen › Verträge (Postgres)", () =>
       nextDate: "2027-07-01",
       endDate: null,
       endetBald: false,
+      kuendigung: null,
       privat: 0,
       amounts: [{ category: "versicherung" }],
     });
+  });
+
+  it("nennt den nächsten Kündigungstermin, Beträge und Termine bleiben gleich (#4050)", async () => {
+    await rechnung("Hosting", { unitPrice: 240_00, recurrence: "P1Y", next: "2027-05-01" });
+    await dauerbeleg("Software", { amounts: [software] });
+    const ohne = await vertraege.vertragsBericht(HEUTE);
+    await sql`update recurring_documents set min_term_end = '2027-04-30', renewal_months = 12, notice_period = 'P3M'`;
+    await sql`update recurring_invoices set min_term_end = '2027-04-30', notice_period = 'P1M', notice_done_for = '2027-04-30'`;
+    const mit = await vertraege.vertragsBericht(HEUTE);
+    expect(mit.ausgaben[0]!.kuendigung).toEqual({ kuendigenBis: "2027-01-31", vertragsende: "2027-04-30", erledigt: false });
+    expect(mit.einnahmen[0]!.kuendigung).toEqual({ kuendigenBis: "2027-03-31", vertragsende: "2027-04-30", erledigt: true });
+    const ohneTermin = <T extends object>(liste: T[]) => liste.map((v) => ({ ...v, kuendigung: null }));
+    expect({ ...mit, einnahmen: ohneTermin(mit.einnahmen), ausgaben: ohneTermin(mit.ausgaben) }).toEqual(ohne);
   });
 
   it("pausierte, inaktive und beendete Vorlagen zählen nicht, die Zahlungsart spielt keine Rolle", async () => {

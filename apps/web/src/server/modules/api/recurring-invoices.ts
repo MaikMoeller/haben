@@ -28,8 +28,8 @@ const recurringLines = z
   .transform(mitCustomFields);
 
 const recurringCreateSchema = recurringInputSchema
-  // Gegliederte Nummern (#2259), Markenprofil (#245) und Ansprechpartner (#3465) setzt nur die Oberfläche
-  .omit({ active: true, mode: true, sendByMail: true, groupedNumbering: true, letterheadProfileId: true, contactPersonId: true })
+  // Gegliederte Nummern (#2259), Markenprofil (#245), Ansprechpartner (#3465) und Laufzeit (#4050) setzt nur die Oberfläche
+  .omit({ active: true, mode: true, sendByMail: true, groupedNumbering: true, letterheadProfileId: true, contactPersonId: true, laufzeit: true })
   .extend({
     lines: recurringLines,
     format: recurringInputSchema.shape.format.optional(),

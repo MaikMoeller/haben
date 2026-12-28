@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { EnableBankingApiError, enableBankingStatement, enableBankingVormerkungen } from "@haben/import";
+import { EnableBankingApiError } from "@haben/import";
 import { and, eq, gt } from "drizzle-orm";
 import { zuordnenNachImport } from "./auto-zuordnung.ts";
 import { abrufLaeuft, einzelnerAbruf, SCHON_IM_ABRUF } from "./abruf-sperre.ts";
@@ -9,21 +9,20 @@ import { storeBatch } from "./import-batch.ts";
 import { recordRefusedBatch } from "./import-konflikt.ts";
 import { kontenOhneAbruf } from "./konto-stilllegen.ts";
 import { fremdwaehrung, neuAngelegt, nichtMehrAbgerufen, verbindungenSperren } from "./konto-uebernahme.ts";
-import { freigegebeneKonten, fruehereVersucheErsetzen, type Gespeichert, kontenSpeichern, kontenZurWahl, wahlPruefen } from "./eb-kontenwahl.ts";
-import { kontokennung } from "./kontokennung.ts";
+import { abgebrocheneVersucheLoeschen, fehlversuchSpeichern, freigabeSpeichern, STATE_MAX_AGE_MS } from "./eb-freigabe.ts";
+import { freigegebeneKonten, type Gespeichert, kontenSpeichern, kontenZurWahl, wahlPruefen } from "./eb-kontenwahl.ts";
+import { kontoLesen } from "./eb-konto-lesen.ts";
 import { ABGELAUFEN, abgelaufen, abrufstandSchreiben } from "./eb-abrufstand.ts";
-import { DAY, syncStart } from "./abruf-beginn.ts";
+import { DAY } from "./abruf-beginn.ts";
 import { abrufNachVertrag } from "./vertrag-abruf.ts";
 import { client, enableBankingConfigured, envCredentials, listBanks, loadSettingsRow } from "./eb-zugang.ts";
 import { zustimmungenBeenden } from "./eb-verbindungen.ts";
 import { speichernMitVormerkungen } from "./vormerkungen.ts";
-import { encrypt } from "../../crypto.ts";
 import { withActor } from "../../db/actor.ts";
 import { db, schema } from "../../db/index.ts";
 import type { BankConnectionAccount } from "../../db/schema.ts";
 import { env } from "../../env.ts";
 import { fehlertext } from "../../fehlertext.ts";
-import { sha256Of } from "../../storage.ts";
 import { today as todayInGermany } from "../../today.ts";
 import type { AbrufAusloeser } from "../abrufprotokoll/index.ts";
 import { protokolliereBankSync } from "./bank-sync-protokoll.ts";
@@ -33,8 +32,6 @@ export const BANK_SYNC_ACTOR = "system:bankabruf";
 
 /** Der automatische Abruf läuft höchstens so oft (PSD2 erlaubt ohne Nutzer etwa vier Abrufe am Tag) */
 export const AUTO_SYNC_INTERVAL_MS = 20 * 60 * 60 * 1000;
-/** So lange gilt die Rückleitung der Bank nach dem Start der Verbindung */
-const STATE_MAX_AGE_MS = 60 * 60 * 1000;
 
 /** Für die Einstellungen: woher der Zugang kommt, ohne den Schlüssel */
 export async function enableBankingSettingsSummary() {
@@ -102,35 +99,10 @@ export async function startConnection(
     throw new BankError(`Die Verbindung konnte nicht gestartet werden: ${fehlertext(error)}`);
   }
   await withActor(actor, async (tx) => {
-    // Abgebrochene Versuche aufräumen, gesperrt nach `id` wie in fruehereVersucheErsetzen: Kommt einer davon gerade zurück, wartet eine Seite auf die andere
-    const { id, status } = schema.bankConnections;
-    const wartend = await tx.select({ id }).from(schema.bankConnections).where(eq(status, "wartet")).orderBy(id).for("update");
-    for (const w of wartend) await tx.delete(schema.bankConnections).where(eq(id, w.id));
+    await abgebrocheneVersucheLoeschen(tx);
     await tx.insert(schema.bankConnections).values({ aspspName: bank.name, aspspCountry: bank.country, psuType, state, validUntil, fetchFrom });
   });
   return { url };
-}
-
-/**
- * Gescheiterter Versuch: Der Grund bleibt an der Verbindung stehen, bis eine Freigabe bei derselben Bank gelingt, und ersetzt
- * den eines früheren Versuchs (#3964). `sitzung`, wenn die Bank freigegeben hat, aber kein Konto, das Haben abrufen kann.
- */
-async function fehlgeschlagen(
-  actor: string,
-  connection: typeof schema.bankConnections.$inferSelect,
-  message: string,
-  sitzung: { ciphertext?: Buffer; validUntil?: Date | null } = {},
-) {
-  const ersetzt = await withActor(actor, async (tx) => {
-    const sitzungen = await fruehereVersucheErsetzen(tx, connection, ["fehler"]);
-    await tx
-      .update(schema.bankConnections)
-      .set({ ...sitzung, status: "fehler", lastError: message })
-      .where(eq(schema.bankConnections.id, connection.id));
-    return sitzungen;
-  });
-  await zustimmungenBeenden(ersetzt);
-  return { connectionId: connection.id, ok: false, wahl: false, message };
 }
 
 /**
@@ -157,48 +129,26 @@ export async function completeConnection(
       .returning(),
   );
   if (!connection) throw new BankError("Unbekannte, abgelaufene oder schon verwendete Freigabe. Bitte erneut verbinden.");
-  if (!input.code) return fehlgeschlagen(actor, connection, input.errorDescription || input.error || "Die Bank hat die Freigabe nicht erteilt.");
+  if (!input.code) return fehlversuchSpeichern(actor, connection, input.errorDescription || input.error || "Die Bank hat die Freigabe nicht erteilt.");
 
   let session;
   try {
     session = await (await client()).createSession(input.code);
   } catch (error) {
-    return fehlgeschlagen(actor, connection, `Die Bank hat die Freigabe nicht bestätigt: ${fehlertext(error)}`);
+    return fehlversuchSpeichern(actor, connection, `Die Bank hat die Freigabe nicht bestätigt: ${fehlertext(error)}`);
   }
 
   const { konten, fremd, ohneIban } = freigegebeneKonten(session.accounts);
   const foreignNote = fremdwaehrung(fremd);
   const hinweise = [ohneIban > 0 ? `${ohneIban} Konten ohne IBAN (z. B. Kreditkarten) werden nicht abgerufen.` : null, foreignNote];
-  const sitzung = {
-    ciphertext: encrypt(Buffer.from(session.session_id, "utf8")),
-    validUntil: session.access?.valid_until ? new Date(session.access.valid_until) : connection.validUntil,
-  };
+  const sitzung = { id: session.session_id, validUntil: session.access?.valid_until ? new Date(session.access.valid_until) : connection.validUntil };
   if (konten.length === 0) {
     const message = foreignNote ? `Die Bank hat kein Euro-Konto freigegeben. ${foreignNote}` : "Die Bank hat kein Konto mit IBAN freigegeben.";
-    return fehlgeschlagen(actor, connection, message, sitzung);
+    return fehlversuchSpeichern(actor, connection, message, sitzung);
   }
-
-  const wahl = await kontenZurWahl(db, { ...connection, status: "wahl", releasedAccounts: konten });
-  const waehlbar = wahl.filter((k) => !k.gesperrt);
-  // Kein wählbares Konto: Die Zustimmung bringt nichts, auch bei Enable Banking nicht stehen lassen
-  if (waehlbar.length === 0) {
-    await zustimmungenBeenden([session.session_id]);
-    throw new BankError(wahl[0]!.gesperrt!);
-  }
-  const ergebnis = await withActor(actor, async (tx) => {
-    await verbindungenSperren(tx);
-    const ersetzt = await fruehereVersucheErsetzen(tx, connection, ["wahl", "fehler"]);
-    const [zeile] = await tx
-      .update(schema.bankConnections)
-      .set({ ...sitzung, status: "wahl", releasedAccounts: konten, lastError: null })
-      .where(eq(schema.bankConnections.id, connection.id))
-      .returning();
-    return { ersetzt, gespeichert: waehlbar.length === 1 ? await kontenSpeichern(tx, zeile!, [waehlbar[0]!.uid]) : null };
-  });
-  await zustimmungenBeenden([...ergebnis.ersetzt, ...(ergebnis.gespeichert?.beenden ?? [])]);
-  if (!ergebnis.gespeichert) return { connectionId: connection.id, ok: true, wahl: true, message: hinweise.filter(Boolean).join(" ") };
-  const gesperrt = wahl.flatMap((k) => (k.gesperrt ? [k.gesperrt] : []));
-  return verbunden(actor, connection, ergebnis.gespeichert, [...hinweise, ...gesperrt]);
+  const { gespeichert, gesperrt } = await freigabeSpeichern(actor, connection, sitzung, konten);
+  if (!gespeichert) return { connectionId: connection.id, ok: true, wahl: true, message: hinweise.filter(Boolean).join(" ") };
+  return verbunden(actor, connection, gespeichert, [...hinweise, ...gesperrt]);
 }
 
 /**
@@ -220,6 +170,19 @@ export async function chooseConnectionAccounts(actor: string, id: string, uids: 
   return verbunden(actor, connection, gespeichert, []);
 }
 
+/** Ersetzt ein neuerer Versuch die Verbindung schon während ihres ersten Abrufs, nennt die Meldung das statt eines Fehlers der Bank (#4117) */
+async function ersterAbruf(actor: string, id: string): Promise<SyncResult> {
+  const nochDa = async () =>
+    (await db.select({ id: schema.bankConnections.id }).from(schema.bankConnections).where(eq(schema.bankConnections.id, id))).length > 0;
+  try {
+    const sync = await syncConnection(actor, id);
+    if (sync.error === null || (await nochDa())) return sync;
+  } catch (error) {
+    if (await nochDa()) throw error;
+  }
+  throw new BankError("Diese Verbindung wurde inzwischen getrennt oder durch einen neueren Versuch ersetzt.");
+}
+
 /** Erster Abruf nach der Wahl, mit den Hinweisen zu den Konten */
 async function verbunden(actor: string, connection: { id: string; aspspName: string }, gespeichert: Gespeichert, hinweise: (string | null)[]) {
   const note = [neuAngelegt(gespeichert.neu), nichtMehrAbgerufen(gespeichert.nichtMehr), ...hinweise].map((n) => (n ? ` ${n}` : "")).join("");
@@ -227,7 +190,7 @@ async function verbunden(actor: string, connection: { id: string; aspspName: str
     const message = `${connection.aspspName} verbunden. ${SCHON_IM_ABRUF}${note}`;
     return { connectionId: connection.id, ok: true, wahl: false, message };
   }
-  const sync = await syncConnection(actor, connection.id);
+  const sync = await ersterAbruf(actor, connection.id);
   return {
     connectionId: connection.id,
     ok: sync.error === null,
@@ -282,44 +245,13 @@ async function syncConnectionMitVerbindung(
   try {
     for (const account of connection.accounts) {
       if (ohneAbruf.has(account.bankAccountId)) continue;
-      const { from, fallback } = await syncStart(account, today);
-      let dateFrom = from;
-      let transactions;
-      try {
-        transactions = await api.transactions(account.uid, dateFrom, today);
-      } catch (error) {
-        // Abgelehnt ist der Zeitraum nur bei 4xx; 401 und 403 (Zustimmung), 429 (zu viele Abrufe) und 5xx sind kein Urteil über
-        // den Zeitraum: Der Abruf endet, und der nächste planmäßige Abruf versucht es wieder (runDueBankSyncs)
-        const refused = error instanceof EnableBankingApiError && error.status >= 400 && error.status < 500 && ![401, 403, 429].includes(error.status);
-        if (!refused) throw error;
-        // Ohne Rückfall (Folgeabruf, etwa eines Kontos, das ein Konflikt anhält) nur dieses Konto anhalten
-        if (!fallback) {
-          konflikte.push(`${account.name}: Abruf fehlgeschlagen: ${fehlertext(error)}`);
-          continue;
-        }
-        // Manche Banken geben ohne frische Anmeldung nur 90 Tage heraus
-        dateFrom = fallback;
-        transactions = await api.transactions(account.uid, dateFrom, today);
-      }
-      const vorgemerkt = enableBankingVormerkungen(transactions);
-      const balances = await api.balances(account.uid).catch(() => []);
-      const statement = enableBankingStatement({
-        account: { uid: account.uid, account_id: { iban: account.iban }, name: account.name },
-        transactions,
-        balances,
-        dateFrom,
-        dateTo: today,
-      });
-      const source = { filename: `Abruf ${connection.aspspName} ${today}`, sha256: sha256Of(Buffer.from(JSON.stringify(transactions), "utf8")) };
-      // Quellenbindung (#306): Ältere Verbindungen haben den identification_hash noch nicht gespeichert
-      let identificationHash: string | null;
-      try {
-        identificationHash = await kontokennung(account, () => api.accountDetails(account.uid));
-      } catch (error) {
-        if (!(error instanceof BankError)) throw error;
-        konflikte.push(`${account.name}: ${error.message}`);
+      const gelesen = await kontoLesen(api, account, connection.aspspName, today);
+      if ("abgelehnt" in gelesen) {
+        // Hält nur dieses Konto an, ohne neuen Abrufstand: Der nächste Abruf holt denselben Zeitraum noch einmal
+        konflikte.push(`${account.name}: ${gelesen.abgelehnt}`);
         continue;
       }
+      const { identificationHash, transactions, balances, statement, vorgemerkt, dateFrom, source } = gelesen;
       if (identificationHash === null) {
         const stored = await speichernMitVormerkungen(actor, account.bankAccountId, vorgemerkt, (tx) =>
           storeStatement(tx, statement, source, account.bankAccountId),
@@ -363,7 +295,8 @@ async function syncConnectionMitVerbindung(
       result.konflikt = true;
     }
   } catch (error) {
-    const message = `Abruf fehlgeschlagen: ${fehlertext(error)}`;
+    // Auch, was vorher Konten angehalten hat: Einen abgelehnten Umsatz (eb-konto-lesen.ts) nennt sonst nichts mehr
+    const message = [...konflikte, `Abruf fehlgeschlagen: ${fehlertext(error)}`].join(" ");
     const expired = error instanceof EnableBankingApiError && (error.status === 401 || error.status === 403);
     await abrufstandSchreiben(actor, connectionId, stand, { lastError: message, ...(expired ? { status: "abgelaufen" as const } : {}) });
     result.error = expired ? `${message}. Die Zustimmung ist vermutlich abgelaufen oder widerrufen; bitte erneuern.` : message;

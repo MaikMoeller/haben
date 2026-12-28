@@ -1,4 +1,5 @@
-import type { ScheduleAsset, ScheduleYear } from "./afa.ts";
+import { depreciationSchedule, type ScheduleAsset, type ScheduleYear } from "./afa.ts";
+import { additionParts, additionsIn, costUntil, hasSeparateAdditions, withFirstYearAdditions } from "./afa-nachtrag.ts";
 import { afaJahr as wirtschaftsjahrVon } from "./afa-stufenplan.ts";
 import { EBILANZ_KONTEN } from "./ebilanz.ts";
 import type { Cents } from "./money.ts";
@@ -25,14 +26,20 @@ export interface AnlagenspiegelZeile {
  * Anlagenspiegel einer Anlage im Jahr aus ihrem Abschreibungsplan (afa.ts), brutto mit den Anschaffungskosten. Eine
  * übernommene Anlage bringt ihre Anschaffungskosten mit; die AfA vor der Übernahme ist der Unterschied zum Buchwert.
  * GWG und Sammelposten scheiden aus, sobald sie abgeschrieben sind, im Jahr der letzten AfA (übliche Darstellung, der
- * Buchwert ist dann 0); andere Anlagen bleiben bis zum Abgang. null: im Jahr nicht im Bestand.
+ * Buchwert ist dann 0); andere Anlagen bleiben bis zum Abgang. Nachträgliche Anschaffungskosten (#3938) sind Zugang ihres
+ * Jahres, bei GWG und Sammelposten jeweils mit eigenem Ausscheiden. null: im Jahr nicht im Bestand.
  */
 export function anlagenspiegelZeile(
   kontenrahmen: Kontenrahmen,
-  asset: ScheduleAsset & { account: string },
+  eingabe: ScheduleAsset & { account: string },
   schedule: readonly ScheduleYear[],
   year: number,
 ): AnlagenspiegelZeile | null {
+  const asset = { ...withFirstYearAdditions(eingabe), account: eingabe.account };
+  if (asset.additions?.length && hasSeparateAdditions(asset.method)) {
+    const teile = additionParts(asset).map((teil) => anlagenspiegelZeile(kontenrahmen, { ...teil, account: asset.account }, depreciationSchedule(teil), year));
+    return teile.reduce((summe, teil) => (summe && teil ? addiert(summe, teil) : (summe ?? teil)), null);
+  }
   const position = EBILANZ_KONTEN[kontenrahmen][asset.account]?.[0];
   if (!position) throw new Error(`Anlagekonto ${asset.account} hat keine Position in der E-Bilanz`);
   const start = wirtschaftsjahrVon(asset.opening?.date ?? asset.acquisitionDate, asset);
@@ -43,15 +50,16 @@ export function anlagenspiegelZeile(
   const leaves =
     (asset.disposalDate && asset.method !== "sammelposten" ? wirtschaftsjahrVon(asset.disposalDate, asset) : null) ?? (written ? last?.year : null);
   if (year < start || (leaves != null && year > leaves)) return null;
-  const cost = asset.cost;
-  const akAnfang = start < year || asset.opening ? cost : 0;
+  const cost = costUntil(asset, year);
+  const zugaenge = (start < year || asset.opening ? 0 : asset.cost) + additionsIn(asset, year);
+  const akAnfang = cost - zugaenge;
   const bookValueStart = row ? row.opening : 0;
   const afaJahr = (row?.depreciation ?? 0) + (row?.specialDepreciation ?? 0);
   const gone = leaves === year;
   return {
     position,
     akAnfang,
-    zugaenge: akAnfang === 0 ? cost : 0,
+    zugaenge,
     abgaenge: gone ? cost : 0,
     afaAnfang: akAnfang - bookValueStart,
     afaJahr,
@@ -60,3 +68,13 @@ export function anlagenspiegelZeile(
     afaAbgaenge: gone ? cost - (row?.disposal ?? 0) : 0,
   };
 }
+
+const addiert = (a: AnlagenspiegelZeile, b: AnlagenspiegelZeile): AnlagenspiegelZeile => ({
+  position: a.position,
+  akAnfang: a.akAnfang + b.akAnfang,
+  zugaenge: a.zugaenge + b.zugaenge,
+  abgaenge: a.abgaenge + b.abgaenge,
+  afaAnfang: a.afaAnfang + b.afaAnfang,
+  afaJahr: a.afaJahr + b.afaJahr,
+  afaAbgaenge: a.afaAbgaenge + b.afaAbgaenge,
+});

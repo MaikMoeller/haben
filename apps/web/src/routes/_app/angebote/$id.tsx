@@ -70,6 +70,8 @@ function QuotePage() {
             textAfter: line.textAfter ?? "",
             subtotalAfter: line.subtotalAfter,
             hidePrice: line.hidePrice,
+            imageSha256: line.imageSha256,
+            hideImage: line.hideImage,
           })),
         }}
         attachments={(aufklappen, stand) => (

@@ -1,9 +1,9 @@
-import { baseRateError, dunningFeeError, formatRateMonth } from "@haben/core";
+import { baseRateError, dunningDaysError, dunningFeeError, formatRateMonth } from "@haben/core";
 import type { loadCompany } from "../../server/modules/stammdaten/index.ts";
 import { BaseRateLookup } from "../BaseRateLookup.tsx";
 import { Field } from "../Field.tsx";
 import { EinklappAbschnitt } from "./EinklappAbschnitt.tsx";
-import { type Mahngebuehren, mahnwesenKurz } from "./kurzwerte.ts";
+import { type Mahnfristen, type Mahngebuehren, mahnwesenKurz } from "./kurzwerte.ts";
 
 type Firma = Awaited<ReturnType<typeof loadCompany>>;
 const STUFEN = [
@@ -13,11 +13,13 @@ const STUFEN = [
 ] as const;
 
 /** Fehler der Felder im Abschnitt Mahnwesen, für useSubmitCheck */
-export const dunningErrors = (baseRate: string, fees: Mahngebuehren) => ({
+export const dunningErrors = (baseRate: string, fees: Mahngebuehren, fristen: Mahnfristen) => ({
   "dunning-baseRate": baseRateError(baseRate),
   "dunning-fee-1": dunningFeeError(fees["1"]),
   "dunning-fee-2": dunningFeeError(fees["2"]),
   "dunning-fee-3": dunningFeeError(fees["3"]),
+  "dunning-deadlineDays": dunningDaysError(fristen.deadlineDays),
+  "dunning-reminderAfterDays": dunningDaysError(fristen.reminderAfterDays),
 });
 
 export function Mahnwesen({
@@ -26,6 +28,8 @@ export function Mahnwesen({
   onBaseRate,
   fees,
   onFees,
+  fristen,
+  onFristen,
   error,
   offen,
   onOffen,
@@ -35,6 +39,8 @@ export function Mahnwesen({
   onBaseRate: (text: string) => void;
   fees: Mahngebuehren;
   onFees: (fees: Mahngebuehren) => void;
+  fristen: Mahnfristen;
+  onFristen: (fristen: Mahnfristen) => void;
   error: (name: keyof ReturnType<typeof dunningErrors>) => string | undefined;
   offen: boolean;
   onOffen: (offen: boolean) => void;
@@ -54,8 +60,16 @@ export function Mahnwesen({
             />
           )}
         </Field>
-        <Field label="Zahlungsfrist in Mahnungen (Tage)">
-          {(control) => <input {...control} name="dunning-deadlineDays" inputMode="numeric" defaultValue={company.dunning.deadlineDays} />}
+        <Field label="Zahlungsfrist in Mahnungen (Tage)" error={error("dunning-deadlineDays")}>
+          {(control) => (
+            <input
+              {...control}
+              name="dunning-deadlineDays"
+              inputMode="numeric"
+              value={fristen.deadlineDays}
+              onChange={(event) => onFristen({ ...fristen, deadlineDays: event.target.value })}
+            />
+          )}
         </Field>
       </div>
       <p id="base-rate-hint" className="field-hint">
@@ -74,6 +88,21 @@ export function Mahnwesen({
           {company.dunning.baseRateSince ? ` Zuletzt bestätigt für das Halbjahr ab ${formatRateMonth(company.dunning.baseRateSince)}.` : ""}
         </span>
       </div>
+      <Field
+        label="Zahlungserinnerung vorbereiten (Tage nach Fälligkeit)"
+        hint="1 bis 60 Tage, nur für Kunden, bei denen das eingeschaltet ist (Kontakt › Weitere Angaben). Gesendet wird erst nach deiner Freigabe."
+        error={error("dunning-reminderAfterDays")}
+      >
+        {(control) => (
+          <input
+            {...control}
+            name="dunning-reminderAfterDays"
+            inputMode="numeric"
+            value={fristen.reminderAfterDays}
+            onChange={(event) => onFristen({ ...fristen, reminderAfterDays: event.target.value })}
+          />
+        )}
+      </Field>
       <div className="form-row cols-3">
         {STUFEN.map(([stufe, label]) => (
           <Field key={stufe} label={label} error={error(`dunning-fee-${stufe}`)}>

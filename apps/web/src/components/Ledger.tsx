@@ -35,11 +35,12 @@ export function SaldoBetrag({ kontenrahmen, account, saldo }: { kontenrahmen: Ko
 
 /**
  * Detailseite des Vorgangs hinter einer Buchung; bei einer Bankzuordnung ihr Umsatz im Bankabgleich (#1855), bei einer
- * übernommenen Buchung mit Verweis ihr Beleg im Archiv (#2651)
+ * übernommenen Buchung mit Verweis ihr Beleg im Archiv (#2651), beim Privatanteil das Fahrtenbuch des Fahrzeugs (#1092)
  */
 export type Vorgang =
   | { to: "/rechnungen/$id" | "/belege/$id" | "/anlagen/$id" | "/anlagen/fahrzeuge/$id" | "/archiv/beleg/$id"; id: string }
-  | { to: "/bank"; umsatz: string };
+  | { to: "/bank"; umsatz: string }
+  | { to: "/fahrtenbuch"; fahrzeug: string };
 
 /** Herkunft einer Pauschale; die Jahrespauschale Arbeitszimmer hat eine eigene (#2391), steht aber auf derselben Seite */
 export const istPauschale = (sourceType: string): boolean => sourceType === "pauschale" || sourceType === "pauschaleArbeitszimmer";
@@ -63,6 +64,7 @@ export function vorgangZurHerkunft(e: {
   if (e.sourceType === "verrechnung") return vorgangZumBeleg(e);
   if (e.sourceType === "asset") return { to: "/anlagen/$id", id: e.sourceId };
   if (e.sourceType === "fahrzeug") return { to: "/anlagen/fahrzeuge/$id", id: e.sourceId };
+  if (e.sourceType === "fahrtenbuch") return { to: "/fahrtenbuch", fahrzeug: e.sourceId };
   // Zahlung über die Bank (#1855): Quelle ist die Zuordnung, und die hängt an ihrem Umsatz
   if (e.sourceType === "allocation" && e.transactionId) return { to: "/bank", umsatz: e.transactionId };
   // Übernommene Buchung mit Verweis auf ihren Beleg (#2651): das Original im Archiv
@@ -86,13 +88,23 @@ export function vorgangZumBeleg(e: { invoiceId: string | null; documentId: strin
  * nur der Text, statt dass der Link sie auf ihre Startseite umleitet.
  */
 export function VorgangLink({ vorgang, rolle, className, children }: { vorgang: Vorgang; rolle: string; className?: string; children?: ReactNode }) {
-  const pfad = vorgang.to === "/bank" ? "/bank" : vorgang.to.replace("$id", vorgang.id);
+  const pfad = "id" in vorgang ? vorgang.to.replace("$id", vorgang.id) : vorgang.to;
   if (!siehtSeite(rolle, pfad)) return <span className={className}>{children}</span>;
-  return vorgang.to === "/bank" ? (
-    <Link to="/bank" search={{ umsatz: vorgang.umsatz, konto: "alle", filter: "alle" }} className={className}>
-      {children}
-    </Link>
-  ) : (
+  if (vorgang.to === "/bank") {
+    return (
+      <Link to="/bank" search={{ umsatz: vorgang.umsatz, konto: "alle", filter: "alle" }} className={className}>
+        {children}
+      </Link>
+    );
+  }
+  if (vorgang.to === "/fahrtenbuch") {
+    return (
+      <Link to="/fahrtenbuch" search={{ fahrzeug: vorgang.fahrzeug }} className={className}>
+        {children}
+      </Link>
+    );
+  }
+  return (
     <Link to={vorgang.to} params={{ id: vorgang.id }} className={className}>
       {children}
     </Link>
@@ -114,14 +126,13 @@ export function BuchungLinks({ buchungen }: { buchungen: { id: string; date: str
   ));
 }
 
-/** Eine Buchung im Journal ihres Monats, mit Anker auf ihre Zeile; auch der Storno-Hinweis am Beleg nutzt ihn */
+/** Das Journal blättert nach Kalendermonaten. Der Anker führt zur Buchung im Monat ihres Belegdatums. */
+export function buchungZiel(id: string, date: string) {
+  return { to: "/buchungen", search: { jahr: kalenderjahr(date), monat: Number(date.slice(5, 7)) }, hash: `buchung-${id}` } as const;
+}
+
 export function BuchungLink({ id, date, children }: { id: string; date: string; children?: ReactNode }) {
-  return (
-    // Das Journal blättert nach Kalendermonaten (jahr und monat wie ein Voranmeldungszeitraum)
-    <Link to="/buchungen" search={{ jahr: kalenderjahr(date), monat: Number(date.slice(5, 7)) }} hash={`buchung-${id}`}>
-      {children}
-    </Link>
-  );
+  return <Link {...buchungZiel(id, date)}>{children}</Link>;
 }
 
 /**

@@ -3,6 +3,7 @@ import {
   baseRateError,
   daysOverdue,
   dunningAmounts,
+  dunningDaysError,
   dunningFeeError,
   lateInterest,
   parseBaseRate,
@@ -103,6 +104,13 @@ describe("Mahngebühr prüfen", () => {
 
   it("nimmt „5€00“ nicht als 500,00 € (#1242)", () => {
     expect(dunningFeeError("5€00")).toBe("Trag die Mahngebühr ein, etwa 5,00, oder lass das Feld leer.");
+  });
+});
+
+describe("Fristen im Mahnwesen prüfen (#4064)", () => {
+  it("lässt leer und 1 bis 60 Tage durch, sonst nichts", () => {
+    for (const text of ["", " ", "1", " 7 ", "60"]) expect(dunningDaysError(text), text).toBeNull();
+    for (const text of ["0", "61", "-1", "7,5", "7 Tage"]) expect(dunningDaysError(text), text).toBe("Trag 1 bis 60 Tage ein.");
   });
 });
 

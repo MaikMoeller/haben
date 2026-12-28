@@ -226,6 +226,12 @@ function rueckfallHinweis(belegSign: 1 | -1, gross: Cents | null, sum: Cents, an
   return `Vorzeichen der Zeilen fehlt: ${betroffen} folgen der Richtung des Belegs. Steht eine Gutschriftzeile auf einer Rechnung, kann die Vorsteuer kippen — bitte am Beleg prüfen`;
 }
 
+/** „€“ oder „Euro“ statt des Codes ist trotzdem Euro. */
+export function ausgeleseneWaehrung(waehrung: string) {
+  const code = waehrung.trim().toUpperCase();
+  return code === "€" || code === "EURO" ? "EUR" : code.slice(0, 10);
+}
+
 /** Wandelt die Modellantwort in Belegfelder um und prüft die Summen. */
 export function toFields(extraction: Extraction): ExtractedFields {
   // Beleg oder nicht (#2353, #3007, #3011): Vertragsbestätigung ohne Rechnungsnummer ist keiner, Vertragsnummer keine
@@ -233,9 +239,7 @@ export function toFields(extraction: Extraction): ExtractedFields {
   const warnings: string[] = angekuendigterAbschlag ? [ABSCHLAG_HINWEIS] : [];
   // Vorzeichen für den Belegkopf (Zahlungsrichtung, Gesamtbetrag); die Beträge tragen ihr eigenes (#2485)
   const belegSign = extraction.istGutschrift ? -1 : 1;
-  // „€“ oder „Euro“ statt des Codes ist trotzdem Euro
-  const code = extraction.waehrung.trim().toUpperCase();
-  const currency = code === "€" || code === "EURO" ? "EUR" : code.slice(0, 10);
+  const currency = ausgeleseneWaehrung(extraction.waehrung);
   const betrag = belegbetrag(currency);
   const gelesen = betraegeLesen(extraction, betrag, warnings);
   const grossBetrag = extraction.brutto ? decimalToCentsGerundet(extraction.brutto) : null;

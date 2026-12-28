@@ -9,8 +9,8 @@ import { gehe, warteAufSeite } from "./warten.ts";
 
 /**
  * Abschnitt von rechnungen mit eigenem Server und eigener Datenbank (e2e/durchlaeufe.ts), aus rechnungen-kasse
- * geteilt, damit beide unter 240 s bleiben (e2e/dauern.ts): Ansprechpartner am Kontakt und in Rechnung und Angebot
- * und die Anrede. Beginnt mit dem Abzug nach der Einrichtung mit drei Kunden (e2e/abzug.ts).
+ * geteilt, damit beide unter 240 s bleiben (e2e/dauern.ts): Ansprechpartner am Kontakt und in Rechnung und Angebot,
+ * die Anrede und die Kundenart (#781). Beginnt mit dem Abzug nach der Einrichtung mit drei Kunden (e2e/abzug.ts).
  */
 
 const DURCHLAUF = "rechnungen-ansprechpartner" satisfies Durchlauf;
@@ -49,10 +49,11 @@ test("Ansprechpartner: am Kontakt anlegen, in der Rechnung wählen und festschre
   await neu.getByLabel("Name").fill("Mara Beispiel");
   await neu.getByLabel("E-Mail").fill("mara@rheinpixel.example");
   await neu.getByLabel("Telefon").fill("+49 221 7654321");
-  await neu.getByLabel("Funktion").fill("Einkauf");
+  await neu.getByLabel("Funktion").fill("Leitung");
+  await neu.getByLabel("Abteilung").fill("Einkauf");
   await neu.getByRole("button", { name: "Speichern" }).click();
   await expect(page.getByText("Ansprechpartner angelegt.")).toBeVisible();
-  await expect(karte).toContainText("Einkauf · mara@rheinpixel.example · +49 221 7654321");
+  await expect(karte).toContainText("Leitung · Einkauf · mara@rheinpixel.example · +49 221 7654321");
 
   // Ein Kunde ohne Ansprechpartner bekommt das Feld nicht
   await gehe(page, "/rechnungen/neu");
@@ -273,6 +274,54 @@ test("Anrede am Kontakt: {anrede} nimmt sie in der Vorschau, wenn keine Person g
   await kundeWaehlen(page, "Rheinpixel GmbH · Köln");
   await (await belegTextFeld(page, "Kopftext")).fill("{anrede}, vielen Dank für Ihren Auftrag.");
   await expect(page.getByLabel("Vorschau der Rechnung")).toContainText("Hallo Rheinpixel-Team, vielen Dank für Ihren Auftrag.");
+});
+
+test("Kundenart: am Kontakt gewählt, im Entwurf zu sehen; das festgeschriebene Angebot behält den Stand (#781)", async () => {
+  const kundenart = () => page.getByRole("combobox", { name: "Kundenart" });
+  const kontakt = await kontaktOeffnen("Rheinpixel GmbH");
+  const waehlen = async (art: string) => {
+    await pickOption(kundenart(), art);
+    await page.getByRole("form", { name: "Kontakt" }).getByRole("button", { name: "Speichern" }).click();
+    await expect(page.getByText(/Gespeichert/)).toBeVisible();
+    await expect(kundenart()).toHaveText(art);
+  };
+  // Aus dem Namen schließt Haben nichts
+  await expect(kundenart()).toHaveText("Ungeklärt");
+  await pickOption(kundenart(), "GmbH");
+  // Die Auswahl allein zählt als ungespeicherte Änderung (#2550)
+  await page.getByRole("link", { name: "Rechnungen", exact: true }).first().click();
+  const rueckfrage = page.getByRole("dialog", { name: "Ohne Speichern verlassen?" });
+  await expect(rueckfrage).toBeVisible();
+  await rueckfrage.getByRole("button", { name: "Abbrechen" }).click();
+  // Die Rolle kurz abgewählt: Die Auswahl steht danach noch da
+  const kunde = page.getByRole("checkbox", { name: "Kunde", exact: true });
+  await kunde.uncheck();
+  await expect(kundenart()).toHaveCount(0);
+  await kunde.check();
+  await expect(kundenart()).toHaveText("GmbH");
+  await waehlen("GmbH");
+
+  await go("/angebote/neu");
+  await kundeWaehlen(page, "Nordwerk Software GmbH · Hamburg");
+  await expect(page.getByText("Kundenart laut Kontakt: Ungeklärt.")).toBeVisible();
+  await kundeWaehlen(page, "Rheinpixel GmbH · Köln");
+  await expect(page.getByText("Kundenart laut Kontakt: GmbH.")).toBeVisible();
+  await expect(kundenart()).toHaveCount(0);
+  await bezeichnungFeld(page, 1).fill("Wartung");
+  await page.getByLabel(/Einzelpreis (?:netto |brutto )?Position 1/).fill("300");
+  await page.getByRole("button", { name: "Speichern", exact: true }).click();
+  await page.waitForURL(/angebote\/[0-9a-f-]{36}$/);
+  await warteAufSeite(page);
+  const angebot = new URL(page.url()).pathname;
+  await page.getByRole("button", { name: "Festschreiben" }).first().click();
+  await bestaetigen(page, "Festschreiben");
+  const festgehalten = page.locator("dt", { hasText: "Kundenart" }).locator("xpath=following-sibling::dd[1]");
+  await expect(festgehalten).toHaveText("GmbH");
+
+  await go(kontakt);
+  await waehlen("Privatperson");
+  await go(angebot);
+  await expect(festgehalten).toHaveText("GmbH");
 });
 
 test("Seiten mit den Daten dieses Abschnitts ohne axe-Verstöße", async () => {

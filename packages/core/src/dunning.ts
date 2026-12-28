@@ -44,26 +44,58 @@ export function splitDunningSalutation(intro: string): { salutation: string; int
 
 type DunningTexts = Record<DunningLevel, { intro: string; closing: string }>;
 
-/** Vorschläge für Einleitung und Schluss je Stufe; im Formular änderbar. Zu einer erhaltenen Gutschrift nennen sie diese (#3744) */
-export const dunningTexts = (art: Belegart): DunningTexts => ({
+const GEGENSTANDSLOS = "Sollten Sie die Zahlung inzwischen veranlasst haben, betrachten Sie dieses Schreiben bitte als gegenstandslos.";
+const GERICHTLICH =
+  "Geht die Zahlung nicht fristgerecht ein, werden wir ohne weitere Ankündigung gerichtliche Schritte einleiten. Die dadurch entstehenden Kosten gehen zu Ihren Lasten.";
+
+/** Bei einer Ratenzahlung (#4065) ist nicht die ganze Rechnung überfällig: Die Texte nennen nur, was an Raten fehlt */
+function ratenTexts(eine: boolean): DunningTexts {
+  return {
+    1: {
+      intro: withDunningSalutation(
+        `sicher ist es Ihrer Aufmerksamkeit entgangen: Aus der vereinbarten Ratenzahlung ${eine ? "ist die unten genannte Rate" : "sind die unten genannten Raten"} noch offen. Wir bitten Sie, den fehlenden Betrag bis zum genannten Datum zu überweisen.`,
+      ),
+      closing: GEGENSTANDSLOS,
+    },
+    2: {
+      intro: withDunningSalutation(
+        `leider haben wir auf unsere Zahlungserinnerung keinen Zahlungseingang erhalten. Bitte überweisen Sie ${eine ? "die fehlende Rate" : "die fehlenden Raten"} einschließlich der unten aufgeführten Kosten bis zum genannten Datum.`,
+      ),
+      closing: GEGENSTANDSLOS,
+    },
+    3: {
+      intro: withDunningSalutation(
+        `trotz Zahlungserinnerung und Mahnung ${eine ? "ist die unten genannte Rate" : "sind die unten genannten Raten"} aus der vereinbarten Ratenzahlung weiterhin offen. Wir fordern Sie letztmalig auf, den Gesamtbetrag bis zum genannten Datum zu überweisen.`,
+      ),
+      closing: GERICHTLICH,
+    },
+  };
+}
+
+/**
+ * Vorschläge für Einleitung und Schluss je Stufe; im Formular änderbar. Zu einer erhaltenen Gutschrift nennen sie diese
+ * (#3744), mit `raten` fehlenden Raten diese
+ */
+export const dunningTexts = (art: Belegart, raten = 0): DunningTexts => (raten > 0 ? ratenTexts(raten === 1) : rechnungTexts(art));
+
+const rechnungTexts = (art: Belegart): DunningTexts => ({
   1: {
     intro: withDunningSalutation(
       `sicher ist es Ihrer Aufmerksamkeit entgangen: Für die folgende ${belegartWorte(art).wort} konnten wir noch keinen Zahlungseingang feststellen. Wir bitten Sie, den offenen Betrag bis zum genannten Datum zu überweisen.`,
     ),
-    closing: "Sollten Sie die Zahlung inzwischen veranlasst haben, betrachten Sie dieses Schreiben bitte als gegenstandslos.",
+    closing: GEGENSTANDSLOS,
   },
   2: {
     intro: withDunningSalutation(
       "leider haben wir auf unsere Zahlungserinnerung keinen Zahlungseingang erhalten. Bitte überweisen Sie den offenen Betrag einschließlich der unten aufgeführten Kosten bis zum genannten Datum.",
     ),
-    closing: "Sollten Sie die Zahlung inzwischen veranlasst haben, betrachten Sie dieses Schreiben bitte als gegenstandslos.",
+    closing: GEGENSTANDSLOS,
   },
   3: {
     intro: withDunningSalutation(
       `trotz Zahlungserinnerung und Mahnung ist die folgende ${belegartWorte(art).wort} weiterhin offen. Wir fordern Sie letztmalig auf, den Gesamtbetrag bis zum genannten Datum zu überweisen.`,
     ),
-    closing:
-      "Geht die Zahlung nicht fristgerecht ein, werden wir ohne weitere Ankündigung gerichtliche Schritte einleiten. Die dadurch entstehenden Kosten gehen zu Ihren Lasten.",
+    closing: GERICHTLICH,
   },
 });
 
@@ -83,6 +115,16 @@ export function dunningFeeError(text: string): string | null {
   const cents = parseEuro(text);
   if (cents === null || cents < 0) return amountError("die Mahngebühr", 500, { optional: true });
   return cents > MAX_DUNNING_FEE ? `Die Mahngebühr beträgt höchstens ${formatEuro(MAX_DUNNING_FEE)}.` : null;
+}
+
+/** Längste Frist in Tagen, für die Zahlungsfrist in Mahnungen und für vorbereitete Zahlungserinnerungen (#4064) */
+export const MAX_DUNNING_DAYS = 60;
+
+/** Fehler einer eingegebenen Frist in Tagen als Satz für das Feld, null wenn sie stimmt; leer heißt Vorgabe */
+export function dunningDaysError(text: string): string | null {
+  const tage = text.trim();
+  if (tage === "" || (/^\d+$/.test(tage) && Number(tage) >= 1 && Number(tage) <= MAX_DUNNING_DAYS)) return null;
+  return `Trag 1 bis ${MAX_DUNNING_DAYS} Tage ein.`;
 }
 
 /** Eingegebener Basiszinssatz in Basispunkten: wie jedes Prozentfeld über parsePercent, aber auch negativ (§ 247 BGB) */
@@ -139,9 +181,16 @@ export function dunningAmounts(input: {
   flatFee: boolean;
   /** Basiszinssatz plus Aufschlag; null = keine Zinsen */
   interestRate: BasisPoints | null;
+  /**
+   * Bei einer Ratenzahlung (#4065) die fehlenden Raten, zusammen `open`. Jede verzinst sich ab ihrem vereinbarten Termin, auch
+   * wenn der Rest früher fällig gestellt ist: Davon weiß der Kunde nichts, in Verzug ist er damit nicht (§ 286 Abs. 1, Abs. 2 Nr. 1 BGB).
+   */
+  raten?: readonly { vereinbart: string; open: Cents }[];
 }): DunningAmounts {
-  const interestDays = input.interestRate === null ? 0 : daysOverdue(input.dueDate, input.date);
-  const interest = input.interestRate === null ? 0 : lateInterest(input.open, input.interestRate, interestDays);
+  const { interestRate } = input;
+  const posten = input.raten?.map(({ vereinbart, open }) => ({ seit: vereinbart, open })) ?? [{ seit: input.dueDate, open: input.open }];
+  const interestDays = interestRate === null ? 0 : daysOverdue(posten[0]?.seit ?? input.dueDate, input.date);
+  const interest = interestRate === null ? 0 : posten.reduce((sum, p) => sum + lateInterest(p.open, interestRate, daysOverdue(p.seit, input.date)), 0);
   // Die Pauschale ist auf Kosten der Rechtsverfolgung anzurechnen (§ 288 Abs. 5 Satz 3 BGB):
   // gefordert wird höchstens der größere der beiden Beträge, nicht ihre Summe.
   const flatFee = input.flatFee ? LATE_PAYMENT_FLAT_FEE : 0;

@@ -54,7 +54,7 @@ export function scanPdf(): Uint8Array {
 }
 
 /** Die Objekte als Datei, ab 1 in ihrer Reihenfolge nummeriert */
-function datei(objects: string[], catalog: number): Uint8Array {
+export function datei(objects: string[], catalog: number): Uint8Array {
   let out = "%PDF-1.4\n";
   const offsets: number[] = [];
   objects.forEach((body, i) => {

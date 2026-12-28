@@ -15,6 +15,7 @@ Gedacht ist das für eine kleine GmbH, etwa die eines Freiberuflers mit einem od
 
 - **Rechtsform** GmbH oder UG in den Firmendaten wählen, bevor die erste Buchung entsteht; danach ist sie fest. Was sich gegenüber dem Einzelunternehmen ändert, steht unter [Rechtsform](einrichtung.md#rechtsform-einzelunternehmen-gmbh-oder-ug).
 - **Kontenrahmen** SKR03 oder SKR04, wie bei der Steuerberatung. Bei GmbH und UG ist er ab der ersten Buchung fest, weil die Salden über die Jahre vorgetragen werden.
+- **Neu gegründet:** [Stammkapital und Gründungstag](#stammkapital-und-eröffnungsbilanz) in den Fragen zur Einrichtung angeben.
 - **Bestände übernehmen**, wenn die Buchhaltung nicht in Haben beginnt:
     - mit dem DATEV-Stapel des Vorjahres im Archiv die [Eröffnung aus der Schlussbilanz des Stapels](umzug.md#eröffnung-aus-dem-datev-stapel-gmbh-und-ug), die Haben vorschlägt und nach deiner Bestätigung bucht,
     - sonst die [Eröffnungsbuchung](gmbh-abschluss.md#saldenvortrag-und-eröffnung-gmbh-und-ug) von Hand mit Bank, Stammkapital, Gewinnvortrag und Gesellschafter-Verrechnungskonto,
@@ -24,10 +25,30 @@ Gedacht ist das für eine kleine GmbH, etwa die eines Freiberuflers mit einem od
 - **Handelsregister und Geschäftsführung** in den Firmendaten: Sitz, Registergericht, Registernummer und alle Geschäftsführer. Haben druckt sie als Pflichtangaben nach § 35a GmbHG in den Fuß von Rechnung, Angebot, Mahnung und Lieferschein, schreibt sie in die E-Rechnung und hängt sie an E-Mails an, siehe [Pflichtangaben einer GmbH oder UG](rechnungen.md#pflichtangaben-einer-gmbh-oder-ug).
 - **Anteilseigner** mit Beteiligung in Euro, Anteil, Steuer-ID und Kirchensteuerabzugsmerkmal in den [Angaben zur Körperschaftsteuererklärung](jahreserklaerung.md#körperschaft--und-gewerbesteuererklärung-gmbh-und-ug) erfassen; Ausschüttungen und Erklärung nutzen sie.
 
+### Stammkapital und Eröffnungsbilanz
+
+Antwortest du in den [Fragen zur Einrichtung](einrichtung.md#fragen-zur-einrichtung) mit „Ich fange neu an“ und gibt es noch keine Buchung, fragt Haben nach Stammkapital und Gründungstag, bei der GmbH auch nach dem Teil, der sofort einzuzahlen ist. Das gilt für die Bargründung; Sacheinlagen einer GmbH buchst du [von Hand](buchhaltung.md#manuelle-und-freie-buchungen), bei der UG sind sie ausgeschlossen (§ 5a Abs. 2 GmbHG).
+
+1. **Buchen:** Nach „Fertig“ zeigt eine Rückfrage die Buchung zum Gründungstag, erst „Buchen“ bucht sie. Wie bei jeder ersten Buchung stehen danach Rechtsform, Kontenrahmen und [Beginn des Wirtschaftsjahres](einrichtung.md#rechtsform-einzelunternehmen-gmbh-oder-ug) fest; bis zum Jahreswechsel lässt sich die Versteuerung nicht umstellen und Kleinunternehmer nicht einschalten. Ist davon etwas offen oder weicht das Wirtschaftsjahr ab, lass das Stammkapital zuerst leer und trag es beim [erneuten Durchgehen](einrichtung.md#fragen-zur-einrichtung) ein.
+2. **Einzahlen:** Solange die Einlage offen ist, [schlägt die Bank die Einzahlung vor](bank.md#vorschläge-ohne-rechnung-und-geldtransit). Ohne andere Buchungen steht das Gesellschafter-Verrechnungskonto danach auf null; zahlt ein Gesellschafter nur einen Teil ein, bleibt der Rest offen. Ausgelegte Belege rechnet Haben nicht auf die Einlage an.
+3. **Eröffnungsbilanz:** Im Jahr der Gründung steht unter **Buchhaltung › Jahresabschluss** die Eröffnungsbilanz zum Gründungstag als PDF (§ 242 Abs. 1 HGB), zum Unterschreiben. Sie braucht die Buchung am Gründungsdatum der [Firmendaten](einrichtung.md#firmendaten); auch eine von Hand erfasste zählt, wenn sie nur die Konten der Tabelle anspricht. Mit einer Sacheinlage am selben Tag gibt es kein PDF. Dem Finanzamt ist sie elektronisch zu übermitteln ([§ 5b Abs. 1 EStG](https://www.gesetze-im-internet.de/estg/__5b.html)); das kann Haben nicht, dafür brauchst du die Steuerberatung oder ein anderes Programm.
+
+| Buchung zum Gründungstag | SKR03 | SKR04 |
+| --- | --- | --- |
+| sofort einzuzahlen | 0730 an 0800 | 3510 an 2900 |
+| erst später einzuzahlen (nicht eingefordert) | 0820 an 0800 | 2910 an 2900 |
+
+- **Mindestens einzuzahlen** sind bei der GmbH vor der Anmeldung ein Viertel jedes Geschäftsanteils, insgesamt aber mindestens 12.500 € ([§ 7 Abs. 2 GmbHG](https://www.gesetze-im-internet.de/gmbhg/__7.html)), bei der UG alles ([§ 5a Abs. 2 GmbHG](https://www.gesetze-im-internet.de/gmbhg/__5a.html)). Haben prüft das Viertel nur am ganzen Stammkapital.
+- **Nicht eingeforderte Einlagen** setzt die Bilanz vom gezeichneten Kapital ab; was eingefordert, aber noch nicht eingezahlt ist, steht gesondert unter den Forderungen ([§ 272 Abs. 1 HGB](https://www.gesetze-im-internet.de/hgb/__272.html)). Fordern die Gesellschafter den Rest später ein, buchst du das [von Hand](buchhaltung.md#manuelle-und-freie-buchungen).
+- **Am Jahresende noch offen:** Im Jahresabschluss und in der E-Bilanz steht die offene Einlage im Saldo des Verrechnungskontos, nicht gesondert. Klärt den Ausweis mit der Steuerberatung; DATEV hat dafür die Konten 0830 (SKR04: 1298).
+- **Gründungstag:** Das Gesetz nennt für die Eröffnungsbilanz nur den Beginn des Handelsgewerbes. Frühestens passt der Tag der Beurkundung beim Notar, spätestens der Tag, an dem die Einlage eingeht ([IHK Kassel-Marburg](https://www.ihk.de/kassel-marburg/beratung-service/recht/fimenrecht-und-handelsregister-sammlung-downloads/gmbh-gruendungscheck-4069220)). Er wird das [Gründungsdatum der Firmendaten](einrichtung.md#firmendaten), nach dem sich auch Kleinunternehmergrenze und Voranmeldung richten. Beginnt die Tätigkeit erst später, etwa im nächsten Jahr, stimmt den Tag mit der Steuerberatung ab.
+
+Falsch gebucht? Storniere die Buchung unter **Buchungen** und erfasse sie dort neu; die Einrichtung fragt danach nicht noch einmal.
+
 ## Im Jahr
 
 - **Rechnungen, Belege, Bank und Kasse** wie im Einzelunternehmen. Statt Privatentnahme und -einlage gibt es das [Gesellschafter-Verrechnungskonto](einrichtung.md#rechtsform-einzelunternehmen-gmbh-oder-ug) (SKR03 0730, SKR04 3510): Legt der Gesellschafter etwas aus oder bekommt Geld von der GmbH, steht es dort.
-- **Manuelle Buchungen** für alles, was nicht aus einem Beleg kommt, etwa Abschlussbuchungen oder die Einzahlung des Stammkapitals: [Manuelle Buchungen](buchhaltung.md#manuelle-und-freie-buchungen).
+- **Manuelle Buchungen** für alles, was nicht aus einem Beleg kommt, etwa Abschlussbuchungen: [Manuelle Buchungen](buchhaltung.md#manuelle-und-freie-buchungen).
 - **Darlehen** einer Bank oder eines anderen Darlehensgebers unter **Geld › Darlehen** anlegen; Auszahlung, Tilgung, Zinsen und Gebühren ordnest du im Bankabgleich zu, siehe [Darlehen](bank-steuern-darlehen.md#darlehen). Darlehen von Gesellschaftern laufen über das Gesellschafter-Verrechnungskonto.
 - **Lohn** des Geschäftsführers und weiterer Beschäftigter unter **Personal › Lohn**: Abrechnung, Buchung beim Festschreiben und Lohnsteuer-Anmeldung, siehe [Lohn](lohn.md).
 - **Umsatzsteuer-Voranmeldung** wie gewohnt über [ELSTER](umsatzsteuer.md).

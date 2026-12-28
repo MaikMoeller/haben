@@ -21,14 +21,14 @@ async function remainder(invoice: Invoice, q: Db | Tx) {
       ? "Es bleibt kein Restbetrag zum Korrigieren."
       : writtenOff > 0
         ? `${formatEuro(writtenOff)} sind als Skonto oder Forderungsausfall ausgebucht. Hebe zuerst die Ausbuchung auf.`
-        : (await hasCostAssignments(invoice.id, q))
-          ? "Beim Zusammenfassen nach Steuersatz würden Kostenstellen verloren gehen. Prüfe die Beträge und Zuordnungen im Korrekturentwurf."
+        : (await hasAssignments(invoice.id, q))
+          ? "Beim Zusammenfassen nach Steuersatz würden Kostenstellen oder eigene Erlöskonten verloren gehen. Prüfe die Beträge und Zuordnungen im Korrekturentwurf."
           : null;
   return { gross, problem, document };
 }
 
 /** Die automatische Auswahl verdichtet je Steuersatz. Dabei würden Zuordnungen aus Rechnung und Korrekturen entfallen. */
-async function hasCostAssignments(id: string, q: Db | Tx): Promise<boolean> {
+async function hasAssignments(id: string, q: Db | Tx): Promise<boolean> {
   const { invoices, invoiceLines } = schema;
   const [zuordnung] = await q
     .select({ id: invoiceLines.id })
@@ -38,7 +38,7 @@ async function hasCostAssignments(id: string, q: Db | Tx): Promise<boolean> {
       and(
         eq(invoices.status, "final"),
         or(eq(invoices.id, id), and(eq(invoices.correctsId, id), eq(invoices.kind, "korrektur"))),
-        or(isNotNull(invoiceLines.kost1Id), isNotNull(invoiceLines.kost2Id)),
+        or(isNotNull(invoiceLines.kost1Id), isNotNull(invoiceLines.kost2Id), isNotNull(invoiceLines.ownAccountId)),
       ),
     )
     .limit(1);

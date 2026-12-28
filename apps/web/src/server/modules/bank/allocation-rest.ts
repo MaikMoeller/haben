@@ -12,11 +12,13 @@ import { gbrPartnerNumberSchema } from "../stammdaten/index.ts";
 import { angezeigterRest, assertAngezeigterRest, bookPart, type Part } from "./allocation.ts";
 import { type LockedTransaction, lockPaymentTargets, lockTransaction } from "./payment-booking.ts";
 import { settledOn } from "./settled-amounts.ts";
-import { bookWriteOff } from "./write-offs.ts";
+import { BELEG_RESTE, bookWriteOff } from "./write-offs.ts";
 import { ausbuchungsAnteile, ausfallNachErstattung } from "./ausbuchung-anteile.ts";
 import { invoiceTotalsById, offeneKorrekturen } from "../rechnungen/index.ts";
 import { ausbuchbarerRest } from "./ausbuchbarer-rest.ts";
 import { reassignmentSource } from "./allocation-reassignment.ts";
+
+const istBelegRest = (rest: string): rest is (typeof BELEG_RESTE)[number] => (BELEG_RESTE as readonly string[]).includes(rest);
 
 export const restSchema = z.object({
   transactionId: z.uuid(),
@@ -26,7 +28,7 @@ export const restSchema = z.object({
     z.object({ kind: z.literal("invoice"), invoiceId: z.uuid() }),
     z.object({ kind: z.literal("document"), documentId: z.uuid() }),
   ]),
-  rest: z.enum(["skonto", "forderungsausfall", "skontoErhalten", "kursdifferenz"]),
+  rest: z.enum(["skonto", "forderungsausfall", ...BELEG_RESTE, "kursdifferenz"]),
   /** Betrag, den der Knopf als Rest nennt: offener Betrag des Postens (nach `korrekturen`) minus Umsatz */
   restBetrag: inCents(z.number().int()),
   reassignsId: z.uuid().nullish(),
@@ -48,7 +50,7 @@ type Vergleich = (rest: Cents) => void;
 
 /**
  * Zahlung unter dem offenen Betrag: den offenen Teil des Umsatzes zuordnen und den Rest der Rechnung bzw. des
- * Belegs mit Datum des Umsatzes ausbuchen (Skonto gewährt, Forderungsausfall, Skonto erhalten). Wird die Zuordnung
+ * Belegs mit Datum des Umsatzes ausbuchen (Skonto gewährt, Forderungsausfall, Skonto erhalten, Nachlass eines Dritten). Wird die Zuordnung
  * aufgehoben, wird die Ausbuchung mit aufgehoben.
  */
 export async function allocateWithRest(actor: string, input: RestInput): Promise<void> {
@@ -76,8 +78,9 @@ async function bookWithRest(
     if (input.target.kind !== "invoice" || input.rest !== "skonto") throw new BankError("Korrekturen gehen nur mit Skonto auf eine Rechnung.");
     return allocateWithCorrectionsAndSkonto(tx, company, bank, vergleichen, input.target.invoiceId, input.korrekturen, input.reassignsId, input.partnerNumber);
   }
-  const isInvoice = input.target.kind === "invoice";
-  if (isInvoice !== (input.rest !== "skontoErhalten")) throw new BankError("Skonto erhalten gilt für Belege, Skonto und Forderungsausfall für Rechnungen.");
+  if ((input.target.kind === "document") !== istBelegRest(input.rest)) {
+    throw new BankError("Skonto erhalten und Nachlass eines Dritten gelten für Belege, Skonto und Forderungsausfall für Rechnungen.");
+  }
   const part: Part =
     input.target.kind === "invoice"
       ? { kind: "invoice", invoiceId: input.target.invoiceId, amount: bank.open }
@@ -103,8 +106,8 @@ async function bookWithRest(
           invoiceId: input.target.invoiceId,
           amount: (await ausbuchbarerRest(input.target.invoiceId, tx)).offen,
         }
-      : { ...base, kind: "skontoErhalten", documentId: input.target.documentId },
-    ausfall && { taxShares: ausfall },
+      : { ...base, kind: input.rest as (typeof BELEG_RESTE)[number], documentId: input.target.documentId },
+    ausfall && { taxShares: ausfall.shares },
   );
   // Erst hier: Das Ausbuchen ermittelt den Rest nach der Zahlung selbst; weicht er ab, geht auch die Zuordnung zurück
   vergleichen(ausgebucht);

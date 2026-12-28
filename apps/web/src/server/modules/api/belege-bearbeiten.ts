@@ -1,5 +1,6 @@
 import type { z } from "zod";
 import { belegBuchungsvorschau, belegMitVersionAendern, belegMitVersionBuchen, type FreigabeAblehnung, type GleicheNummer } from "../belege/index.ts";
+import { hasScope } from "../mcp/index.ts";
 import { documentBody } from "./documents.ts";
 import { fail, notFound, ok, validate, type ApiRequest, type ApiResult } from "./http.ts";
 import type { ApiRoute } from "./routes.ts";
@@ -27,11 +28,27 @@ const duplicatesOut = (gleiche: GleicheNummer[]): Vorschau["duplicates"] =>
 
 const abgelehnt = ({ code, message, issues }: FreigabeAblehnung): ApiResult => fail(code, message, issues ? { issues } : {});
 
+type Anlagen = Pick<z.output<typeof documentPatchSchema>, "asset" | "furtherAssets">;
+const anlagenIds = ({ asset, furtherAssets }: Anlagen) => [asset, ...(furtherAssets ?? [])].flatMap((a) => (a?.assetId ? [a.assetId] : []));
+
+/** Eine neu gewählte Anlage gibt Bezeichnung und Abschreibung in der Antwort preis; das liest nur, wer Anlagen lesen darf (#3938) */
+async function anlagenVerweigert(request: ApiRequest, felder: Anlagen): Promise<ApiResult | null> {
+  const ids = anlagenIds(felder);
+  if (ids.length === 0 || hasScope(request.scopes, "anlagen:lesen")) return null;
+  const bisher = await documentBody(request.params.id!, request);
+  if (!bisher) return notFound(NICHT_GEFUNDEN);
+  const amBeleg = anlagenIds(bisher);
+  if (ids.every((id) => amBeleg.includes(id))) return null;
+  return fail("forbidden", "Diesem Token fehlt das Recht „anlagen:lesen“, um eine vorhandene Anlage am Beleg zu wählen.");
+}
+
 async function patchDocumentHandler(request: ApiRequest): Promise<ApiResult> {
   const parsed = validate(documentPatchSchema, request.body);
   if ("failure" in parsed) return parsed.failure;
   const { version, lines, amounts, verworfeneSaetze, ...felder } = parsed.data;
   const id = request.params.id!;
+  const verweigert = await anlagenVerweigert(request, felder);
+  if (verweigert) return verweigert;
   const result = await belegMitVersionAendern(request.actor, id, version, {
     felder,
     ...(lines ? { positionen: lines } : {}),
@@ -46,7 +63,7 @@ async function patchDocumentHandler(request: ApiRequest): Promise<ApiResult> {
 async function previewDocumentHandler(request: ApiRequest): Promise<ApiResult> {
   const vorschau = await belegBuchungsvorschau(request.params.id!);
   if (!vorschau) return notFound(NICHT_GEFUNDEN);
-  const kopf = { version: vorschau.version, duplicates: duplicatesOut(vorschau.gleicheNummer) };
+  const kopf = { version: vorschau.version, duplicates: duplicatesOut(vorschau.gleicheNummer), hospitalityNotice: vorschau.bewirtung };
   if ("problem" in vorschau) return ok({ ...kopf, problem: vorschau.problem, chartOfAccounts: null, entries: [], hint: null } satisfies Vorschau);
   return ok({
     ...kopf,
@@ -84,6 +101,7 @@ export const DOCUMENT_EDIT_ROUTES: ApiRoute[] = [
       "lines ersetzt alle Positionen, amounts setzt je Satz Steuer laut Rechnung und abziehbaren Anteil. Ohne lines und amounts bleiben Positionen " +
       "und Beträge je Satz, wie sie sind; der Wechsel zwischen mit und ohne reverseCharge verlangt deshalb lines, sonst kommt 422. In " +
       "Fremdwährung gelten net und tax in der Währung des Belegs, currency gehört dann dazu; Euro und Kurs rechnet Haben. " +
+      "Eine vorhandene Anlage neu zu wählen (assetId in asset oder furtherAssets) verlangt zusätzlich das Recht anlagen:lesen, sonst kommt 403. " +
       "Abrechnung über einen Zeitraum, Durchschnittssatz § 24 und Vorlagegrundlagen ändert nur Haben.",
     requestBody: "DocumentPatch",
     responses: { 200: { schema: "Document", description: "Der geänderte Beleg mit neuer version" } },

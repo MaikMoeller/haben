@@ -193,6 +193,10 @@ export function darlehensZinsen(input: Pick<Rahmen, "heute" | "bundesland"> & { 
   return { posten, getilgt };
 }
 
+/** Der Zinsanteil dieser Raten: So viel vom Plan der Zinsen bringt das Darlehen schon (#3933) */
+export const darlehensZinsanteile = (input: Rahmen & { darlehen: DarlehenVerlauf }): { datum: string; betrag: Cents }[] =>
+  input.darlehen.bestand <= 0 ? [] : stroeme(input).zins.map(({ datum, betrag }) => ({ datum, betrag }));
+
 /**
  * Künftige und überfällige Raten eines Darlehens bis `bis` (einschließlich), dazu ein Hinweis, wenn Haben die Rate nicht
  * kennt. Regeln oben im Kopf der Datei.

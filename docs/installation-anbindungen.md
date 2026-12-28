@@ -108,7 +108,7 @@ EXTRACTION_API_KEY=sk-or-…                      # Quadlets: als Secret haben-e
 Was dabei passiert:
 
 - **Nur dieser Dienst.** Ist `EXTRACTION_BASE_URL` gesetzt, gehen Belege ausschließlich an diese Adresse, auch wenn zusätzlich `ANTHROPIC_API_KEY` gesetzt ist. Ist der Dienst nicht erreichbar, zu langsam oder antwortet er falsch, steht der Fehler am Beleg; Haben weicht nie auf Anthropic oder einen anderen Anbieter aus. Leitet der Dienst auf eine andere Adresse um (HTTP 3xx), folgt Haben dem nicht und meldet es am Beleg.
-- **Fotos und PDFs.** Standardmäßig sendet Haben Fotos als Bild. Bei PDFs kommt auch [Text von Seiten jenseits der Bildgrenze](belege.md#ki-auslesung) mit. Für längere Scans kannst du die Bildgrenze mit `EXTRACTION_MAX_PAGES` erhöhen. Im Textmodus meldet Haben bei Fotos und PDFs ohne auslesbare Textschicht einen Fehler am Beleg und sendet nichts.
+- **Fotos und PDFs.** Standardmäßig sendet Haben Fotos als Bild. Bei PDFs kommt auch [Text von Seiten jenseits der Bildgrenze](belege.md#ki-auslesung) mit. Für längere Scans kannst du die Bildgrenze mit `EXTRACTION_MAX_PAGES` erhöhen. Im Textmodus meldet Haben bei Fotos und PDFs ohne auslesbare Textschicht einen Fehler am Beleg und sendet nichts, außer ein Dokumentenarchiv hat den [OCR-Text mitgeschickt](api.md#ocr-text-mitschicken).
 - **Daten.** Bei einem selbst betriebenen Modell verlässt der Beleg deinen Server nicht; bei einem Dienst in der Cloud liest ihn dieser Anbieter und, bei Vermittlern wie OpenRouter, der Anbieter des Modells. Was sie speichern oder zum Training nutzen, regeln deren Bedingungen, nicht Haben. Anfragen an OpenRouter [ordnet Haben öffentlich dem Projekt zu](https://openrouter.ai/docs/app-attribution), mit `https://haben.app` als Adresse, nicht der deiner Instanz.
 - **Antwortformat.** Das Modell soll strukturiert nach einem JSON-Schema antworten; Ollama, LM Studio und vLLM können das, bei Cloud-Diensten hängt es vom Modell ab. Haben prüft Beträge, Daten und Summen der Antwort wie bei Claude.
 - **Authentifizierung.** Ohne `EXTRACTION_API_KEY` schickt Haben keinen Schlüssel. Verlangt der Dienst einen (jeder Cloud-Dienst wie OpenRouter, vLLM mit `--api-key`, ein Proxy davor), setze ihn; bei den Quadlets als Secret `haben-extraction-key` (Zeile in `haben-app.container` einkommentieren). Er steht nirgends in der Oberfläche oder im Log.
@@ -210,7 +210,7 @@ Was an Enable Banking geht: beim Verbinden die gewählte Bank und die Rückleitu
 
 ## Zahlungsdienstleister
 
-<a id="ebay-abruf"></a><a id="paypal-abruf"></a><a id="amazon-abruf"></a><a id="stripe-abruf"></a>Der Abruf von eBay, PayPal, Amazon und Stripe braucht auf dem Server keine Umgebungsvariable und kein Secret. Die Zugangsdaten trägst du in Haben ein ([Zahlungsdienstleister](bank-zahlungsdienstleister.md)); sie liegen mit dem Schlüssel der Installation verschlüsselt in der Datenbank, wechselst du ihn, trägst du sie neu ein. Der Server muss diese Hosts auf Port 443 erreichen:
+<a id="ebay-abruf"></a><a id="paypal-abruf"></a><a id="amazon-abruf"></a><a id="stripe-abruf"></a>Der Abruf von eBay, PayPal, Amazon und Stripe braucht auf dem Server keine Umgebungsvariable und kein Secret, außer für [Testschlüssel von Stripe](bank-zahlungsdienstleister.md#stripe-testschlüssel) in Entwicklungsumgebungen. Die Zugangsdaten trägst du in Haben ein ([Zahlungsdienstleister](bank-zahlungsdienstleister.md)); sie liegen mit dem Schlüssel der Installation verschlüsselt in der Datenbank, wechselst du ihn, trägst du sie neu ein. Der Server muss diese Hosts auf Port 443 erreichen:
 
 | Dienst | Hosts |
 | --- | --- |
@@ -261,17 +261,19 @@ FinTS-Zugang gibt es nur für Software, die bei der Deutschen Kreditwirtschaft (
 
 ### Konten verbinden
 
-1. Unter **Einstellungen › Bank** **Konten hinzufügen › Bank hinzufügen › FinTS (PIN/TAN)** wählen. Bankleitzahl, [FinTS-Adresse](#die-fints-adresse-der-bank), Anmeldename und PIN eintragen, die Kunden-ID nur, wenn die Bank sie getrennt vom Anmeldenamen nennt.
-2. TAN-Verfahren wählen, etwa pushTAN oder chipTAN, und wenn nötig das TAN-Medium.
-3. Freigeben: die TAN eintragen oder in der App der Bank freigeben und **Freigegeben, weiter** klicken. Eine offene Freigabe wartet zehn Minuten.
-4. Die Konten anhaken, die Haben übernehmen soll, etwa nicht das private Girokonto unter demselben Zugang. Kreditkarten, Depots und Konten in Fremdwährung stehen nicht zur Wahl.
+1. Unter **Einstellungen › Bank** **Konten hinzufügen › Bank hinzufügen › FinTS (PIN/TAN)** wählen.
+2. Unter **Bank (optional)** nach Name, Bankleitzahl oder deutscher IBAN suchen. Die Suche bleibt im Browser. Wähle einen Treffer, um Bankleitzahl und [FinTS-Adresse](#die-fints-adresse-der-bank) zu übernehmen, oder trage beides von Hand ein.
+3. **Prüfe die vollständige Adresse bei deiner Bank.** Dorthin sendet Haben beim Verbinden den Anmeldenamen und die PIN. Trage beide ein, die Kunden-ID nur, wenn die Bank sie getrennt nennt.
+4. Klicke **Verbinden**. Wähle das TAN-Verfahren (etwa pushTAN oder chipTAN) und das TAN-Medium, wenn Haben danach fragt.
+5. Verlangt die Bank eine Freigabe, gib die TAN ein und klicke **TAN senden** oder gib in der App der Bank frei und klicke **Freigegeben, weiter**. Eine offene Freigabe wartet zehn Minuten.
+6. Für den Abruf kommen Eurokonten mit IBAN infrage, deren Umsätze die Bank bereitstellt. Ist es nur eines, übernimmt Haben es automatisch. Bei mehreren prüfe die Auswahl und entferne etwa den Haken beim privaten Girokonto.
 
 Haben ordnet die Konten über die IBAN zu, legt fehlende an, holt die ersten Umsätze und ruft danach einmal täglich ab. Ein Konto ruft Haben nur über einen Weg ab: Kam es bisher über Enable Banking oder Vivid, holt es ab jetzt FinTS.
 
 Unter **Einstellungen › Bank** stehen an jedem Konto:
 
 - **Jetzt abrufen**;
-- unter **⋯** **Zugang ändern**: neue PIN, andere Konten; ein abgewähltes behält seine Umsätze;
+- unter **⋯** **Zugang ändern**: neue PIN, andere Konten; ein abgewähltes behält seine Umsätze. **Umsätze abrufen ab** zeigt den Tag, den du gewählt hast, sonst den Jahresbeginn. Ein neuer Tag gilt nur für Konten, die Haben noch nicht abruft;
 - unter **⋯** **Trennen**: löscht PIN und Bankdaten, die Umsätze bleiben.
 
 Haben nimmt CAMT, wenn die Bank es für das Konto anbietet, sonst MT940. Manche Banken schicken CAMT immer oder bei einzelnen Abrufen ohne gebuchten Saldo, etwa Vivid Business. Die Umsätze übernimmt Haben trotzdem; einen Kontostand zeigt das Konto dann erst wieder, wenn die Bank einen nennt. Nennt sie nie einen, trag den [Anfangsbestand](bank-von-hand.md#anfangsbestand) ein.
@@ -298,7 +300,11 @@ Ist die Bank nur nicht erreichbar, bleibt die Verbindung aktiv, und Haben versuc
 
 ### Die FinTS-Adresse der Bank
 
-Die Adresse nennt die Bank, meist auf ihren Seiten zu HBCI oder FinTS oder in der Anleitung für Banking-Programme; sie beginnt mit `https://`. Eine Liste der Adressen bringt Haben nicht mit.
+Die Adresse beginnt mit `https://`. Du findest sie bei deiner Bank unter HBCI oder FinTS mit PIN/TAN. Übernimm auch den Pfad hinter dem Domainnamen. Änderst du die Bankleitzahl eines Treffers, leert Haben die vorgeschlagene Adresse. Änderst du die Bankleitzahl oder Adresse, gib die Zugangsdaten erneut ein.
+
+Die Suche enthält eine Auswahl von Banken. Bei einer deutschen IBAN sucht sie nach den Stellen 5 bis 12. Bei der Bankleitzahl `50050201` kannst du zwischen der Frankfurter Sparkasse und [1822direkt](https://www.1822direkt.de/fileadmin/Home/Dokumente/PDF/Service/Einrichtung_PIN_TAN_in_HBCI.pdf) wählen. Für 1822direkt trägt Haben die FinTS-Bankleitzahl `50050222` ein.
+
+Fehlt eine Bank oder hat sich ihre Adresse geändert? [Melde die Bank mit einer öffentlichen Quelle für Bankleitzahl und Adresse](mitwirken.md#issues-schreiben), ohne IBAN oder Zugangsdaten. Geprüfte Änderungen kommen mit einem Update. Gespeicherte Verbindungen behalten ihre Adresse, bis du sie unter **Zugang ändern** selbst anpasst.
 
 Manche Banken laufen über den Zugang einer anderen. **FYRST** nutzt den der Postbank ([Angaben](https://github.com/Speicherstadt/haben/issues/2502#issuecomment-7413285527) und [BestSign](https://github.com/Speicherstadt/haben/issues/2502#issuecomment-7414061524) aus #2502):
 

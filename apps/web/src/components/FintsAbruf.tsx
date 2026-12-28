@@ -1,17 +1,16 @@
 import { useRouter } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { useId, useState, type FormEvent } from "react";
-import { defaultFetchFrom, fetchFromForConnect } from "../lib/bank-connect.ts";
+import { defaultFetchFrom, fetchFromFields, storedFetchFrom } from "../lib/bank-connect.ts";
 import { errorMessage, formatDate } from "../lib/format.ts";
 import { useSubmitCheck } from "../lib/use-submit-check.ts";
-import type { getBankOverview } from "../server/functions/bank.ts";
 import { connectFints, disconnectFints, syncFints } from "../server/functions/fints.ts";
 import { useHeute } from "../lib/heute.ts";
 import { ConfirmDialog } from "./ConfirmDialog.tsx";
 import { DatumFeld } from "./DatumFeld.tsx";
 import { Field } from "./Field.tsx";
 import { type Offen, type Schritt, SchrittForm, useAntwort } from "./FintsSchritt.tsx";
-import { NewTabLink } from "./NewTabLink.tsx";
+import { type Fints, FintsBankfelder, useFintsZugang, type Verbindung } from "./FintsBankfelder.tsx";
 import { type Meldung, MeldungsListe, useMeldungen } from "./MeldungsListe.tsx";
 
 /*
@@ -19,8 +18,6 @@ import { type Meldung, MeldungsListe, useMeldungen } from "./MeldungsListe.tsx";
  * dann die Schritte aus FintsSchritt.tsx, die Verbindungen mit „Jetzt abrufen“, „Zugang ändern“ und „Trennen“.
  */
 
-type Fints = Awaited<ReturnType<typeof getBankOverview>>["fints"];
-type Verbindung = Fints["connections"][number];
 /** Offener Schritt der Bank beim Verbinden („neu“) oder an der Zeile einer Verbindung (ihre ID); die Bankseite führt ihn */
 export type FintsOffen = { fuer: string; schritt: Offen } | null;
 
@@ -48,7 +45,7 @@ export function useFintsZustand() {
 }
 export type FintsZustand = ReturnType<typeof useFintsZustand>;
 
-export const FINTS_ANLEITUNG = "https://github.com/Speicherstadt/haben/blob/main/docs/installation-anbindungen.md#kontoabruf-über-fints";
+export { FINTS_ANLEITUNG } from "./FintsBankfelder.tsx";
 
 /** Name mit den letzten vier Ziffern der IBAN; neue Konten tragen sie schon im Namen („Testbank Girokonto …2051“) */
 const kontoName = (a: { name: string; iban: string }) => (a.name.endsWith(a.iban.slice(-4)) ? a.name : `${a.name} …${a.iban.slice(-4)}`);
@@ -146,12 +143,11 @@ function VerbindenForm({ vorlage, onSchritt, onAbbrechen }: { vorlage: Verbindun
   const connect = useServerFn(connectFints);
   const antwort = useAntwort(onSchritt);
   const today = useHeute();
-  const [blz, setBlz] = useState(vorlage?.bankCode ?? "");
-  const [url, setUrl] = useState(vorlage?.url ?? "");
-  const [benutzer, setBenutzer] = useState(vorlage?.login ?? "");
-  const [kundenId, setKundenId] = useState(vorlage?.customerId ?? "");
-  const [pin, setPin] = useState("");
-  const [fetchFrom, setFetchFrom] = useState(defaultFetchFrom(today));
+  const { bank, zielAendern, zugang, eintragen } = useFintsZugang(vorlage);
+  const { benutzer, kundenId, pin } = zugang;
+  const { blz, url } = bank;
+  const [storedFrom] = useState(vorlage && storedFetchFrom(vorlage.accounts, today));
+  const [fetchFrom, setFetchFrom] = useState(storedFrom ?? defaultFetchFrom(today));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const {
@@ -178,7 +174,7 @@ function VerbindenForm({ vorlage, onSchritt, onAbbrechen }: { vorlage: Verbindun
         benutzer,
         kundenId: kundenId.trim() || undefined,
         pin,
-        fetchFrom: fetchFromForConnect(fetchFrom, today),
+        ...fetchFromFields(fetchFrom, storedFrom, today),
       };
       await antwort(await connect({ data }));
     } catch (e) {
@@ -189,34 +185,32 @@ function VerbindenForm({ vorlage, onSchritt, onAbbrechen }: { vorlage: Verbindun
   }
 
   return (
-    <form ref={form} onSubmit={onSubmit} className="stack" style={{ gap: 12, maxWidth: 560 }} aria-label="Über FinTS verbinden" noValidate>
-      <Field label="Bankleitzahl" error={fehler("blz")} hint="Acht Ziffern; in deiner IBAN die Stellen 5 bis 12.">
-        {(control) => <input {...control} value={blz} onChange={(e) => setBlz(e.target.value)} inputMode="numeric" required autoFocus />}
-      </Field>
-      <Field
-        label="FinTS-Adresse der Bank"
-        error={fehler("url")}
-        hint={
-          <>
-            Steht bei deiner Bank unter HBCI oder FinTS, etwa für Banking-Programme. <NewTabLink href={FINTS_ANLEITUNG}>Anleitung</NewTabLink>
-          </>
-        }
-      >
-        {(control) => <input {...control} type="url" value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://" required spellCheck={false} />}
-      </Field>
+    <form
+      ref={form}
+      onSubmit={onSubmit}
+      className="stack fints-zugang"
+      style={{ gap: 12, maxWidth: 560 }}
+      aria-label="Über FinTS verbinden"
+      autoCapitalize="off"
+      spellCheck={false}
+      noValidate
+    >
+      <FintsBankfelder bank={bank} zugangGeleert={zugang.geleert} onChange={zielAendern} fehler={fehler} busy={busy} />
       <Field label="Anmeldename" error={fehler("benutzer")} hint="Wie im Online-Banking, auch Benutzerkennung, Legitimations-ID oder Zugangsnummer.">
-        {(control) => <input {...control} value={benutzer} onChange={(e) => setBenutzer(e.target.value)} autoComplete="off" required spellCheck={false} />}
+        {(control) => (
+          <input {...control} value={benutzer} onChange={(e) => eintragen("benutzer", e.target.value)} autoComplete="off" required spellCheck={false} />
+        )}
       </Field>
       <Field label="Kunden-ID (optional)" hint="Nur, wenn deine Bank sie getrennt vom Anmeldenamen nennt.">
-        {(control) => <input {...control} value={kundenId} onChange={(e) => setKundenId(e.target.value)} autoComplete="off" spellCheck={false} />}
+        {(control) => <input {...control} value={kundenId} onChange={(e) => eintragen("kundenId", e.target.value)} autoComplete="off" spellCheck={false} />}
       </Field>
       <Field label="PIN" error={fehler("pin")} hint="Haben speichert die PIN verschlüsselt, damit der tägliche Abruf ohne dich läuft.">
-        {(control) => <input {...control} type="password" value={pin} onChange={(e) => setPin(e.target.value)} autoComplete="off" required />}
+        {(control) => <input {...control} type="password" value={pin} onChange={(e) => eintragen("pin", e.target.value)} autoComplete="off" required />}
       </Field>
       <Field
         label="Umsätze abrufen ab"
         error={fehler("fetchFrom")}
-        hint="Gilt für Konten, die Haben noch nicht abruft, auch für ein wieder angehaktes. Mit der Vorgabe holt Haben ab Jahresbeginn oder schließt an Umsätze an, die schon da sind."
+        hint="Gilt für Konten, die Haben noch nicht abruft, auch für ein wieder angehaktes. Lässt du den Tag stehen, schließt Haben an Umsätze an, die schon da sind."
       >
         {(control) => <DatumFeld {...control} value={fetchFrom} max={today} onChange={setFetchFrom} />}
       </Field>

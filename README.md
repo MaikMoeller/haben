@@ -64,7 +64,7 @@ Kurz je Bereich; die Details stehen auf der verlinkten Seite der [Dokumentation]
 |---|---|
 | 🧾 [Rechnungen](https://haben.app/rechnungen.html) | Live-Vorschau, ZUGFeRD/XRechnung (mit dem KoSIT-Validator geprüft), [eigene Layouts](https://haben.app/belegvorlagen.html) in Typst, Storno, Abschlags- und wiederkehrende Rechnungen, Mahnwesen mit Basiszinssatz von der Bundesbank, Versand per E-Mail |
 | 📝 [Angebote](https://haben.app/angebote.html) | Optionale und alternative Positionen, Zahlungsplan mit Abschlagsrechnungen, mit einem Klick zur Rechnung |
-| 📎 [Belege](https://haben.app/belege.html) | Hochladen per Drag-and-drop, Kamera oder E-Mail, aus Kundenportalen mit [Abgeholt](#rechnungen-aus-online-portalen); E-Rechnungen direkt gelesen, sonst optional per KI (Claude, Ollama, OpenRouter …); Dauerbelege, SEPA-Überweisung |
+| 📎 [Belege](https://haben.app/belege.html) | Hochladen per Drag-and-drop, Kamera oder E-Mail, aus Kundenportalen mit [Abgeholt](#rechnungen-aus-online-portalen); E-Rechnungen und [GiroCodes](https://haben.app/belege.html#girocode-auf-dem-beleg) lokal lesen, PDFs und Fotos optional per KI (Claude, Ollama, OpenRouter …); Dauerbelege, SEPA-Überweisung |
 | 🏦 [Bankabgleich](https://haben.app/bank.html) | Automatischer Abruf über Enable Banking oder FinTS oder Import (DKB, N26, CAMT.053, PayPal, Stripe …), Vorschläge mit Begründung, Steuerzahlungen und Darlehen |
 | 📤 [Voranmeldung](https://haben.app/umsatzsteuer.html) · [Abgabe an ELSTER](https://haben.app/elster-abgabe.html) | Kennzahlen aus den Buchungen (Ist oder Soll) mit Herkunft jeder Zahl, Zusammenfassende Meldung; Übermittlung per ERiC oder über Mein ELSTER, siehe [FAQ](#faq) |
 | 📑 [Jahreserklärungen](https://haben.app/jahreserklaerung.html) · [Finanzamt](https://haben.app/finanzamt.html) | USt-Erklärung, Anlage EÜR, Gewinn für die Einkommensteuer; Bescheide und Nachrichten über ELSTER, Herabsetzung der Vorauszahlungen |
@@ -75,7 +75,7 @@ Kurz je Bereich; die Details stehen auf der verlinkten Seite der [Dokumentation]
 | 📦 [Umzug](#haben-und-die-alternativen) | Aus [Lexware Office](https://haben.app/lexoffice.html), [sevDesk](https://haben.app/sevdesk.html), [FastBill](https://haben.app/fastbill.html), [MOCO](https://haben.app/moco.html), [BuchhaltungsButler](https://haben.app/buchhaltungsbutler.html), [Accountable](https://haben.app/accountable.html) oder als [JSON-Paket](https://haben.app/belegimport.html), mit Abgleich je Jahr |
 
 Außerdem: [Fristen](https://haben.app/fristen.html) mit Kalender-Feed,
-[Pauschalen](https://haben.app/pauschalen.html), [Kasse](https://haben.app/kasse.html),
+[Pauschalen](https://haben.app/pauschalen.html), [Fahrtenbuch](https://haben.app/fahrtenbuch.html), [Kasse](https://haben.app/kasse.html),
 [Anlagen und AfA](https://haben.app/anlagen.html), [CSV-Import](https://haben.app/csv-import.html),
 [REST-API](https://haben.app/api.html), [Webhooks](https://haben.app/webhooks.html), [Dokumentenarchiv](https://haben.app/dokumentenarchiv.html),
 [KI-Assistenten (MCP)](https://haben.app/ki-assistenten.html), [eigene Seiten](https://haben.app/eigene-seiten.html) im Menü,

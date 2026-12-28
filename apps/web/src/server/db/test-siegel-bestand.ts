@@ -113,7 +113,32 @@ export async function bestandJeArt(sql: postgres.Sql, kontenrahmen: Kontenrahmen
     payslip_cancellations: lohnstorno!.id,
     quotes: angebot!.id,
     ...auszug,
+    ...(await fahrt(sql)),
+    ...(await gebuchterPrivatanteil(sql, buchung)),
   };
+}
+
+/** Betriebliche Fahrt im Fahrtenbuch (#1092, ab der Migration fahrtenbuch_trigger) */
+async function fahrt(sql: postgres.Sql): Promise<Record<string, string>> {
+  const [tabelle] = await sql<{ da: boolean }[]>`select to_regclass('trips') is not null as da`;
+  if (!tabelle!.da) return {};
+  const [fahrzeug] = await sql`insert into vehicles (name, license_plate, assignment) values ('Kombi', 'XX-HB 123', 'privat') returning id`;
+  const [zeile] = await sql`insert into trips (vehicle_id, kind, start_date, end_date, start_km, end_km, destination, detour, purpose, partner)
+    values (${fahrzeug!.id}, 'betrieblich', '2026-03-03', '2026-03-04', 12000, 12180, 'Musterstadt', 'über Beispielheim', 'Workshop', 'Kunde A')
+    returning id`;
+  return { trips: zeile!.id as string };
+}
+
+/** Gebuchter Privatanteil nach dem Fahrtenbuch (#1092, ab der Migration fahrtenbuch_buchungen_trigger) */
+async function gebuchterPrivatanteil(sql: postgres.Sql, buchung: string): Promise<Record<string, string>> {
+  const [tabelle] = await sql<{ da: boolean }[]>`select to_regclass('trip_log_postings') is not null as da`;
+  if (!tabelle!.da) return {};
+  const [fahrzeug] = await sql`insert into vehicles (name, license_plate, assignment) values ('Transporter', 'XX-HB 124', 'betrieblich') returning id`;
+  const [zeile] = await sql`insert into trip_log_postings (vehicle_id, year, month, business_km, total_km, running_with_vat, running_without_vat,
+      leasing_with_vat, leasing_without_vat, depreciation, acquisition, cost_share, withdrawal, vat_base, vat, note, entry_id)
+    values (${fahrzeug!.id}, 2026, 41, 8000, 10000, 400000, 100000, 0, 0, 150000, 180000, 10000, 130000, 116000, 22040, 'Kontenliste', ${buchung})
+    returning id`;
+  return { trip_log_postings: zeile!.id as string };
 }
 
 /** Gebuchte Privatnutzung eines geleasten Fahrzeugs (#3085, ab der Migration geleaste_fahrzeuge_trigger); das Ende liegt im Jahr und steht deshalb im Dokument */

@@ -3,6 +3,7 @@ import { day, SESSION } from "./daten.ts";
 import { editorAbschnittOeffnen } from "./editor-abschnitte.ts";
 import { axeVerstoesse } from "./einrichtung.ts";
 import { HANDY } from "./kopfzeile.ts";
+import { pickOption } from "./pick-option.ts";
 import { vorlageAnlegen, vorlageLoeschen } from "./serie.ts";
 import { gehe, mitServerAufrufen } from "./warten.ts";
 
@@ -73,6 +74,65 @@ test("Verträge: eine jährliche Rechnung zählt mit einem Zwölftel, steht vor 
     await mitServerAufrufen(page, () => page.getByRole("button", { name: "Speichern", exact: true }).click());
     await gehe(page, "/auswertungen/vertraege");
     await expect(page.getByRole("region", { name: "Feste Einnahmen" })).not.toContainText(name);
+  } finally {
+    await vorlageLoeschen(page, url);
+  }
+});
+
+test("Laufzeit und Kündigung (#4050): an der Vorlage eintragen, unter Fristen getrennt sehen, abhaken und das Ende eintragen", async ({ page }) => {
+  const name = "Wartung mit Laufzeit";
+  const [ende, kuendigenBis] = [datum(day(60)), datum(day(46))];
+  const url = await vorlageAnlegen(page, { name, preis: "89,00", naechste: day(20) });
+  try {
+    const laufzeit = await editorAbschnittOeffnen(page, "Laufzeit und Kündigung");
+    await laufzeit.getByLabel("Mindestlaufzeit bis (optional)", { exact: true }).fill(day(60));
+    // Ohne Kündigungsfrist speichert die Vorlage nicht, der Fehler steht am Feld
+    await page.getByRole("button", { name: "Speichern", exact: true }).click();
+    await expect(laufzeit.getByLabel("Kündigungsfrist (optional)", { exact: true })).toHaveAccessibleDescription(/Kündigungsfrist fehlt/);
+    await laufzeit.getByLabel("Kündigungsfrist (optional)", { exact: true }).fill("2");
+    await pickOption(laufzeit.getByLabel("Einheit der Kündigungsfrist", { exact: true }), "Wochen");
+    await laufzeit.getByLabel("Verlängert sich um Monate (optional)", { exact: true }).fill("12");
+    await expect(laufzeit).toContainText(`Letzter Kündigungstag ${kuendigenBis}, Vertragsende ${ende}.`);
+    await mitServerAufrufen(page, () => page.getByRole("button", { name: "Speichern", exact: true }).click());
+    const karte = page.getByRole("region", { name: "Kündigung", exact: true });
+    await expect(karte).toContainText(`Kündigen bis ${kuendigenBis}`);
+
+    await gehe(page, "/auswertungen/vertraege");
+    await expect(page.getByRole("row", { name: new RegExp(name) })).toContainText(`Kündigen bis ${kuendigenBis}`);
+
+    // Unter Fristen in eigener Karte, nicht zwischen den Steuerfristen
+    await gehe(page, "/fristen");
+    const zeile = page.getByRole("region", { name: "Vertragsfristen" }).getByRole("row", { name: new RegExp(name) });
+    await expect(zeile).toContainText(kuendigenBis);
+    await expect(zeile).toContainText(ende);
+    await expect(page.locator(".fristen-table").first()).not.toContainText(name);
+    await page.setViewportSize(HANDY);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+    expect(await axeVerstoesse(page)).toEqual([]);
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await zeile.getByRole("link", { name }).click();
+    await expect(page).toHaveURL(url);
+
+    const abhaken = async (endeEintragen: boolean) => {
+      await karte.getByRole("button", { name: "Abhaken", exact: true }).click();
+      const dialog = page.getByRole("dialog", { name: `Kündigung zum ${ende} abhaken?` });
+      const haken = dialog.getByLabel(`Letzte Rechnung bis ${ende} eintragen`, { exact: true });
+      await expect(haken).not.toBeChecked();
+      if (endeEintragen) await haken.check();
+      expect(await axeVerstoesse(page)).toEqual([]);
+      await mitServerAufrufen(page, () => dialog.getByRole("button", { name: "Abhaken", exact: true }).click());
+    };
+    const letzte = page.getByLabel("Letzte Rechnung bis (optional)", { exact: true });
+    await abhaken(false);
+    await expect(karte).toContainText("Abgehakt");
+    await expect(letzte).toHaveValue("");
+    await mitServerAufrufen(page, () => karte.getByRole("button", { name: "Wieder öffnen", exact: true }).click());
+    await abhaken(true);
+    // Der Vertrag endet jetzt mit der Laufzeit: Es gibt nichts mehr zu kündigen
+    await expect(karte).toHaveCount(0);
+    await expect(letzte).toHaveValue(ende);
+    await gehe(page, "/fristen");
+    await expect(page.locator("main")).not.toContainText(name);
   } finally {
     await vorlageLoeschen(page, url);
   }

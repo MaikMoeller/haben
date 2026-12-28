@@ -115,6 +115,32 @@ test("zeigt einen Fehler an der Rechnung und in den Einstellungen", async () => 
   await expect(karte().getByRole("listitem")).toHaveCount(0);
 });
 
+test("legt auf Wunsch auch den hochgeladenen Beleg ab und zeigt den Stand am Beleg", async () => {
+  await gehe(page, "/einstellungen?bereich=export");
+  const form = karte();
+  const eingang = form.getByRole("checkbox", { name: "Auch Eingangsdokumente ablegen" });
+  await expect(eingang).not.toBeChecked();
+  await eingang.check();
+  await sitzungAuffrischen("ablage");
+  await form.getByRole("button", { name: "Speichern" }).click();
+  await expect(form.getByRole("status").filter({ hasText: "Ablage gespeichert." })).toBeVisible();
+
+  const bisher = ohneId.received.length;
+  await gehe(page, "/belege");
+  await page
+    .locator('input[type="file"]')
+    .first()
+    .setInputFiles({ name: "eingang.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4\n% Testbeleg\n%%EOF\n") });
+  await expect.poll(() => ohneId.received.length, { timeout: 30_000 }).toBe(bisher + 1);
+  expect(ohneId.received.at(-1)!.files.document!.name).toBe("eingang.pdf");
+  await page
+    .getByRole("link", { name: /eingang\.pdf/ })
+    .first()
+    .click();
+  await warteAufHydrierung(page);
+  expect(await archivStatus()).toContain("Übertragen");
+});
+
 test("Einstellungen und Rechnung ohne Verstöße, hell und dunkel, am Desktop und am Handy", async () => {
   const rechnung = rechnungMitLink.replace(/^https?:\/\/[^/]+/, "");
   for (const modus of ["hell", "dunkel"] as const) {
@@ -150,7 +176,7 @@ test("entfernt die Ablage über die Rückfrage und behält den Stand früherer �
   await gehe(page, "/einstellungen?bereich=export");
   await karte().getByRole("button", { name: "Entfernen", exact: true }).click();
   const rueckfrage = page.getByRole("dialog", { name: "Ablage entfernen?" });
-  await expect(rueckfrage).toContainText("Was schon übertragen ist, bleibt im Archiv und an der Rechnung vermerkt.");
+  await expect(rueckfrage).toContainText("Was schon übertragen ist, bleibt im Archiv und an Rechnung und Beleg vermerkt.");
   await rueckfrage.getByRole("button", { name: "Entfernen", exact: true }).click();
   await expect(karte().getByRole("status").filter({ hasText: "Ablage entfernt." })).toBeVisible();
   await expect(karte().getByRole("button", { name: "Entfernen", exact: true })).toHaveCount(0);

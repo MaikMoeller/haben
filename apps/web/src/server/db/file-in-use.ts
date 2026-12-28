@@ -37,12 +37,15 @@ export const FILE_REFERENCES: readonly FileReference[] = [
   { table: "invoice_post_attachments", column: "sha256", nameColumn: "filename", label: "Nachgereichter Anhang einer Rechnung" },
   { table: "quote_attachments", column: "sha256", nameColumn: "filename", label: "Anhang eines Angebots" },
   { table: "quote_default_attachments", column: "sha256", nameColumn: "filename", label: "Standardanhang der Angebote" },
+  { table: "articles", column: "image_sha256", nameColumn: "description", label: "Bild eines Artikels" },
+  { table: "quote_lines", column: "image_sha256", nameColumn: "description", label: "Bild einer Angebotsposition" },
   { table: "recurring_invoice_attachments", column: "sha256", nameColumn: "filename", label: "Anhang einer wiederkehrenden Rechnung" },
   { table: "vat_return_filings", column: "sha256", nameColumn: "filename", label: "Protokoll einer Voranmeldung" },
   { table: "zm_filings", column: "sha256", nameColumn: "filename", label: "Protokoll einer Zusammenfassenden Meldung" },
   { table: "sv_portal_filings", column: "protokoll_sha256", nameColumn: "protokoll_dateiname", label: "Protokoll aus dem SV-Meldeportal" },
   { table: "recurring_documents", column: "sha256", nameColumn: "filename", label: "Vertrag eines Dauerbelegs" },
   { table: "sepa_mandate_files", column: "sha256", nameColumn: "filename", label: "Lastschriftmandat" },
+  { table: "contact_files", column: "sha256", nameColumn: "filename", label: "Unterlage am Kontakt" },
   { table: "fastbill_receipts", column: "sha256", nameColumn: "filename", label: "Ausgabenbeleg aus FastBill vor dem Archivieren" },
   { table: "inbox_outgoing", column: "sha256", nameColumn: "filename", label: "Ausgangsrechnung zum Übernehmen" },
   // Erzeugte Dokumente (#2835); ohne eigenen Dateinamen steht die Nummer oder das Datum im Befund
@@ -51,6 +54,7 @@ export const FILE_REFERENCES: readonly FileReference[] = [
   { table: "order_confirmations", column: "pdf_sha256", nameColumn: "number", label: "PDF einer Auftragsbestätigung", inlineColumn: "pdf" },
   { table: "delivery_notes", column: "pdf_sha256", nameColumn: "number", label: "PDF eines Lieferscheins", inlineColumn: "pdf" },
   { table: "dunnings", column: "pdf_sha256", nameColumn: "date", label: "PDF einer Mahnung", inlineColumn: "pdf" },
+  { table: "installment_plans", column: "pdf_sha256", nameColumn: "agreed_on", label: "PDF einer Ratenzahlung" },
   { table: "payslips", column: "sha256", nameColumn: "zahltag", label: "PDF einer Lohnabrechnung", inlineColumn: "pdf" },
 ];
 
@@ -59,7 +63,7 @@ export const FILE_REFERENCES: readonly FileReference[] = [
  * FILE_REFERENCES stehen, sonst übersieht die Vollprüfung ihre Dateien und fileInUse löscht sie womöglich (#857).
  */
 export const HASHES_WITHOUT_FILE: Record<string, string> = {
-  "archive_deliveries.sha256": "an ein Archiv gesendete Rechnungsdatei; PDF und XML stehen in invoices",
+  "archive_deliveries.sha256": "an ein Archiv gesendete Datei, auch nach dem Löschen des Belegs; die Datei nennt ihre Quelle",
   "bank_imports.sha256": "Auszugsdatei wird nicht gespeichert",
   "beleg_layouts.sha256": "Typst-Quelltext steht in der Tabelle",
   "beleg_layouts.approved_sha256": "Freigabe des Quelltexts",

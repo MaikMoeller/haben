@@ -1,6 +1,6 @@
-import { and, count, desc, eq, gte, lt, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, gte, lt, max, not, or, sql } from "drizzle-orm";
 import { db, schema } from "../../db/index.ts";
-import type { AbrufAnbieter, AbrufErgebnis } from "../../../lib/abrufprotokoll.ts";
+import type { AbrufAnbieter, AbrufBezug, AbrufErgebnis } from "../../../lib/abrufprotokoll.ts";
 import { ohneSqlParameter } from "../../fehlertext.ts";
 
 export type AbrufLauf = typeof schema.abrufLaeufe.$inferSelect;
@@ -34,6 +34,30 @@ export async function anlaeufeSeit(verbindungId: string, seit: Date): Promise<Da
     .from(schema.abrufLaeufe)
     .where(and(eq(schema.abrufLaeufe.verbindungId, verbindungId), gte(schema.abrufLaeufe.gestartetAm, seit)));
   return zeilen.map((zeile) => zeile.gestartetAm);
+}
+
+/**
+ * Erster der Läufe einer Verbindung, die ein Konto bis heute ununterbrochen nicht geholt haben; null, wenn der letzte es geholt
+ * oder gar nicht abgerufen hat, etwa weil es stillgelegt war (#4221). Läufe von vor dem Update nennen die fehlenden Konten
+ * nicht: Ein ganz gescheiterter zählt für alle Konten, ein teilweiser für keins.
+ */
+export async function ersterFehlversuch(verbindungId: string, kontoId: string): Promise<Pick<AbrufLauf, "id" | "gestartetAm"> | null> {
+  const l = schema.abrufLaeufe;
+  const nennt = (bezug: Partial<AbrufBezug>) => sql`${l.bezug} @> ${JSON.stringify([bezug])}::jsonb`;
+  const ohneAngabe = and(eq(l.ergebnis, "fehler"), not(nennt({ art: "konto_offen" })), not(nennt({ art: "konto", kontoId })));
+  const nichtGeholt = or(nennt({ art: "konto_offen", kontoId }), ohneAngabe)!;
+  const dieser = eq(l.verbindungId, verbindungId);
+  const davor = db
+    .select({ id: max(l.id) })
+    .from(l)
+    .where(and(dieser, not(nichtGeholt)));
+  const [erster] = await db
+    .select({ id: l.id, gestartetAm: l.gestartetAm })
+    .from(l)
+    .where(and(dieser, sql`${l.id} > coalesce(${davor}, 0)`))
+    .orderBy(asc(l.id))
+    .limit(1);
+  return erster ?? null;
 }
 
 /** Läufe für das Protokoll, neueste zuerst; `before` lädt bei „Mehr anzeigen“ ältere nach */

@@ -211,7 +211,7 @@ describe.skipIf(!testDatabaseUrl)("GiroCode am Beleg (Postgres, #1967)", () => {
     });
     // Stand von vor der IBAN-Prüfung: eine alte IBAN mit falscher Prüfziffer bleibt gespeichert
     const typo = await supplier("Tippfehler GmbH", OTHER_IBAN);
-    await sql`update contacts set iban = 'DE00370400440532013000' where id = ${typo.id}`;
+    await sql`update contacts set iban = 'DE00370400440532013000', bankverbindungen = '[]' where id = ${typo.id}`;
     const ungültig = await bookedDocument({ supplierName: "Tippfehler GmbH", invoiceNumber: "TF-1", contactId: typo.id, net: 2_000 });
     expect(await bank.belegGirocode(ungültig, "2026-09-16")).toMatchObject({
       problem: "IBAN DE00370400440532013000 ist ungültig (Kontakt)",

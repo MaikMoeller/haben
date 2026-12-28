@@ -28,7 +28,7 @@ describe.skipIf(!testDatabaseUrl)("Angebot nachfassen (Postgres)", () => {
   });
   const finalQuote = async (overrides = {}) => rechnungen.finalizeQuote(actor, (await rechnungen.createQuoteDraft(actor, draft(overrides))).id);
   const faellig = async (tag = heute) => (await rechnungen.expiringQuotes(tag)).map((q) => q.number);
-  const nachfassen = (id: string, tag = heute) => rechnungen.sendQuoteMail(actor, id, nachricht, "nachfassen", tag);
+  const nachfassen = (id: string, tag = heute) => rechnungen.sendQuoteReminderMail(actor, id, nachricht, tag);
 
   beforeAll(async () => {
     sql = await setupTestDb();

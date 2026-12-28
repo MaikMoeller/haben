@@ -1,15 +1,15 @@
 import { findDuplicateCandidates } from "@haben/import";
-import { and, asc, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, type SQL, sql } from "drizzle-orm";
 import { withActor } from "../../db/actor.ts";
 import { schema, type Tx } from "../../db/index.ts";
 
 /** Im gehaltenen Kontolock, nachdem Import und wieder beobachtete Umsätze gespeichert wurden. */
-export async function recordDuplicateCandidates(tx: Tx, accountId: string, days: string[], newIds: ReadonlySet<string>, stableIds: ReadonlySet<string>) {
+export async function recordDuplicateCandidates(tx: Tx, accountId: string, days: string[], newIds: ReadonlySet<string>) {
   if (days.length === 0 || newIds.size === 0) return;
-  await insertCandidates(tx, await scanAccount(tx, accountId, { days, newIds, stableIds }));
+  await insertCandidates(tx, await scanAccount(tx, accountId, { days, newIds }));
 }
 
-type Scan = { days: string[]; newIds: ReadonlySet<string>; stableIds: ReadonlySet<string> };
+type Scan = { days: string[]; newIds: ReadonlySet<string> };
 
 async function scanAccount(tx: Tx, accountId: string, scope?: Scan) {
   const t = schema.bankTransactions;
@@ -35,7 +35,8 @@ async function scanAccount(tx: Tx, accountId: string, scope?: Scan) {
     .where(where);
   const byId = new Map(rows.map(({ id, importId }) => [id, new Set([importId])]));
   for (const { id, importId } of observations) byId.get(id)?.add(importId);
-  const stableIds = scope?.stableIds ?? (await addHistoricBindings(tx, accountId, byId));
+  // Auch ältere Umsätze behalten ihre stabile Referenz, wenn der Abruf sie nicht noch einmal liefert.
+  const stableIds = await addHistoricBindings(tx, where, byId);
   // Neue Zeilen stehen nach allen schon vorhandenen, auch bei gleicher Uhrzeit mehrerer Importe.
   if (scope) rows.sort((a, b) => Number(scope.newIds.has(a.id)) - Number(scope.newIds.has(b.id)));
   return findDuplicateCandidates(
@@ -45,7 +46,7 @@ async function scanAccount(tx: Tx, accountId: string, scope?: Scan) {
 }
 
 /** Frühere Vertragsimporte kannten schon stabile Zuordnungen und deren ersten Abruf. */
-async function addHistoricBindings(tx: Tx, accountId: string, fetches: Map<string, Set<string>>) {
+async function addHistoricBindings(tx: Tx, where: SQL | undefined, fetches: Map<string, Set<string>>) {
   const m = schema.importMovements;
   const b = schema.importBatches;
   const t = schema.bankTransactions;
@@ -58,7 +59,7 @@ async function addHistoricBindings(tx: Tx, accountId: string, fetches: Map<strin
     .from(m)
     .innerJoin(b, eq(b.id, m.batchId))
     .innerJoin(t, eq(t.id, m.transactionId))
-    .where(eq(t.bankAccountId, accountId));
+    .where(where);
   for (const { id, importId } of rows) fetches.get(id)?.add(importId);
   const r = schema.importResolutions;
   const c = schema.importConflicts;
@@ -69,7 +70,7 @@ async function addHistoricBindings(tx: Tx, accountId: string, fetches: Map<strin
     .innerJoin(c, eq(c.id, r.conflictId))
     .innerJoin(m, eq(m.id, c.movementId))
     .innerJoin(t, eq(t.id, r.transactionId))
-    .where(and(eq(t.bankAccountId, accountId), stable));
+    .where(and(where, stable));
   return new Set([...rows.filter((row) => row.stable), ...resolved].map(({ id }) => id));
 }
 

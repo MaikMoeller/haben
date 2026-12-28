@@ -12,8 +12,8 @@ import {
   ownAccountParents,
   ownAccountProblem,
   reservedAccountNumbers,
-  resolveOwnAccount,
 } from "./own-accounts.ts";
+import { resolveOwnAccount } from "./elternkonto.ts";
 import { EXPENSE_CATEGORIES, type ExpenseCategory, type Kontenrahmen } from "./posting.ts";
 
 /*

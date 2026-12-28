@@ -65,12 +65,22 @@ export interface InstanzStand {
   siegelUmstellung: { am: Date; anzahl: number } | null;
   pruefwertMail: string | null;
   postfach: { username: string; host: string; folder: string; outboundFolder: string | null } | null;
-  /** Ablage festgeschriebener Rechnungen im Archiv: nur der Ursprung der Adresse, Pfad und Anfrage können Kennungen tragen */
-  ablage: { origin: string; since: Date } | null;
+  /** Ablage festgeschriebener Rechnungen und auf Wunsch der Eingangsdokumente im Archiv: nur der Ursprung der Adresse, Pfad und Anfrage können Kennungen tragen */
+  ablage: { origin: string; since: Date; eingangSeit: Date | null } | null;
   elster: { validUntil: string | null } | null;
   voranmeldungenGesendet: number;
-  /** Ohne Klick: Zahlungseingänge und Rücklastschriften (autoAllocationEnabled) und PayPal-Gebühren (autoFeeBookingEnabled), außer am stillgelegten Konto */
-  bankkonten: { name: string; purpose: string; autoAllocationEnabled: boolean; autoFeeBookingEnabled: boolean; closedOn: string | null }[];
+  /**
+   * Ohne Klick, außer am stillgelegten Konto: Zahlungseingänge und Rücklastschriften (autoAllocationEnabled), Umbuchungen
+   * (autoTransferEnabled) und PayPal-Gebühren (autoFeeBookingEnabled)
+   */
+  bankkonten: {
+    name: string;
+    purpose: string;
+    autoAllocationEnabled: boolean;
+    autoTransferEnabled: boolean;
+    autoFeeBookingEnabled: boolean;
+    closedOn: string | null;
+  }[];
   /** Kassenbuch (#3363), null ohne Zeilen; uebernommen: mit Zeilen aus einem Umzug, deren Erfassung der Tag der Übernahme ist */
   kasse: { uebernommen: boolean } | null;
   bankabruf: { aspspName: string; status: string; validUntil: Date | null; lastSyncAt: Date | null }[];
@@ -150,10 +160,10 @@ async function postfach() {
 async function ablage() {
   const a = schema.archiveTarget;
   const [row] = await db
-    .select({ url: a.url, since: a.since })
+    .select({ url: a.url, since: a.since, incoming: a.incoming, incomingSince: a.incomingSince })
     .from(a)
     .where(and(eq(a.id, 1), eq(a.enabled, true)));
-  return row ? { origin: new URL(row.url).origin, since: row.since } : null;
+  return row ? { origin: new URL(row.url).origin, since: row.since, eingangSeit: row.incoming ? row.incomingSince : null } : null;
 }
 
 async function elster() {
@@ -174,6 +184,7 @@ async function bankkonten() {
       name: a.name,
       purpose: a.purpose,
       autoAllocationEnabled: a.autoAllocationEnabled,
+      autoTransferEnabled: a.autoTransferEnabled,
       autoFeeBookingEnabled: a.autoFeeBookingEnabled,
       closedOn: a.closedOn,
     })

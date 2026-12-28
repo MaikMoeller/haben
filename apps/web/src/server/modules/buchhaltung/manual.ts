@@ -90,12 +90,13 @@ export async function createManualEntry(actor: string, input: ManualEntryInput, 
     if (!bilanz && parsed.kind === "eroeffnung") {
       throw new ManualEntryError("Eröffnungsbuchungen setzen Bilanzierung im Buchungsjahr voraus; bei der EÜR werden keine Bestände vorgetragen.");
     }
-    const issues = manualPostingIssues(parsed.lines, books.kontenrahmen, books.rechtsform, parsed.kind, gewinnermittlung, await karteAufAbrechnung(tx));
+    const eigene = await loadOwnAccountParents(books.kontenrahmen, tx);
+    const karte = await karteAufAbrechnung(tx);
+    const issues = manualPostingIssues(parsed.lines, books.kontenrahmen, books.rechtsform, parsed.kind, gewinnermittlung, karte, eigene);
     if (parsed.kind === "eroeffnung") issues.push(...(await openingIssues(tx, parsed.date, books.wirtschaftsjahrBeginn)));
     const mitSchluessel = parsed.lines.some((l) => l.taxCode);
     if (!bilanz || mitSchluessel) {
       const kleinunternehmer = (await kleinunternehmerHistory(tx))(parsed.date);
-      const eigene = await loadOwnAccountParents(books.kontenrahmen, tx);
       issues.push(
         ...freieBuchungIssues(parsed.lines, { kontenrahmen: books.kontenrahmen, rechtsform: books.rechtsform, gewinnermittlung, kleinunternehmer, eigene }),
       );

@@ -10,10 +10,15 @@ import {
   UebersichtAufgaben,
   angebotAufgaben,
   belegeAufgaben,
+  dauerbelegAufgaben,
+  erinnerungsAufgaben,
+  freigabeAufgaben,
   fristAufgaben,
+  mailAufgaben,
   mindestbestandAufgaben,
   ordneAufgaben,
   type Todo,
+  vertragAufgaben,
 } from "../../components/UebersichtAufgaben.tsx";
 import { umsatzsteuerAufgaben, voranmeldungStand } from "../../components/uebersicht-umsatzsteuer.ts";
 import { UebersichtAnpassen } from "../../components/UebersichtAnpassen.tsx";
@@ -22,11 +27,13 @@ import { LetzteRechnungen } from "../../components/UebersichtRechnungen.tsx";
 import { LetzteVoranmeldungen } from "../../components/UebersichtVoranmeldungen.tsx";
 import { UebersichtKennzahlen, ohneKennzahlen, type UebersichtDaten } from "../../components/UebersichtKennzahlen.tsx";
 import { getBackupStatus } from "../../server/functions/backup.ts";
+import { getDauerbelegPreise } from "../../server/functions/bank-dauerbelege.ts";
 import { getInvoiceSummary } from "../../server/functions/invoices.ts";
 import { getMindestbestandWarnung } from "../../server/functions/liquiditaet.ts";
 import { getExpiringQuotes } from "../../server/functions/quotes.ts";
 import { getOverviewCards } from "../../server/functions/uebersicht.ts";
 import { getOverview } from "../../server/functions/vat.ts";
+import { getErinnerungenAnzahl } from "../../server/functions/zahlungserinnerung.ts";
 import { einrichtungsAufgaben } from "../../lib/einrichtung.ts";
 import { offeneAfaText } from "../../lib/offene-afa.ts";
 import { ermutigung, gruss } from "../../lib/begruessung.ts";
@@ -35,15 +42,17 @@ import styles from "../../styles/uebersicht.css?url";
 
 export const Route = createFileRoute("/_app/")({
   loader: async () => {
-    const [vat, invoices, backup, mindestbestand, angebote, karten] = await Promise.all([
+    const [vat, invoices, backup, mindestbestand, angebote, dauerbelegPreise, karten, erinnerungen] = await Promise.all([
       getOverview(),
       getInvoiceSummary(),
       getBackupStatus(),
       getMindestbestandWarnung(),
       getExpiringQuotes(),
+      getDauerbelegPreise(),
       getOverviewCards(),
+      getErinnerungenAnzahl(),
     ]);
-    return { ...vat, invoices, backup, mindestbestand, angebote, karten };
+    return { ...vat, invoices, backup, mindestbestand, angebote, dauerbelegPreise, karten, erinnerungen };
   },
   head: () => ({ meta: [{ title: tabTitel("Übersicht") }], links: [{ rel: "stylesheet", href: styles }] }),
   component: OverviewPage,
@@ -176,6 +185,18 @@ function einstellungsAufgaben(data: UebersichtDaten, backup: Awaited<ReturnType<
   return todos;
 }
 
+/** Abschreibung und Privatnutzung abgeschlossener Jahre, je Jahr eine Aufgabe */
+function afaAufgaben(offen: { year: number; count: number; vehicles: number }[]): Todo[] {
+  return offen.map((afa) => ({
+    id: `afa-${afa.year}`,
+    title: afa.count > 0 ? `${afa.vehicles > 0 ? "AfA und Privatnutzung" : "Abschreibung (AfA)"} ${afa.year} buchen` : `Privatnutzung ${afa.year} buchen`,
+    detail: `Noch nicht gebucht für ${offeneAfaText({ anlagen: afa.count, fahrzeuge: afa.vehicles })}`,
+    action: "Öffnen",
+    tone: "info",
+    to: "/anlagen",
+  }));
+}
+
 function OverviewPage() {
   const data = Route.useLoaderData();
   const { user, einrichtung } = Route.useRouteContext();
@@ -191,9 +212,13 @@ function OverviewPage() {
   const todos: Todo[] = [...einrichtungsAufgaben(einrichtung), ...ustIdAufgaben(data.ustIdUngueltig)];
   todos.push(
     ...fristAufgaben(data.fristenUeberfaellig, ueberfaellig),
+    ...freigabeAufgaben(data.fristenUeberfaellig),
     ...umsatzsteuerAufgaben(data, stand),
     ...mindestbestandAufgaben(data.mindestbestand),
+    ...mailAufgaben(data.invoices.failedMails),
     ...(angebote ? angebotAufgaben(data.angebote) : []),
+    ...vertragAufgaben(data.vertragsfristen),
+    ...dauerbelegAufgaben(data.dauerbelegPreise),
     ...bankAufgaben(data),
   );
   if (data.invoices.overdueCount > 0) {
@@ -205,6 +230,7 @@ function OverviewPage() {
       to: mahnwesen ? "/rechnungen/mahnwesen" : "/rechnungen",
     });
   }
+  if (mahnwesen) todos.push(...erinnerungsAufgaben(data.erinnerungen));
   for (const appeal of data.appeals) {
     const days = daysUntil(appeal.fristende);
     todos.push({
@@ -218,16 +244,7 @@ function OverviewPage() {
       erledigen: { id: appeal.id },
     });
   }
-  for (const afa of data.afaPending) {
-    todos.push({
-      id: `afa-${afa.year}`,
-      title: afa.count > 0 ? `${afa.vehicles > 0 ? "AfA und Privatnutzung" : "Abschreibung (AfA)"} ${afa.year} buchen` : `Privatnutzung ${afa.year} buchen`,
-      detail: `Noch nicht gebucht für ${offeneAfaText({ anlagen: afa.count, fahrzeuge: afa.vehicles })}`,
-      action: "Öffnen",
-      tone: "info",
-      to: "/anlagen",
-    });
-  }
+  todos.push(...afaAufgaben(data.afaPending));
   if (data.invoices.drafts > 0) {
     todos.push({
       title: `${data.invoices.drafts} ${data.invoices.drafts === 1 ? "Rechnungsentwurf" : "Rechnungsentwürfe"}`,

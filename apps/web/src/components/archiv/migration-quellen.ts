@@ -12,15 +12,14 @@ import { cancelMocoImport, removeMocoLogin, saveMocoLogin } from "../../server/f
 
 import { cancelPapierkramImport, removePapierkramLogin, savePapierkramLogin } from "../../server/functions/papierkram.ts";
 
+import type { ConnectedSource, Source } from "./migration-quellen-namen.ts";
+
 /* Quellen für den Umzug (Migration.tsx): was sich je Anbieter unterscheidet */
 
+export type { ConnectedSource, Source };
 export type MigrationData = Awaited<ReturnType<typeof getMigration>>;
 export type ImportRow = NonNullable<MigrationData["lastImport"]>;
-/** Quellen mit API-Verbindung: Schlüssel speichern, entfernen, Abruf starten */
-export type ConnectedSource = "lexoffice" | "sevdesk" | "fastbill" | "moco" | "papierkram";
 export type FastbillPlan = MigrationData["fastbillPlans"][number];
-/** Alle Quellen; Accountable, BuchhaltungsButler, WISO und Papierkram-Export kennen keine API, dort gibt es nur den Datei-Upload */
-export type Source = ConnectedSource | "accountable" | "buchhaltungsbutler" | "wiso" | "papierkram-export";
 
 /** Was sich je Quelle unterscheidet: Name, Schlüssel und die Server-Funktionen für Verbindung und Abruf */
 export const SOURCES = {
@@ -130,4 +129,4 @@ export const ALL_SOURCES = {
   buchhaltungsbutler: BB_CONFIG,
   wiso: WISO_CONFIG,
   "papierkram-export": PAPIERKRAM_EXPORT_CONFIG,
-} as const;
+} as const satisfies Record<Source, { product: string; importHelp: string; exportsHelp: string }>;

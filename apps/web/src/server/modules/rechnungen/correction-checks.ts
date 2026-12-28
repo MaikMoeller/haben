@@ -1,10 +1,10 @@
-import { belegartWorte, cancellationProblem, correctionBalance, formatEuro, type TaxBreakdown, type TaxShare } from "@haben/core";
+import { belegartWorte, cancellationProblem, correctionBalance, formatEuro, KORREKTUR_MIT_KAUTION, type TaxBreakdown, type TaxShare } from "@haben/core";
 import { and, eq, gt, inArray, ne } from "drizzle-orm";
 import { formatDate } from "../../../lib/format.ts";
 import { db, schema, type Db, type Tx } from "../../db/index.ts";
 import { today } from "../../today.ts";
 import { deductedElsewhere } from "./advance-deductions.ts";
-import { correctionBasis } from "./invoice-taxes.ts";
+import { correctionBasis, invoiceTotalsById } from "./invoice-taxes.ts";
 import { listInvoices, type Invoice, type InvoiceLine } from "./invoices.ts";
 import { korrekturAusGesamtstand } from "./korrektur-gesamtstand.ts";
 import { invoiceEntgeltWrittenOff } from "./zahlungsstand.ts";
@@ -45,6 +45,7 @@ export async function originalProblem(original: Invoice, q: Db | Tx = db, of?: I
  */
 export async function reductionProblem(invoice: Invoice, original: Invoice, q: Db | Tx = db, neueZeilen?: InvoiceLine[]): Promise<string | null> {
   if (invoice.kind !== "korrektur") return null;
+  if ((await invoiceTotalsById([original.id], q)).get(original.id)!.kaution) return KORREKTUR_MIT_KAUTION;
   const rest = await gesamtstand(invoice, q, neueZeilen);
   const { wort } = belegartWorte(original.documentType);
   if (rest.netto < 0) return `Die Korrekturen mindern die ${wort} unter 0`;

@@ -21,6 +21,7 @@ const position = (description: string, betrag: string, rest: Partial<PositionSta
 });
 const anlage = (key: number, name: string, rest: Partial<AnlageAngabe> = {}): AnlageAngabe => ({
   key,
+  assetId: null,
   name,
   kind: "sonstiges",
   method: "linear",
@@ -38,6 +39,20 @@ describe("Anlagegüter im Belegformular (#1469)", () => {
       ["Kartenleser", "gwg", ""],
     ]);
     expect(anlagenAusBeleg(null, null).map(({ name, kind, method }) => [name, kind, method])).toEqual([["", "edv", "digital"]]);
+  });
+
+  it("vorhandene Anlage (#3938): bleibt beim Aufteilen am ersten Anlagegut, gespeichert mit ihrer Nummer", () => {
+    const [geladen] = anlagenAusBeleg({ name: "Automat", kind: "sonstiges", method: "linear", usefulLifeMonths: 60, assetId: "a1" }, null);
+    expect(geladen!.assetId).toBe("a1");
+    const { anlagen, positionen } = jePositionEineAnlage([geladen!], [position("Aufsatz", "600"), position("Kartenleser", "300")]);
+    expect(anlagen.map((a) => [a.name, a.assetId])).toEqual([
+      ["Automat", "a1"],
+      ["Kartenleser", null],
+    ]);
+    expect(neueAnlageFuer([geladen!], positionen, positionen[0]!.key).anlagen[1]!.assetId).toBeNull();
+    const { asset, furtherAssets } = anlagenFuerSpeichern(anlagen, positionen, "Automaten GmbH");
+    expect(asset).toMatchObject({ name: "Automat", assetId: "a1" });
+    expect(furtherAssets[0]).not.toHaveProperty("assetId");
   });
 
   it("macht aus jeder Position ein Anlagegut mit ihrer Beschreibung und den Angaben des ersten", () => {

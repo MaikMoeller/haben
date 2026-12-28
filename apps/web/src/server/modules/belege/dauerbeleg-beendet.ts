@@ -8,6 +8,8 @@ import { eq } from "drizzle-orm";
 import { removeFiles } from "../../datei-entfernen.ts";
 import { withActor } from "../../db/actor.ts";
 import { schema } from "../../db/index.ts";
+import { deliverSoon } from "../ablage/index.ts";
+import { neueDateiSeit } from "./dauerbeleg-datei.ts";
 import { DauerbelegError, type Dauerbeleg, type DauerbelegFile, lockVorlage, storeContract, unusedFile } from "./dauerbelege.ts";
 
 export interface BeendetAendernInput {
@@ -35,12 +37,13 @@ export async function beendetAendern(actor: string, id: string, eingabe: Beendet
     const contract = file ? await storeContract(tx, file) : {};
     const [saved] = await tx
       .update(schema.recurringDocuments)
-      .set({ ...(endGeaendert ? { endDate: endDate ?? null } : {}), ...contract, updatedAt: new Date() })
+      .set({ ...(endGeaendert ? { endDate: endDate ?? null } : {}), ...contract, ...neueDateiSeit(contract, previous), updatedAt: new Date() })
       .where(eq(schema.recurringDocuments.id, id))
       .returning();
     const replaced = file && previous.sha256 && previous.sha256 !== saved!.sha256 ? await unusedFile(tx, previous.sha256) : null;
     return { updated: saved!, unused: replaced };
   });
+  if (file) deliverSoon();
   if (unused) await removeFiles([unused]);
   return updated;
 }

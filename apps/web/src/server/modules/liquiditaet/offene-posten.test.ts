@@ -267,6 +267,28 @@ describe.skipIf(!testDatabaseUrl)("Liquiditätsvorschau: Konten und offene Poste
     60_000,
   );
 
+  it("Ratenzahlung: jede offene Rate zu ihrem Termin, ohne den Aufschlag aus dem Zahlungsverhalten (#4065)", async () => {
+    await firma(sql, { kontenrahmen: "SKR03", versteuerung: "ist" });
+    const contactId = await kunde(contacts);
+    const r = await rechnung(contactId, 100_000, "2026-01-02");
+    const installments = [
+      { dueDate: "2026-02-10", amount: 59_500 },
+      { dueDate: "2026-03-10", amount: 59_500 },
+    ];
+    await invoices.ratenzahlungVereinbaren(ACTOR, { invoiceId: r.id, installments }, "2026-01-20");
+
+    // Der Kunde zahlt sonst 12 Tage zu spät; vereinbart sind die Raten trotzdem zum Termin
+    const k = await kontext.ladeKontext("2026-02-02", "13w");
+    const posten = await offene.offenePostenPosten(k, { ueberfaellige: true });
+    expect(posten.map((p) => [p.datum, p.betrag, p.steuer?.betrag, p.sicherheit])).toEqual([
+      ["2026-02-10", 59_500, 9_500, "erwartet"],
+      ["2026-03-10", 59_500, 9_500, "erwartet"],
+    ]);
+    expect(posten[0]!.text).toContain("Rate 1 von 2");
+    expect(offene.zahltErfahrungsgemaess({ open: 59_500, rate: { nr: 1, von: 2 } }, 12)).toBeUndefined();
+    expect(offene.zahltErfahrungsgemaess({ open: 59_500 }, 12)).toBe(12);
+  });
+
   it("Zahlungsverhalten: länger als 12 Monate zurückliegende Zahlungen zählen nicht für den Median (#2759)", async () => {
     await firma(sql, { kontenrahmen: "SKR03", versteuerung: "ist" });
     const contactId = await kunde(contacts);

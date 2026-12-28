@@ -7,9 +7,22 @@ import { Field } from "./Field.tsx";
  * Filter über einer Liste (DESIGN.md › Filter über Listen): eine Zeile mit Suchfeld, Chips für Zustände, weiteren
  * Filtern und rechts dem Zähler. `role="search"` macht sie zum Orientierungspunkt; der Zähler ist eine Statusmeldung,
  * damit ein Screenreader nach dem Tippen hört, wie viele Einträge noch passen. `aktion` gilt für alle gezeigten Einträge
- * und steht neben ihrer Zahl, etwa „Als ZIP herunterladen (14)“ (`ListeAlsZip`).
+ * und steht neben ihrer Zahl, etwa „Als ZIP herunterladen (14)“ (`ListeAlsZip`). `veraltet`: Der Server wählt gerade neu aus;
+ * die alte Zahl bleibt blass stehen und die Aktion hält unsichtbar ihren Platz, damit die Leiste nicht springt.
  */
-export function FilterLeiste({ label, zaehler, aktion, children }: { label: string; zaehler: string; aktion?: ReactNode; children: ReactNode }) {
+export function FilterLeiste({
+  label,
+  zaehler,
+  aktion,
+  veraltet = false,
+  children,
+}: {
+  label: string;
+  zaehler: string;
+  aktion?: ReactNode;
+  veraltet?: boolean;
+  children: ReactNode;
+}) {
   const zahl = (
     <p className="filter-zaehler" role="status">
       {zaehler}
@@ -19,7 +32,7 @@ export function FilterLeiste({ label, zaehler, aktion, children }: { label: stri
     <div className="filter-leiste" role="search" aria-label={label}>
       {children}
       {aktion ? (
-        <div className="filter-ende">
+        <div className={veraltet ? "filter-ende veraltet" : "filter-ende"}>
           {zahl}
           {aktion}
         </div>
@@ -61,7 +74,7 @@ export function zaehlerText(gezeigt: number, gesamt: number, [einzahl, mehrzahl,
 }
 
 /**
- * Satz unter einer Liste, die der Server begrenzt (Belege, Bank): „Angezeigt sind die ersten 500 von 1.234 Umsätzen.“;
+ * Satz unter einer Liste, die der Server begrenzt (Belege, Bank, Rechnungen): „Angezeigt sind die ersten 500 von 1.234 Umsätzen.“;
  * ohne bekannte Zahl der Treffer nur die Grenze
  */
 export function grenzeText(gezeigt: number, treffer: number | null, [, mehrzahl, mehrzahlDativ = mehrzahl]: readonly [string, string, string?]): string {

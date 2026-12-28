@@ -7,7 +7,7 @@ import { UserError } from "../../errors.ts";
 import { PLATZHALTER } from "./senden.ts";
 
 /*
- * Einstellung der Ablage: wohin Haben festgeschriebene Rechnungen schickt. Allgemein gehalten, ohne Produktnamen: Jedes
+ * Einstellung der Ablage: wohin Haben festgeschriebene Rechnungen und auf Wunsch Eingangsdokumente schickt. Allgemein gehalten, ohne Produktnamen: Jedes
  * Archiv, das Dateien per multipart/form-data annimmt, lässt sich mit Feldname, Kopfzeile und Zusatzfeldern ansprechen.
  */
 
@@ -69,6 +69,8 @@ export const archiveTargetSchema = z
         "Link mit {id}, z. B. https://archiv.example/dokumente/{id}",
       ),
     enabled: z.boolean(),
+    /** Auch Eingangsdokumente ablegen (#1859), standardmäßig aus */
+    incoming: z.boolean().default(false),
   })
   .refine((input) => !input.fields.some((field) => field.name === input.fileField), { message: "Ein Zusatzfeld heißt wie das Dateifeld", path: ["fields"] })
   .refine((input) => new Set(input.fields.map((field) => field.name)).size === input.fields.length, {
@@ -82,6 +84,17 @@ export type ArchiveTarget = typeof schema.archiveTarget.$inferSelect;
 export async function loadArchiveTarget(): Promise<ArchiveTarget | null> {
   const [row] = await db.select().from(schema.archiveTarget).where(eq(schema.archiveTarget.id, 1));
   return row ?? null;
+}
+
+/**
+ * Ob ein laufender Lauf noch an dieses Ziel senden darf: Ausschalten, Entfernen, eine neue Adresse oder Anmeldung halten
+ * ihn vor der nächsten Datei an; `incoming` fragt zusätzlich nach den Eingangsdokumenten.
+ */
+export async function zielGilt(target: ArchiveTarget, incoming = false): Promise<boolean> {
+  const jetzt = await loadArchiveTarget();
+  if (!jetzt?.enabled || (incoming && !jetzt.incoming)) return false;
+  const anmeldung = (t: ArchiveTarget) => JSON.stringify([t.url, t.headerName, t.ciphertext]);
+  return anmeldung(jetzt) === anmeldung(target);
 }
 
 /** Kopfzeile mit Wert für die Anfrage; null ohne */
@@ -99,8 +112,9 @@ export async function archiveTargetSummary() {
 }
 
 /**
- * Ob Rechnungen danach woanders landen: andere Adresse, Anmeldung oder Zusatzfelder. Bei gleicher Adresse kann eine andere
- * Kopfzeile zu einem anderen Konto desselben Archivs gehören.
+ * Ob Dokumente danach woanders oder zusätzlich landen: andere Adresse, Anmeldung oder Zusatzfelder, oder die
+ * Eingangsdokumente kommen dazu. Bei gleicher Adresse kann eine andere Kopfzeile zu einem anderen Konto desselben Archivs
+ * gehören.
  */
 export async function archiveTargetChanged(input: ArchiveTargetInput): Promise<boolean> {
   const data = archiveTargetSchema.parse(input);
@@ -108,7 +122,11 @@ export async function archiveTargetChanged(input: ArchiveTargetInput): Promise<b
   if (!existing) return true;
   const felder = (liste: { name: string; value: string }[]) => JSON.stringify(liste.map(({ name, value }) => [name, value]));
   return (
-    existing.url !== data.url || (existing.headerName ?? "") !== data.headerName || Boolean(data.headerValue) || felder(existing.fields) !== felder(data.fields)
+    existing.url !== data.url ||
+    (existing.headerName ?? "") !== data.headerName ||
+    Boolean(data.headerValue) ||
+    felder(existing.fields) !== felder(data.fields) ||
+    (data.incoming && !existing.incoming)
   );
 }
 
@@ -130,6 +148,7 @@ export async function saveArchiveTarget(actor: string, input: ArchiveTargetInput
     ciphertext: !headerName ? null : headerValue ? encrypt(new TextEncoder().encode(headerValue)) : existing!.ciphertext,
     linkTemplate: linkTemplate || null,
     ...(restart ? { since: new Date() } : {}),
+    incomingSince: (restart ? null : existing.incomingSince) ?? (rest.incoming ? new Date() : null),
     updatedAt: new Date(),
   };
   await withActor(actor, async (tx) => {

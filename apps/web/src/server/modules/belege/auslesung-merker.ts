@@ -1,7 +1,9 @@
+import { LAUT_BELEG, lautBelegAus } from "./laut-beleg.ts";
+import type { ExtractedFields } from "./extraction.ts";
 import { readEInvoice } from "@haben/dokumente";
-import { and, eq, ne } from "drizzle-orm";
+import { and, eq, ne, sql } from "drizzle-orm";
 import { withActor } from "../../db/actor.ts";
-import { db, schema } from "../../db/index.ts";
+import { db, schema, type Db, type Tx } from "../../db/index.ts";
 
 /** Schlüssel in `documents.extraction` für den Zeitpunkt der Auslesung (ISO 8601); ältere Auslesungen haben ihn nicht */
 export const EXTRACTED_AT = "extractedAt";
@@ -20,6 +22,41 @@ export function istERechnung(doc: Pick<typeof schema.documents.$inferSelect, "ex
   return doc.extractedBy === "zugferd" || doc.extractedBy === "xrechnung" || doc.mimeType === "application/xml" || doc.extraction?.[E_RECHNUNG] === true;
 }
 
+/** Herkunft und Markierungen am Beleg bleiben auch nach späterem Speichern von Hand erhalten. */
+export function auslesungMitHerkunft(doc: typeof schema.documents.$inferSelect, daten: Record<string, unknown>, fields: ExtractedFields, keinBeleg: boolean) {
+  return {
+    ...daten,
+    // Liste, Suche und Detailseite lesen die Entscheidung (#2353, #3007, #2584)
+    keinBeleg,
+    ...(keinBeleg ? {} : { [LAUT_BELEG]: lautBelegAus(fields) }),
+    // Die KI überschreibt die Quelle einer E-Rechnung. Dass die Datei eine ist, bleibt (#4058).
+    ...(istERechnung(doc) ? { [E_RECHNUNG]: true } : {}),
+    [EXTRACTED_AT]: new Date().toISOString(),
+  };
+}
+
+/**
+ * Der Beleg, dessen Auslesung gilt: er selbst, nach „Neu erfassen“ (reenterDocument) der stornierte Vorgänger, auch über
+ * mehrere Schritte. Die Neuerfassung nutzt dieselbe Datei, aber ohne die Auslesung der KI; liest die KI sie neu aus, gilt
+ * die neue. `union` statt `union all` beendet die Suche auch, falls sich Belege im Kreis ersetzen.
+ */
+export async function belegMitAuslesung(documentId: string, q: Db | Tx = db) {
+  const [zeile] = await q.execute<{
+    id: string;
+    girocode: unknown;
+    lieferantIban: string | null;
+    lautBeleg: unknown;
+    waehrung: string | null;
+  }>(sql`with recursive kette(id, vorgaenger, ausgelesen) as (
+    select id, replaces_document_id, extraction is not null from documents where id = ${documentId}
+    union select d.id, d.replaces_document_id, d.extraction is not null
+      from kette join documents d on d.id = kette.vorgaenger where not kette.ausgelesen
+  ) select d.id, d.extraction->'girocode' as girocode, d.extraction->>'lieferantIban' as "lieferantIban",
+    d.extraction->'lautBeleg' as "lautBeleg", d.extraction->>'waehrung' as waehrung
+    from kette join documents d using(id) where ausgelesen`);
+  return zeile;
+}
+
 type Stufe = { extraction: Record<string, unknown> | null; replacesDocumentId: string | null };
 
 /** Die jüngste Auslesung in der Kette der Neuerfassungen: Eine spätere überholt die davor */
@@ -33,8 +70,9 @@ function juengsteAuslesung(doc: Stufe, vorgaenger: (Stufe & { id: string })[]): 
  * Was der Hinweis zur E-Rechnung über die Datei wissen muss (#4058): ob sie eine E-Rechnung ist, ob sie der Vertrag
  * eines Dauerbelegs ist und ob sie als eigene Ausgangsrechnung oder Gutschrift eines Kunden erkannt ist (dort ist niemand
  * der Lieferant). Nach „Neu erfassen“ auch über den stornierten Beleg mit derselben Datei; für die Erkennung nur, solange
- * die Neuerfassung nicht selbst ausgelesen ist. Die Neuerfassung bekommt nichts davon selbst: Mit gesetzter `extraction` gälte sie als neu ausgelesen (ki-iban-abgleich.ts), mit
- * Dauerbeleg als dessen Beleg zum Termin (dauerbelege-lauf.ts).
+ * die Neuerfassung nicht selbst ausgelesen ist. Selbst bekommt sie nur die Daten einer E-Rechnung (#4121): Mit der
+ * Auslesung der KI gälte sie als neu ausgelesen (ki-iban-abgleich.ts), mit Dauerbeleg als dessen Beleg zum Termin
+ * (dauerbelege-lauf.ts).
  */
 export async function dateiAngaben(
   doc: Pick<typeof schema.documents.$inferSelect, "id" | "sha256" | "replacesDocumentId" | "recurringDocumentId" | "extractedBy" | "mimeType" | "extraction">,

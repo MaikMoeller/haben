@@ -1,6 +1,7 @@
 // Der gebuchte Stand der Steuerumbuchungen einer Rechnung mit Verrechnung (#3820)
 import {
   ACCOUNTS,
+  elternkonto,
   heutigesKonto,
   zeilenImKontenrahmen,
   type AdvanceBalanceChange,
@@ -30,11 +31,13 @@ export const UMBUCHUNGSTEXTE = {
 async function umbuchungen(original: Original, texte: Record<string, string>, q: Db | Tx) {
   const e = schema.journalEntries;
   const l = schema.journalLines;
+  const o = schema.ownAccounts;
   return q
     .select({
       date: e.date,
       kontenrahmen: sql<Kontenrahmen>`${e.kontenrahmen}`,
       account: l.account,
+      parent: o.parentCategory,
       debit: l.debit,
       credit: l.credit,
       basis: l.basis,
@@ -43,6 +46,7 @@ async function umbuchungen(original: Original, texte: Record<string, string>, q:
     })
     .from(e)
     .innerJoin(l, eq(l.entryId, e.id))
+    .leftJoin(o, and(eq(o.kontenrahmen, e.kontenrahmen), eq(o.account, l.account)))
     .where(
       and(
         eq(e.sourceType, "invoice"),
@@ -83,12 +87,14 @@ export async function gebuchteSteueranteile(original: Original, q: Db | Tx): Pro
 /** Die gebuchte Abgrenzung je Tag, wie balanceChanges, in den Konten des eingestellten Kontenrahmens; null ohne eindeutiges Konto */
 export async function gebuchteAbgrenzung(original: Original, nach: Kontenrahmen, q: Db | Tx): Promise<AdvanceBalanceChange[] | null> {
   const changes: AdvanceBalanceChange[] = [];
-  for (const { date, kontenrahmen, account, debit, credit, kost1, kost2 } of await umbuchungen(original, UMBUCHUNGSTEXTE.bilanz, q)) {
+  for (const { date, kontenrahmen, account, parent, debit, credit, kost1, kost2 } of await umbuchungen(original, UMBUCHUNGSTEXTE.bilanz, q)) {
     const konto = heutigesKonto(kontenrahmen, account, "invoice");
     const { erloese, erloeseNullsatz } = ACCOUNTS[kontenrahmen];
     // Vor #3407 stand der Nullsatz auf dem allgemeinen Erlöskonto; gebuchte Erlöse bleiben dort
     const zeile: PostingLine = { account: konto === erloese[0] ? erloeseNullsatz : konto, debit, credit, taxCode: null, kost1, kost2 };
-    const lines = zeilenImKontenrahmen(kontenrahmen, nach, [zeile]);
+    // Ein eigenes Erlöskonto (#1281) gibt es im anderen Kontenrahmen nicht, dort gilt sein Elternkonto
+    const uebertragbar = kontenrahmen === nach ? zeile : { ...zeile, account: elternkonto(kontenrahmen, zeile.account, parent) };
+    const lines = zeilenImKontenrahmen(kontenrahmen, nach, [uebertragbar]);
     if (!lines) return null;
     changes.push({ date, lines });
   }

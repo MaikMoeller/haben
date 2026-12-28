@@ -6,6 +6,7 @@
  * (dauerbelege-lauf.ts). Der Vertragsbeginn (`startDate`) ist ein eigenes, optionales Feld für den Vertragszeitraum und
  * steuert den Lauf nicht (#3274): Termine kommen allein aus `nextDate`, `recurrence` und `endDate`.
  */
+import { neueDateiSeit } from "./dauerbeleg-datei.ts";
 import { mapSevRecurringVoucher, type SevDauerbeleg, type SevVoucher, type SevVoucherPos } from "@haben/import";
 import {
   dauerbelegProbleme,
@@ -25,12 +26,14 @@ import {
 import { randomUUID } from "node:crypto";
 import { and, asc, count, desc, eq, sql } from "drizzle-orm";
 import { z } from "zod";
+import { deliverSoon } from "../ablage/index.ts";
 import { removeFiles } from "../../datei-entfernen.ts";
 import { withActor } from "../../db/actor.ts";
 import { fileInUse, lockFileUse } from "../../db/file-in-use.ts";
 import { db, schema, type Tx } from "../../db/index.ts";
 import { UserError } from "../../errors.ts";
 import { sha256Of, sniff, storeFile } from "../../storage.ts";
+import { laufzeitSpalten, vertragslaufzeitSchema } from "../../../lib/vertragslaufzeit-eingabe.ts";
 import { contactRoleProblem } from "../stammdaten/index.ts";
 import { pruefeBelegKostenstellen } from "./beleg-kostenstellen.ts";
 import { documentFileProblem } from "./belegdatei.ts";
@@ -95,6 +98,8 @@ export const dauerbelegInputSchema = z.object({
   startDate: isoDate.nullable().optional(),
   endDate: isoDate.nullable(),
   dueDays: z.number().int().min(0).max(120).default(0),
+  /** Laufzeit und Kündigung des Vertrags (#4050) */
+  laufzeit: vertragslaufzeitSchema.optional(),
 });
 
 export type DauerbelegInput = z.input<typeof dauerbelegInputSchema>;
@@ -107,11 +112,12 @@ export interface DauerbelegFile {
 
 /** Felder aus der Eingabe; Ankertag aus dem Feld, sonst aus dem nächsten Termin wie bei wiederkehrenden Rechnungen (#3390) */
 function values(raw: DauerbelegInput) {
-  const input = dauerbelegInputSchema.parse(raw);
-  const problems = dauerbelegProbleme(input);
+  const { laufzeit, ...input } = dauerbelegInputSchema.parse(raw);
+  const problems = dauerbelegProbleme({ ...input, minTermEnd: laufzeit?.minTermEnd });
   if (problems.length > 0) throw new DauerbelegError(problems.join(" "));
   return {
     ...input,
+    ...laufzeitSpalten(laufzeit),
     // Jede Zeile behält ihren Schlüssel, damit ein Verweis darauf ein Verschieben der Zeilen übersteht (#1975)
     amounts: input.amounts.map((a) => ({ ...a, key: a.key ?? randomUUID() })),
     supplierUstId: input.supplierUstId.replace(/\s/g, "").toUpperCase(),
@@ -193,17 +199,19 @@ export async function dauerbelegName(id: string): Promise<string | null> {
 
 export async function createDauerbeleg(actor: string, input: DauerbelegInput, file: DauerbelegFile): Promise<Dauerbeleg> {
   const row = values(input);
-  return withActor(actor, async (tx) => {
+  const vorlage = await withActor(actor, async (tx) => {
     await checkSupplier(tx, row.supplierContactId);
     await pruefeVorlagenKonten(tx, row.amounts, []);
     await pruefeBelegKostenstellen(tx, row.amounts, []);
     const contract = await storeContract(tx, file);
     const [created] = await tx
       .insert(schema.recurringDocuments)
-      .values({ ...row, ...contract, startDate: row.startDate === undefined ? row.nextDate : row.startDate })
+      .values({ ...row, ...contract, fileAt: new Date(), startDate: row.startDate === undefined ? row.nextDate : row.startDate })
       .returning();
     return created!;
   });
+  deliverSoon();
+  return vorlage;
 }
 
 export async function lockVorlage(tx: Tx, id: string): Promise<Dauerbeleg> {
@@ -237,7 +245,7 @@ export async function updateDauerbeleg(actor: string, id: string, input: Dauerbe
       throw new DauerbelegError("Solange der Dauerbeleg beendet ist, lassen sich nur das Ende und die Datei ändern. Setze ihn fort, um ihn zu ändern.");
     // Paar-Regel gegen den wirksamen Beginn: `values` kennt nur die Eingabe, nicht den gespeicherten Vertragsbeginn (#3274)
     const startDate = row.startDate === undefined ? previous.startDate : row.startDate;
-    const probleme = dauerbelegProbleme({ ...row, startDate });
+    const probleme = dauerbelegProbleme({ minTermEnd: previous.minTermEnd, ...row, startDate });
     if (probleme.length > 0) throw new DauerbelegError(probleme.join(" "));
     await checkSupplier(tx, row.supplierContactId, previous.supplierContactId);
     await pruefeVorlagenKonten(tx, row.amounts, previous.amounts);
@@ -251,12 +259,13 @@ export async function updateDauerbeleg(actor: string, id: string, input: Dauerbe
     const anchorDay = keepAnchor ? previous.anchorDay : row.anchorDay;
     const [saved] = await tx
       .update(schema.recurringDocuments)
-      .set({ ...row, startDate, anchorDay, ...contract, lastError: null })
+      .set({ ...row, startDate, anchorDay, ...contract, ...neueDateiSeit(contract, previous), lastError: null })
       .where(eq(schema.recurringDocuments.id, id))
       .returning();
     const replaced = file && previous.sha256 && previous.sha256 !== saved!.sha256 ? await unusedFile(tx, previous.sha256) : null;
     return { updated: saved!, unused: replaced };
   });
+  if (file) deliverSoon();
   if (unused) await removeFiles([unused]);
   return updated;
 }

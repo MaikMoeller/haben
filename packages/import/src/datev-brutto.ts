@@ -1,10 +1,10 @@
-import { ACCOUNTS, taxIncluded } from "@haben/core";
+import { ACCOUNTS, ertragNummern, taxIncluded } from "@haben/core";
 import type { DatevExportEntry, DatevExportHeader, DatevExportLine } from "./datev-export.ts";
 
 /*
  * Sonstige betriebliche Erträge (SKR03 8603, SKR04 4830, #2347) sind kein Automatikkonto. Damit DATEV die Bemessungsgrundlage
  * in Kz 81 bzw. 86 führt, gehen Ertrag und Steuer als eine Bruttozeile mit Steuerschlüssel 3 (19 %) bzw. 2 (7 %) in den
- * Stapel; DATEV bucht daraus selbst Netto und Steuer.
+ * Stapel; DATEV bucht daraus selbst Netto und Steuer. Ebenso ein eigenes Konto darunter (#1281).
  * https://apps.datev.de/help-center/documents/0907055
  */
 const SCHLUESSEL = [
@@ -21,7 +21,8 @@ export type BruttoZeile = DatevExportLine & { buKey?: string };
 export function bruttoZeilen(entry: DatevExportEntry, kontenrahmen: DatevExportHeader["kontenrahmen"]): BruttoZeile[] {
   if (!entry.sonstigerErtrag) return entry.lines;
   const accounts = ACCOUNTS[kontenrahmen];
-  const ertraege = entry.lines.filter((l) => l.account === accounts.sonstigeErtraege);
+  const ertragskonten = new Set([accounts.sonstigeErtraege, ...ertragNummern(kontenrahmen, "sonstigeErtraege")]);
+  const ertraege = entry.lines.filter((l) => ertragskonten.has(l.account));
   for (const { rate, key } of SCHLUESSEL) {
     const steuern = entry.lines.filter((l) => l.account === accounts.ust[rate]);
     const [ertrag] = ertraege;

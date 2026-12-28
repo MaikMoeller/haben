@@ -630,13 +630,37 @@ test("0 % auf „Regulär“: Rückfrage vor dem Festschreiben, Abbrechen lässt
   await expect(rueckfrage.getByRole("button", { name: "Abbrechen" })).toBeFocused();
   await page.keyboard.press("Enter");
   await expect(rueckfrage).toHaveCount(0);
+  // Der Fokus steht wieder auf dem gedrückten Knopf, nicht am Seitenanfang (#4135): im Kopf, am Handy in der Leiste, auch nach Esc
+  await expect(festschreiben).toBeFocused();
+  await page.setViewportSize({ width: 375, height: 812 });
+  const inDerLeiste = page.locator(".main > .action-bar").getByRole("button", { name: "Festschreiben" });
+  await inDerLeiste.press("Enter");
+  await bestaetigen(page, "Festschreiben");
+  await expect(rueckfrage.getByRole("button", { name: "Abbrechen" })).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(rueckfrage).toHaveCount(0);
+  await expect(inDerLeiste).toBeFocused();
+  if (viewport) await page.setViewportSize(viewport);
+
+  // Scheitert „Trotzdem festschreiben“, steht er ebenso dort
+  const trotzdem = rueckfrage.getByRole("button", { name: "Trotzdem festschreiben" });
+  await festschreiben.press("Enter");
+  await bestaetigen(page, "Festschreiben");
+  await expect(trotzdem).toBeVisible();
+  const serverFunktion = (url: URL) => url.pathname.startsWith("/_serverFn/");
+  await page.route(serverFunktion, (route) => (route.request().method() === "POST" ? route.abort() : route.fallback()));
+  await trotzdem.press("Enter");
+  await expect(page.getByRole("alert").filter({ hasText: /fetch|Netzwerk|network/i })).toBeVisible();
+  await expect(festschreiben).toBeFocused();
+  await page.unroute(serverFunktion);
+
   await page.reload();
   await warteAufHydrierung(page);
   await expect(page.getByText(/Festgeschrieben/)).toHaveCount(0);
 
   await festschreiben.click();
   await bestaetigen(page, "Festschreiben");
-  await rueckfrage.getByRole("button", { name: "Trotzdem festschreiben" }).press("Enter");
+  await trotzdem.press("Enter");
   await expect(page.getByText(/Festgeschrieben/).first()).toBeVisible({ timeout: 30_000 });
   await expect(page.getByText("1.310,00 €").first()).toBeVisible();
 });
@@ -672,6 +696,7 @@ test("Privatkunde im EU-Ausland: Rückfrage über der Schwelle, danach Ergebnis 
   await expect(rueckfrage).toContainText("10.000,01 €");
   await rueckfrage.getByRole("button", { name: "Abbrechen" }).click();
   await expect(rueckfrage).toHaveCount(0);
+  await expect(festschreiben).toBeFocused();
   await expect(page.getByText(/Festgeschrieben/)).toHaveCount(0);
 
   await festschreiben.click();

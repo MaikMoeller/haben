@@ -5,6 +5,7 @@ import { db, schema } from "../../db/index.ts";
 import { firstHits, partsFor, runSearchParts, searchPart } from "../../db/search-parts.ts";
 import { suchformIlike, suchformMuster } from "../../db/volltext.ts";
 import { refreshOwnAccountNames } from "../eigene-konten/index.ts";
+import { totalCost } from "./asset-nachtrag.ts";
 import { kontenrahmenMitGeldkontoNamen } from "./geldkonto-namen.ts";
 import { kontenMitGeldkonten } from "./journal.ts";
 
@@ -212,7 +213,7 @@ function assetsPart(query: string, limit: number) {
   const a = schema.assets;
   const pattern = likePattern(query);
   return searchPart(
-    { id: a.id, name: a.name, account: a.account, acquisitionDate: a.acquisitionDate, cost: a.cost },
+    { id: a.id, name: a.name, account: a.account, acquisitionDate: a.acquisitionDate, cost: totalCost },
     (fields) =>
       db
         .select(fields)

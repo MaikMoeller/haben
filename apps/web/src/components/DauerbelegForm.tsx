@@ -2,7 +2,17 @@ import { gueltigesZahlungsziel } from "../lib/invoice.ts";
 import { DauerbelegKostenstellen } from "./DauerbelegKostenstellen.tsx";
 import type { OwnAccountChoice } from "./EigenesKontoWahl.tsx";
 import type { KostenstellenWahlwert } from "./KostenstelleWahl.tsx";
-import { amountError, dauerbelegSummen, KLEINBETRAG_GRENZE, KLEINBETRAG_HINWEIS, parseEuro, type Rechtsform, recurrenceParts } from "@haben/core";
+import {
+  amountError,
+  dauerbelegSummen,
+  KLEINBETRAG_GRENZE,
+  KLEINBETRAG_HINWEIS,
+  LAUFZEIT_VOR_BEGINN,
+  laufzeitVorBeginn,
+  parseEuro,
+  type Rechtsform,
+  recurrenceParts,
+} from "@haben/core";
 import { type FormEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import { savedAsChoice, type ContactChoice } from "./ContactCombobox.tsx";
 import { ConfirmDialog } from "./ConfirmDialog.tsx";
@@ -11,6 +21,7 @@ import { NewContactDialog } from "./NewContactDialog.tsx";
 import { bruttoLesbar, kleinbetraegeAus, type Betragszeile } from "../lib/betragszeile.ts";
 import { type DauerbelegValues, dauerbelegPlatzhalter, flaechenBetraege, formularBetraege, naechsteTermine, satzSchonDarueber } from "../lib/dauerbeleg.ts";
 import { flaecheZeileFehler } from "../lib/flaeche.ts";
+import { laufzeitErrors, laufzeitState, laufzeitWerte } from "../lib/vertragslaufzeit.ts";
 import { useFokusNachSperre } from "../lib/use-fokus-nach-sperre.ts";
 import { useSubmitCheck } from "../lib/use-submit-check.ts";
 import { DAUERBELEG_ABSCHNITT_ID, DAUERBELEG_FELDER, DauerbelegAbschnitte } from "./DauerbelegAbschnitte.tsx";
@@ -248,6 +259,7 @@ export function formularWerte(
     startDate: v.startDate || null,
     endDate: v.endDate || null,
     dueDays: Number(v.dueDays),
+    laufzeit: laufzeitWerte(v.laufzeit),
   };
 }
 
@@ -259,6 +271,7 @@ function dauerbelegState({ amounts: _amounts, taxShown: _taxShown, kleinbetrag: 
     dueDays: String(values.dueDays),
     anchorDay: String(values.anchorDay),
     anchorDayManuell: false,
+    laufzeit: laufzeitState(values.laufzeit),
   };
 }
 
@@ -315,6 +328,8 @@ export function dauerbelegErrors(
     // Der Vertragsbeginn liegt nach dem Ende: Paar-Regel wie auf dem Server (`dauerbelegProbleme`, #3274)
     startDate: v.startDate && v.endDate && v.startDate > v.endDate ? "Der Vertragsbeginn liegt nach dem Ende." : null,
     endDate: v.endDate && v.endDate < v.nextDate ? "Wähle einen Tag ab dem ersten Beleg." : null,
+    ...laufzeitErrors(v.laufzeit),
+    ...(laufzeitVorBeginn({ minTermEnd: v.laufzeit.minTermEnd, startDate: v.startDate }) ? { minTermEnd: `${LAUFZEIT_VOR_BEGINN} Prüfe beide Tage.` } : {}),
     due: gueltigesZahlungsziel(v.dueDays) ? null : "Trag ganze Tage von 0 bis 120 ein.",
     file: fileMissing ? "Wähle den Vertrag oder die Dauerrechnung." : null,
   };

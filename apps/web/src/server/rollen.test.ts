@@ -21,9 +21,11 @@ const STEUERBERATUNG_LIEST = [
   "bwa.ts:getBwaWarum",
   "bwa.ts:getBwaZeile",
   "bwa-plan.ts:getBwaPlan",
+  "bwa-plan.ts:getBwaPlanSeite",
+  "datev-export.ts:getDatevExportStand",
   "documents.ts:getDocumentDetail",
   "documents.ts:getDocuments",
-  "documents.ts:getDocumentSettlements",
+  "beleg-verrechnung.ts:getDocumentSettlements",
   "documents.ts:getDocumentTextHits",
   "beleg-standardfilter.ts:getBelegStandardfilter",
   "beleg-umsaetze.ts:getBelegUmsaetze",
@@ -64,7 +66,10 @@ const VERTRIEB = [
   "articles.ts:getArticleDiscounts",
   "invoice-attachments.ts:removeInvoiceAttachmentFn",
   "invoice-attachments.ts:uploadInvoiceAttachments",
+  "invoice-mail.ts:cancelPlannedMail",
   "invoice-mail.ts:getMailDraft",
+  "invoice-mail.ts:getScheduleDraft",
+  "invoice-mail.ts:planDocumentMail",
   "invoice-mail.ts:sendDocumentMail",
   "invoices.ts:getNewInvoice",
   "invoices.ts:removeInvoiceDraft",
@@ -89,8 +94,15 @@ const VERTRIEB = [
   "units.ts:getUnits",
 ];
 
-/** API-Routen mit `"verkauf"`: Entwürfe und Angebote samt Anhängen */
-const VERKAUF_ROUTEN = ["angebot/$id.ts", "angebotsanhang/$id.ts", "entwurf/angebot.$id.ts", "entwurf/rechnung.$id.ts", "entwurf/stundennachweis.$id.ts"];
+/** API-Routen mit `"verkauf"`: Entwürfe und Angebote samt Anhängen und Artikelbildern */
+const VERKAUF_ROUTEN = [
+  "angebot/$id.ts",
+  "angebotsanhang/$id.ts",
+  "artikelbild/$sha256.ts",
+  "entwurf/angebot.$id.ts",
+  "entwurf/rechnung.$id.ts",
+  "entwurf/stundennachweis.$id.ts",
+];
 
 /** Ohne Anmeldung: Zustand für Anmelde- und Einrichtungsseite, Prüfung eines Einladungslinks oder Links für ein neues Passwort, ob es die OAuth-Zustimmung gibt. Alle lesen nur. */
 const OEFFENTLICH = ["oauth.ts:getOAuthAvailable", "setup.ts:getAuthState", "zugang.ts:checkInvitation", "zugang.ts:checkPasswordLink"];
@@ -107,12 +119,14 @@ const STEUERBERATUNG_LAEDT = [
   "beleg/$id.ts",
   "belege-zip.ts",
   "belegseite/$id.$nr.ts",
+  "bewirtungsbeleg/$id.ts",
   "datev/$jahr.ts",
   "export/$jahr.ts",
   "jahreserklaerung/arbeitszimmer.$jahr.ts",
   "kennzeichen.ts",
   "konten/$jahr.ts",
   "mahnung/$id.ts",
+  "ratenzahlung/$id.ts",
   "rechnung/$id.$datei.ts",
   "rechnungen-zip.ts",
   "rechnungsanhang/$id.ts",

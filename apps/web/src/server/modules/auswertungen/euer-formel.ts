@@ -49,6 +49,8 @@ function zaehlt(b: Buchung, account: string, anlagen: ReadonlySet<string>): bool
   const kr = b.kontenrahmen;
   if (istImportVortrag(b) && istOffenerPostenKonto(kr, account)) return false;
   if (datevFormelKonto(kr, account) || account === ACCOUNTS[kr].vorsteuerNochNichtAbziehbar || account === ACCOUNTS[kr].ustRcNochNichtEntstanden) return true;
+  // Nachlass eines Dritten auf Hardware (#1895): Er mindert den Aufwand auf demselben Konto; auf eine Anlage bucht Haben ihn nicht
+  if (b.sourceType === "ausbuchung") return account === ASSET_ACCOUNTS[kr].gwg;
   if (b.sourceType !== "invoice" && b.sourceType !== "document") return false;
   if (account === ACCOUNTS[kr].saldenvortrag) return true;
   return b.sourceType === "document" && account === ASSET_ACCOUNTS[kr].gwg && !anlagen.has(b.sourceId);

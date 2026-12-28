@@ -6,7 +6,7 @@ import { parseEInvoiceXml } from "@speicherstadt/einvoice/read";
 import { EINGEBAUTE_LAYOUTS, type InvoiceLineInput, layoutVorlagen, wertErlaubt } from "@haben/core";
 import { describe, expect, it } from "vitest";
 import { texts } from "./i18n.ts";
-import { BEISPIEL_PNG, layoutBeispiele } from "./layout-beispiele.ts";
+import { BEISPIEL_DATEIEN, BEISPIEL_PNG, layoutBeispiele } from "./layout-beispiele.ts";
 import { confirmationPdfData, deliveryNotePdfData } from "./order.ts";
 import { pdfData, renderInvoicePdf } from "./pdf.ts";
 import { type QuoteDocument, quotePdfData } from "./quote.ts";
@@ -239,7 +239,7 @@ describe.skipIf(!hasPoppler)("Eigenes Layout nach Feldvertrag v1", () => {
     // Eingefrorene Vorlage wie in layout-kompatibel.test.ts: gesetzt nur aus ihrem Ordner
     const vorlage = join(PACKAGE_DIR, "templates", "kompatibel", "v1", "rechnung.typ");
     const typst = createCompiler(dirname(vorlage));
-    const dateien = ["logo.png", "briefpapier.png"].map((datei) => join(dirname(vorlage), datei));
+    const dateien = BEISPIEL_DATEIEN.map((datei) => join(dirname(vorlage), datei));
     for (const datei of dateien) typst.mapShadow(datei, Buffer.from(BEISPIEL_PNG));
     try {
       const text = pdfText(compileWith(typst, vorlage, beispiel.data, "2026-10-02", "Probe"));

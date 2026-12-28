@@ -16,6 +16,8 @@ export interface RebuiltInvoice {
     /** Kostenstellen aus dem Formular oder von der Rechnung, die Storno und Korrektur mindern (#3806) */
     kost1Id?: string | null;
     kost2Id?: string | null;
+    /** Eigenes Erlöskonto der Rechnung, die ein Storno mindert (#1281) */
+    ownAccountId?: string | null;
   }[];
 }
 

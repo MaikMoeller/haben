@@ -6,12 +6,14 @@ import { setupTestDb, testDatabaseUrl } from "../test-db.ts";
 
 /*
  * Schnellsuche mit den Mengen aus #617 und der Textebene von 20.000 Belegen und 1.000 Fremdrechnungen.
- * Ziel: p95 unter 100 ms (docs/adr/suche-postgres.md, docs/adr/suche-pdf-text.md). Nur mit HABEN_SUCHMESSUNG=1.
+ * Ziel: p95 unter 100 ms (docs/adr/suche-postgres.md, docs/adr/suche-pdf-text.md). Damit das Ergebnis nicht am Tempo des
+ * Runners hängt (#4071), zählt das p95 als Vielfaches einer Bezugsabfrage aus demselben Lauf. Nur mit HABEN_SUCHMESSUNG=1.
  */
 
 const LAEUFE = 40;
 const AUFWAERMEN = 3;
-const ZIEL_MS = 100;
+/** p95 je Eingabe höchstens so viele Male das p50 der Bezugsabfrage: 100 ms, wo die Bezugsabfrage rund 19 ms braucht */
+const HOECHSTENS_BEZUG = 5;
 /** Genau der gesuchte Betrag „1.190,00“ in Cent; steht in je 1 % der Rechnungen und Belege, 1 ‰ der Umsätze und Buchungen */
 const BETRAG = 119_000;
 
@@ -174,6 +176,28 @@ async function mengenAus617(sql: postgres.Sql) {
 const perzentil = (zeiten: number[], p: number) => [...zeiten].sort((a, b) => a - b)[Math.ceil((p / 100) * zeiten.length) - 1]!;
 const ms = (wert: number) => wert.toFixed(1).replace(".", ",");
 
+/** Zeiten von `LAEUFE` Aufrufen je Nutzer, nach dem Aufwärmen */
+async function messen(aufruf: () => Promise<unknown>, nutzer: number): Promise<number[]> {
+  for (let i = 0; i < AUFWAERMEN; i++) await aufruf();
+  const lauf = async () => {
+    const zeiten: number[] = [];
+    for (let i = 0; i < LAEUFE; i++) {
+      const start = performance.now();
+      await aufruf();
+      zeiten.push(performance.now() - start);
+    }
+    return zeiten;
+  };
+  return (await Promise.all(Array.from({ length: nutzer }, lauf))).flat();
+}
+
+/**
+ * Bezugsabfrage: feste Rechenarbeit ohne Tabellen und ohne Code der App, vier gleichzeitig wie die Abfragen einer
+ * Eingabe. Sie misst nur, wie schnell die Maschine gerade ist; wer sie ändert, muss `HOECHSTENS_BEZUG` neu bestimmen.
+ */
+const bezugsabfrage = (sql: postgres.Sql) => () =>
+  Promise.all(Array.from({ length: 4 }, () => sql`select count(*) from generate_series(1, 20000) i where md5(i::text) like '%abcdef%'`));
+
 describe.skipIf(!testDatabaseUrl || process.env.HABEN_SUCHMESSUNG !== "1")("Messung der Schnellsuche mit den Mengen aus #617 (#1051)", () => {
   let sql: postgres.Sql;
 
@@ -186,7 +210,7 @@ describe.skipIf(!testDatabaseUrl || process.env.HABEN_SUCHMESSUNG !== "1")("Mess
     await sql?.end();
   });
 
-  it("bleibt allein und mit zwei gleichzeitigen Nutzern unter p95 100 ms", async () => {
+  it(`bleibt allein und mit zwei gleichzeitigen Nutzern unter p95 ${HOECHSTENS_BEZUG} × Bezugsabfrage`, async () => {
     const { runCommandPaletteSearch } = await import("./search-query.ts");
     // Gemessen wird nur, was auch trifft: Eine Gruppe ohne Treffer wäre schneller als im Betrieb (#1051, Review)
     const ohneTreffer: string[] = [];
@@ -196,34 +220,27 @@ describe.skipIf(!testDatabaseUrl || process.env.HABEN_SUCHMESSUNG !== "1")("Mess
       if (gruppen.length === 0) expect(Object.values(ergebnis).flatMap((g) => g.hits)).toEqual([]);
     }
     expect(ohneTreffer).toEqual([]);
-    const messen = async ({ eingabe, rolle }: (typeof EINGABEN)[number], nutzer: number) => {
-      for (let i = 0; i < AUFWAERMEN; i++) await runCommandPaletteSearch(eingabe, rolle);
-      const lauf = async () => {
-        const zeiten: number[] = [];
-        for (let i = 0; i < LAEUFE; i++) {
-          const start = performance.now();
-          await runCommandPaletteSearch(eingabe, rolle);
-          zeiten.push(performance.now() - start);
-        }
-        return zeiten;
-      };
-      return (await Promise.all(Array.from({ length: nutzer }, lauf))).flat();
-    };
     const zeilen: string[] = [];
     const ueberZiel: string[] = [];
-    for (const fall of EINGABEN) {
-      const allein = await messen(fall, 1);
-      const zwei = await messen(fall, 2);
-      const werte = [perzentil(allein, 50), perzentil(allein, 95), perzentil(zwei, 50), perzentil(zwei, 95)];
-      zeilen.push(`| „${fall.eingabe}“ | ${fall.art}${fall.rolle === "steuerberatung" ? ", Steuerberatung" : ""} | ${werte.map(ms).join(" | ")} |`);
-      if (werte[1]! >= ZIEL_MS || werte[3]! >= ZIEL_MS) ueberZiel.push(fall.eingabe);
+    for (const { eingabe, art, rolle } of EINGABEN) {
+      const name = `„${eingabe}“ | ${art}${rolle === "steuerberatung" ? ", Steuerberatung" : ""}`;
+      const werte: string[] = [];
+      for (const nutzer of [1, 2]) {
+        // Vor der Suche statt verschachtelt: Eine schwere Suche soll den Bezug nicht mitbremsen
+        const bezug = perzentil(await messen(bezugsabfrage(sql), nutzer), 50);
+        const suche = await messen(() => runCommandPaletteSearch(eingabe, rolle), nutzer);
+        const p95 = perzentil(suche, 95);
+        werte.push(ms(perzentil(suche, 50)), ms(p95), ms(bezug), ms(p95 / bezug));
+        if (p95 >= HOECHSTENS_BEZUG * bezug) ueberZiel.push(`${eingabe} (${rolle}, ${nutzer} Nutzer): ${ms(p95 / bezug)} × Bezug`);
+      }
+      zeilen.push(`| ${name} | ${werte.join(" | ")} |`);
     }
     console.log(
       [
-        `Je Eingabe ${LAEUFE} Läufe nach ${AUFWAERMEN} zum Aufwärmen, Zeiten in ms:`,
+        `Je Eingabe ${LAEUFE} Läufe nach ${AUFWAERMEN} zum Aufwärmen, Zeiten in ms, Grenze p95 < ${HOECHSTENS_BEZUG} × Bezug:`,
         "",
-        "| Eingabe | Art | allein p50 | allein p95 | zwei Nutzer p50 | zwei Nutzer p95 |",
-        "| --- | --- | ---: | ---: | ---: | ---: |",
+        "| Eingabe | Art | allein p50 | allein p95 | allein Bezug | allein × | zwei Nutzer p50 | zwei Nutzer p95 | zwei Nutzer Bezug | zwei Nutzer × |",
+        "| --- | --- |" + " ---: |".repeat(8),
         ...zeilen,
       ].join("\n"),
     );

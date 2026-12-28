@@ -100,4 +100,13 @@ describe.skipIf(!testDatabaseUrl)("Basiszinssatz automatisch (Postgres)", () => 
     await guard.saveCompany("test-user", { ...input, dunning: { ...input.dunning, baseRate: 150 } }, "2026-11-07");
     expect(await stored()).toMatchObject({ baseRate: 150, baseRateSince: null });
   });
+
+  it("ohne Angabe bleiben die Tage bis zur Zahlungserinnerung", async () => {
+    await sql`insert into company (id, dunning) values (1, ${dunning({ reminderAfterDays: 21 })}::jsonb)`;
+    const current = await company.loadCompany();
+    const { reminderAfterDays: _, ...ohne } = current.dunning;
+    const input = company.companySchema.parse({ ...current, skonto: current.skonto ?? undefined, dunning: ohne });
+    await guard.saveCompany("test-user", input, "2026-11-07");
+    expect(await stored()).toMatchObject({ reminderAfterDays: 21 });
+  });
 });

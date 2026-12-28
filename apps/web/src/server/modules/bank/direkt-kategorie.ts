@@ -2,6 +2,8 @@ import {
   AUFLADUNG,
   aufladungFehler,
   aufladungPosting,
+  direktElternkategorie,
+  istSphaerenEinnahme,
   kategorieFehler,
   kategoriePosting,
   kategorieText,
@@ -10,9 +12,12 @@ import {
   type KategorieAngabe,
   type Kontenrahmen,
   type PostingLine,
+  type Rechtsform,
   type Section4Provision,
   inBasisPoints,
   kalenderjahr,
+  sphaerenAktiv,
+  sphaerenEinnahmeFehler,
 } from "@haben/core";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
@@ -30,7 +35,7 @@ export class KategorieError extends UserError {}
 
 /**
  * Welche Kategorien es gibt, prüft kategorieFehler; die Ausgabekategorien wachsen, gebuchte bleiben gültig.
- * `ownAccountId` ist das eigene Aufwandskonto einer Ausgabe (#270); die Oberfläche führt das leere Feld als leere
+ * `ownAccountId` ist das eigene Konto der Ausgabe (#270) oder Einnahme (#1281); die Oberfläche führt das leere Feld als leere
  * Zeichenkette, deshalb wird sie hier vor der Prüfung zu `undefined` — sonst lehnte `z.uuid()` jede gewöhnliche
  * Kategoriebuchung ab.
  */
@@ -64,7 +69,7 @@ export interface Kategoriebuchung {
   };
 }
 
-/** Ein eigenes Aufwandskonto aufgelöst: ID für den Vorschlagsweg, Nummer, Elternkategorie und Name für Anzeige und Buchung */
+/** Ein eigenes Konto aufgelöst: ID für den Vorschlagsweg, Nummer, Elternkategorie und Name für Anzeige und Buchung */
 async function eigenesKonto(tx: Tx, id: string) {
   const [konto] = await tx
     .select({
@@ -103,20 +108,23 @@ async function pruefeLeistungsjahr(tx: Tx, tag: string) {
 /** Buchung eines Teils eines Umsatzes auf eine Kategorie; lehnt ab, was ohne Beleg nicht richtig zu buchen ist */
 export async function kategoriebuchung(
   tx: Tx,
-  kontenrahmen: Kontenrahmen,
+  company: { kontenrahmen: Kontenrahmen; rechtsform: Rechtsform; sphaeren: boolean },
   bank: { bookingDate: string; counterpartyName: string },
   eingabe: z.infer<typeof kategorieAngabeSchema>,
   amount: Cents,
   kostenstellen?: Pick<PostingLine, "kost1" | "kost2">,
 ): Promise<Kategoriebuchung> {
-  // Eigenes Aufwandskonto (#270): geprüft an einer Stelle (Kontenrahmen, Elternkategorie, Archivstand), dann aufgelöst —
+  const ohneSphaeren = sphaerenEinnahmeFehler(eingabe.kategorie, sphaerenAktiv(company));
+  if (ohneSphaeren) throw new KategorieError(ohneSphaeren);
+  // Eigenes Konto (#270, #1281): geprüft an einer Stelle (Kontenrahmen, Elternkategorie, Archivstand), dann aufgelöst —
   // ohne stilles Zurückfallen auf das Konto der Kategorie
+  const kategorie = eingabe.kategorie as DirektKategorie;
   const ownAccountId = eingabe.ownAccountId ?? null;
-  const problem = await ownAccountAssignmentProblem(tx, ownAccountId, eingabe.kategorie);
+  const problem = await ownAccountAssignmentProblem(tx, ownAccountId, direktElternkategorie(kategorie, eingabe.steuersatz) ?? kategorie);
   if (problem) throw new KategorieError(problem);
   const eigenes = ownAccountId === null ? null : await eigenesKonto(tx, ownAccountId);
   const angabe: KategorieAngabe = {
-    kategorie: eingabe.kategorie as DirektKategorie,
+    kategorie,
     steuersatz: eingabe.steuersatz,
     exemption: eingabe.exemption,
     ancillary: eingabe.ancillary,
@@ -142,9 +150,11 @@ export async function kategoriebuchung(
   } else if (eingabe.serviceDate) {
     throw new KategorieError("Ein Leistungsdatum ist hier nur für steuerfreie Erlöse vorgesehen.");
   }
+  const [name, art] = [bank.counterpartyName || "Bankumsatz", kategorieText(angabe)];
   return {
-    lines: kategoriePosting(angabe, amount, kontenrahmen, kostenstellen),
-    description: `${bank.counterpartyName || "Bankumsatz"} · ${kategorieText(angabe)}`,
+    lines: kategoriePosting(angabe, amount, company.kontenrahmen, kostenstellen),
+    // Spende und Zuschuss teilen ihr Konto; vorn übersteht die Art die 60 Zeichen des DATEV-Buchungstexts (#3769)
+    description: istSphaerenEinnahme(angabe.kategorie) ? `${art} · ${name}` : `${name} · ${art}`,
     target,
   };
 }

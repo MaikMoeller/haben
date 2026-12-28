@@ -1,4 +1,4 @@
-import { BASE_RATE_LIMITS, MAX_DUNNING_FEE, inBasisPoints, inCents } from "@haben/core";
+import { BASE_RATE_LIMITS, MAX_DUNNING_DAYS, MAX_DUNNING_FEE, inBasisPoints, inCents } from "@haben/core";
 import { customType } from "drizzle-orm/pg-core";
 import { z } from "zod";
 
@@ -18,9 +18,11 @@ export const mahnwesenEingabe = z.object({
     "2": inCents(z.number().int().min(0).max(MAX_DUNNING_FEE)),
     "3": inCents(z.number().int().min(0).max(MAX_DUNNING_FEE)),
   }),
-  deadlineDays: z.number().int().min(1).max(60),
+  deadlineDays: z.number().int().min(1).max(MAX_DUNNING_DAYS),
   /** Basiszinssatz zum 1. Januar und 1. Juli bei der Bundesbank abrufen (opt-in); fehlt = unverändert */
   autoBaseRate: z.boolean().optional(),
+  /** Tage nach der Fälligkeit, bis Haben eine Zahlungserinnerung vorbereitet (#4064); fehlt = ERINNERUNG_TAGE_VORGABE */
+  reminderAfterDays: z.number().int().min(1).max(MAX_DUNNING_DAYS).optional(),
 });
 
 export const gespeichertesMahnwesen = mahnwesenEingabe.extend({

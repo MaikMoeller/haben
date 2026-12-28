@@ -2,11 +2,11 @@
 // fertig formatiert als JSON über sys.inputs.data; hier wird nichts berechnet.
 
 #let d = json(bytes(sys.inputs.data))
-#import "entwurf.typ": entwurf-vermerk, girocode-feld
+#import "entwurf.typ": entwurf-vermerk, zahlung-mit-codes
 #import "footer-format.typ": footer-wrap, fussspalten, umbrechbar, zellentext
 #import "text-bloecke.typ": zellenbloecke
 #import "barrierefreiheit.typ": logo-bild, titel-h1
-#import "raender.typ": satzspiegel, schluss-zusammen
+#import "raender.typ": anschrift-hub, satzspiegel, schluss-zusammen
 // Pflichtangaben einer GmbH oder UG (§ 35a GmbHG); ohne sie bleibt der Fuß wie bisher. Hier ab Werk als Zeile unter den
 // Spalten, mit look.legalPosition „spalte“ als eigene Spalte daneben, je Angabe eine Zeile
 #let legal = d.at("legal", default: none)
@@ -120,9 +120,9 @@
 
 // Anschriftfeld 45 mm von oben, 85 × 45 mm ab 20 mm von links (DIN 5008 Form B); der Text steht wie Betreff und Tabelle
 // auf der Fluchtlinie 25 mm, im Fenster bleibt links 5 mm Luft
-#place(top + left, dx: spiegel.anschrift, dy: 45mm - 20mm, box(width: 80mm, height: 45mm, {
+#place(top + left, dx: spiegel.anschrift, dy: 45mm - 20mm, box(width: 80mm, height: 45mm, context {
   set block(spacing: 0pt)
-  box(height: 17.7mm, align(bottom, pad(bottom: 2mm, text(size: 7pt, fill: muted, d.senderLine))))
+  box(height: 17.7mm - anschrift-hub(d.recipient), align(bottom, pad(bottom: 2mm, text(size: 7pt, fill: muted, d.senderLine))))
   set par(leading: 0.5em)
   d.recipient.join(linebreak())
 }))
@@ -206,19 +206,8 @@
 
 #v(8mm)
 
-// GiroCode über den offenen Gesamtbetrag
-#let girocode = girocode-feld(d, muted)
-#if girocode != none {
-  block(breakable: false, grid(
-    columns: (1fr, 24mm),
-    column-gutter: 8mm,
-    align: (left + top, right + top),
-    semibold(zellentext(d.payment)),
-    girocode,
-  ))
-} else {
-  block(breakable: false, semibold(zellentext(d.payment)))
-}
+// GiroCode und Zahlungslink über den offenen Gesamtbetrag
+#zahlung-mit-codes(d, semibold(zellentext(d.payment)), muted)
 #v(2mm)
 #let schluss = {
   zellenbloecke(d.closingBlocks, footer-wrap, run-style)

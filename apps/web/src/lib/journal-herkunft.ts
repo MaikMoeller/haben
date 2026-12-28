@@ -9,6 +9,7 @@ export const JOURNAL_SOURCE = {
   allocation: "Bank",
   asset: "Anlage",
   fahrzeug: "Fahrzeug",
+  fahrtenbuch: "Fahrtenbuch",
   pauschale: "Pauschale",
   pauschaleArbeitszimmer: "Arbeitszimmer",
   kasse: "Kasse",

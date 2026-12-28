@@ -5,10 +5,10 @@ import { ohneSphaere, SPHAERE_ANLEGEN } from "../kostenstellen/index.ts";
 import type { Company } from "../stammdaten/index.ts";
 import type { Invoice, InvoiceLine } from "./invoices.ts";
 
-/** Abzüge einer Schlussrechnung bleiben außen vor: Ihr Erlös steht an der Leistung, der Editor zeigt an ihnen keine KOST1. */
+/** Abzüge einer Schlussrechnung bleiben außen vor: Ihr Erlös steht an der Leistung, der Editor zeigt an ihnen keine KOST1. Eine Kaution ist kein Erlös. */
 function erloespositionen(invoice: Pick<Invoice, "groupedNumbering">, lines: readonly InvoiceLine[]) {
   const nummern = positionNumbers(lines, invoice.groupedNumbering);
-  return lines.flatMap((line, i) => (line.deductionOf || line.net === 0 ? [] : [{ ort: `Position ${nummern[i]}`, kost1Id: line.kost1Id }]));
+  return lines.flatMap((line, i) => (line.deductionOf || line.kaution || line.net === 0 ? [] : [{ ort: `Position ${nummern[i]}`, kost1Id: line.kost1Id }]));
 }
 
 /**

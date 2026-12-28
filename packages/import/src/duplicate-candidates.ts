@@ -23,7 +23,11 @@ function withinEditLimit(left: string[], right: string[], i: number, j: number, 
   );
 }
 
-/** Verdachtsprüfung für neuere Umsätze ohne stabile Referenz, in der Reihenfolge alt → neu. Keine Buchung wird geändert. */
+/**
+ * Verdachtsprüfung, in der Reihenfolge alt → neu. Keine Buchung wird geändert. Eigenständig sind nur zwei Umsätze, die beide
+ * eine stabile Referenz haben: Manche Banken liefern einen Umsatz vor dem Buchungstag ohne Referenz und
+ * später noch einmal mit.
+ */
 export function findDuplicateCandidates(transactions: readonly ObservedTransaction[], newIds?: ReadonlySet<string>) {
   const groups = new Map<string, { row: ObservedTransaction; purpose: string[] }[]>();
   const candidates: { transactionId: string; originalTransactionId: string }[] = [];
@@ -32,8 +36,9 @@ export function findDuplicateCandidates(transactions: readonly ObservedTransacti
     const key = JSON.stringify([row.accountId, row.bookingDate, row.amount, row.currency, iban]);
     const group = groups.get(key) ?? [];
     const purpose = Array.from(row.purpose.toLowerCase().replace(/\s+/g, ""));
-    if (!row.stableReference && (!newIds || newIds.has(row.id))) {
+    if (!newIds || newIds.has(row.id)) {
       for (const previous of group) {
+        if (row.stableReference && previous.row.stableReference) continue;
         const sameFetch = [...row.fetchIds].some((fetchId) => previous.row.fetchIds.has(fetchId));
         if (!sameFetch && withinEditLimit(purpose, previous.purpose, 0, 0, 2)) {
           candidates.push({ transactionId: row.id, originalTransactionId: previous.row.id });

@@ -16,6 +16,8 @@ import {
   type Kontenrahmen,
   type PostingLine,
 } from "./posting.ts";
+import type { OwnAccountParent } from "./elternkonto.ts";
+import { istSphaerenEinnahme, SPHAEREN_EINNAHMEN, type SphaerenEinnahme } from "./sphaeren-einnahmen.ts";
 
 /*
  * Direkt buchen mit Kategorie und Steuersatz (Roadmap Platz 1, #324): Ein Bankumsatz ohne Beleg geht auf eine Einnahme-
@@ -37,6 +39,7 @@ import {
  *   der EÜR „nicht umsatzsteuerbare Betriebseinnahmen“ und bei Kleinunternehmern Zeile 12 sowie nachrichtlich Zeile 13.
  *   https://www.bundesfinanzministerium.de/Content/DE/Downloads/BMF_Schreiben/Steuerarten/Einkommensteuer/2026-09-01-anlage-EUER-2026.pdf?__blob=publicationFile&v=4 (S. 15–16)
  *   Ob eine Einnahme ohne Leistungsaustausch vorliegt, entscheidet der Nutzer anhand des Belegs.
+ * - Spende und Zuschuss: sphaeren-einnahmen.ts.
  * - Ausgabe: brutto als Aufwand, ohne Vorsteuer. Den Vorsteuerabzug gibt es nur mit einer Rechnung nach §§ 14, 14a UStG
  *   (§ 15 Abs. 1 Satz 1 Nr. 1 Satz 2 UStG); mit Rechnung gehört die Ausgabe als Beleg unter Belege.
  */
@@ -51,6 +54,7 @@ export const EINNAHME_KATEGORIEN = {
     label: "Karten-Cashback",
     hint: "Eigenständige Cashback-Gutschrift des Kartenanbieters ohne Leistungsaustausch",
   },
+  ...SPHAEREN_EINNAHMEN,
   steuerfrei: {
     label: "Steuerfreie Erlöse (§ 4 Nr. 8–29 UStG)",
     hint: "Inländische steuerfreie Umsätze ohne Vorsteuerabzug, z. B. Heilbehandlung oder Unterricht",
@@ -68,7 +72,7 @@ export function istDirekteinnahmeMitSteuersatz(kategorie: string | null): katego
   return kategorie === "erloese" || kategorie === "sonstigeErtraege";
 }
 
-export const NICHT_STEUERBARE_DIREKTEINNAHMEN = ["nichtSteuerbar", "kartenCashback"] as const;
+export const NICHT_STEUERBARE_DIREKTEINNAHMEN = ["nichtSteuerbar", "kartenCashback", ...(Object.keys(SPHAEREN_EINNAHMEN) as SphaerenEinnahme[])] as const;
 
 export function istNichtSteuerbareDirekteinnahme(kategorie: string | null): boolean {
   return kategorie !== null && NICHT_STEUERBARE_DIREKTEINNAHMEN.some((eintrag) => eintrag === kategorie);
@@ -80,7 +84,7 @@ export const DIREKT_AUSGABE_KATEGORIEN = kategorienMit("direkt");
 export type DirektKategorie = EinnahmeKategorie | ExpenseCategory;
 
 /**
- * Ein eigenes Aufwandskonto (#270), aufgelöst: Die ID ist die Heimat für den Vorschlagsweg (die Historie gruppiert
+ * Ein eigenes Konto (Aufwand #270, Erlöse #1281), aufgelöst: Die ID ist die Heimat für den Vorschlagsweg (die Historie gruppiert
  * darüber), Nummer, Elternkategorie und Name kommen mit, weil Anzeige und Prüfung sie brauchen — `ACCOUNT_NAMES` kennt
  * eigene Konten nicht. Aufgelöst wird dort, wo Datenbankzugriff ist, nicht im Kern.
  */
@@ -99,8 +103,8 @@ export interface KategorieAngabe {
   exemption?: Section4Provision | null;
   ancillary?: boolean | null;
   /**
-   * Nur bei Ausgaben: das eigene Aufwandskonto, dessen Nummer die Aufwandszeile trägt (#270). Leer heißt Konto der
-   * Kategorie. Einnahmen und die Aufladung eines Guthabens tragen keines.
+   * Das eigene Konto, dessen Nummer die Aufwands- (#270) oder Erlöszeile (#1281) trägt. Leer heißt Konto der Kategorie.
+   * Nicht steuerbare Einnahmen und die Aufladung eines Guthabens tragen keines.
    */
   ownAccount?: EigenesKonto | null;
 }
@@ -175,11 +179,25 @@ function direkteBefreiungFehler({ exemption, ancillary, steuersatz }: KategorieA
   return outgoingTaxIssues("steuerfrei", details, kleinunternehmer, LAND_DE.inland)[0] ?? null;
 }
 
+/**
+ * Elternkategorie, die ein eigenes Konto zu dieser Angabe haben muss: bei Ausgaben die Kategorie, bei Einnahmen das
+ * Ertragskonto nach Kategorie und Satz; null, wo es keins gibt (nicht steuerbar, Cashback, Spenden)
+ */
+export function direktElternkategorie(kategorie: string, steuersatz: BasisPoints): OwnAccountParent | null {
+  if (kategorieArt(kategorie) === "ausgabe") return kategorie as ExpenseCategory;
+  if (kategorie === "sonstigeErtraege") return "sonstigeErtraege";
+  if (kategorie === "steuerfrei") return "erloeseSteuerfrei";
+  if (kategorie !== "erloese") return null;
+  return steuersatz === 1900 ? "erloese19" : steuersatz === 700 ? "erloese7" : "erloeseKleinunternehmer";
+}
+
 /** Was eine Direktbuchung auf eine Kategorie verhindert; null = buchbar. kleinunternehmer: Stand am Tag der Zahlung */
 export function kategorieFehler(angabe: KategorieAngabe, kleinunternehmer: boolean): string | null {
   const art = kategorieArt(angabe.kategorie);
   if (art === null) return "Diese Kategorie gibt es nicht.";
-  if (angabe.ownAccount && art !== "ausgabe") return "Ein eigenes Aufwandskonto gibt es nur bei Ausgaben.";
+  if (angabe.ownAccount && angabe.ownAccount.parentCategory !== direktElternkategorie(angabe.kategorie, angabe.steuersatz)) {
+    return `Das eigene Konto passt nicht ${art === "ausgabe" ? "zur Kategorie dieser Ausgabe" : "zu Kategorie und Steuersatz dieser Einnahme"}.`;
+  }
   if (angabe.kategorie === "steuerfrei") return direkteBefreiungFehler(angabe, kleinunternehmer);
   if (angabe.exemption != null || angabe.ancillary != null) return "Eine Befreiungsvorschrift gehört nur zu steuerfreien Erlösen.";
   if (art === "ausgabe") {
@@ -234,6 +252,7 @@ export function kategoriePosting(
   const accounts = ACCOUNTS[kontenrahmen];
   const fehler = kategorieFehler(angabe, angabe.kategorie === "erloese" && angabe.steuersatz === 0);
   if (fehler) throw new RangeError(fehler);
+  const eigenes = angabe.ownAccount?.account;
   const lines: PostingLine[] = [side(accounts.bank, amount, true, null)];
   // KOST1 und KOST2 gehören auf die Erfolgszeile. Der DATEV-Buchungsstapel führt sie getrennt in Feld 37 und 38.
   // https://developer.datev.de/de/file-formats/details/datev-format/format-description/booking-batch
@@ -245,15 +264,17 @@ export function kategoriePosting(
     lines.push(erfolg(accounts.schadenersatz, amount, false, null));
   } else if (angabe.kategorie === "kartenCashback") {
     lines.push(erfolg(accounts.kartenCashback, amount, false, null));
+  } else if (istSphaerenEinnahme(angabe.kategorie)) {
+    lines.push(erfolg(accounts.sonstigeErtraege, amount, false, null));
   } else if (angabe.kategorie === "steuerfrei") {
-    lines.push(erfolg(accounts.erloeseSonder.steuerfrei, amount, false, "Steuerfrei"));
+    lines.push(erfolg(eigenes ?? accounts.erloeseSonder.steuerfrei, amount, false, "Steuerfrei"));
   } else if (angabe.steuersatz === 0) {
-    lines.push(erfolg(accounts.erloeseSonder.kleinunternehmer, amount, false, "KU"));
+    lines.push(erfolg(eigenes ?? accounts.erloeseSonder.kleinunternehmer, amount, false, "KU"));
   } else {
     const rate = angabe.steuersatz as (typeof DIREKT_STEUERSAETZE)[number];
     const { base, tax } = kategorieAnteil(angabe, amount);
     const code = rate === 1900 ? "USt19" : "USt7";
-    const konto = angabe.kategorie === "sonstigeErtraege" ? accounts.sonstigeErtraege : accounts.erloese[rate];
+    const konto = eigenes ?? (angabe.kategorie === "sonstigeErtraege" ? accounts.sonstigeErtraege : accounts.erloese[rate]);
     // Die Umsatzsteuer trägt die KOST1 des Erlöses (#484), KOST2 bleibt leer
     const steuerKost1 = kostenstellen?.kost1 ? { kost1: kostenstellen.kost1 } : {};
     lines.push(erfolg(konto, base, false, code), { ...side(accounts.ust[rate], tax, false, code), ...steuerKost1 });
@@ -270,7 +291,7 @@ export function kategorieText(angabe: KategorieAngabe): string {
     return vorschrift ? `Steuerfreie Erlöse (§ 4 Nr. ${vorschrift.number}${vorschrift.letter ? ` ${vorschrift.letter}` : ""})` : "Steuerfreie Erlöse";
   }
   const label = EINNAHME_KATEGORIEN[angabe.kategorie].label;
-  if (angabe.kategorie === "kartenCashback") return label;
+  if (angabe.kategorie === "kartenCashback" || istSphaerenEinnahme(angabe.kategorie)) return label;
   return angabe.steuersatz === 0 ? `${label} (Kleinunternehmer)` : `${label} ${angabe.steuersatz / 100} %`;
 }
 
@@ -329,9 +350,9 @@ export function guthabenVerrechnungPosting(amount: Cents, kategorie: DirektKateg
 
 /** Wie `kategorieText`, nur für die Oberfläche: Ausgaben mit der Nummer des Kontos („Telefon (6805)“, #1438); der Buchungstext bleibt bei `kategorieText` */
 export function kategorieAnzeige(angabe: KategorieAngabe, kontenrahmen: Kontenrahmen): string {
-  if (istEinnahme(angabe.kategorie)) return kategorieText(angabe);
   // Ein eigenes Konto steht nicht im Kontenplan: Nummer und Name kommen aus der aufgelösten Angabe (#270)
-  return angabe.ownAccount ? `${angabe.ownAccount.name} (${angabe.ownAccount.account})` : kategorieMitKonto(kontenrahmen, angabe.kategorie);
+  if (angabe.ownAccount) return `${angabe.ownAccount.name} (${angabe.ownAccount.account})`;
+  return istEinnahme(angabe.kategorie) ? kategorieText(angabe) : kategorieMitKonto(kontenrahmen, angabe.kategorie);
 }
 
 /** Die Kategorien der Auswahl „Direkt buchen“ mit der Nummer des Kontos vor der Bezeichnung der Ausgaben (#1438); Einnahmen bleiben ohne */
@@ -358,7 +379,7 @@ const STEUER_ANZEIGE: Partial<Record<string, string>> = { USt19: "19 %", USt7: "
  */
 export function kategorieVorschlag(angabe: KategorieAngabe, amount: Cents, kontenrahmen: Kontenrahmen, jahr: number): VorschlagZeile[] {
   const bank = ACCOUNTS[kontenrahmen].bank;
-  const aufwand = istEinnahme(angabe.kategorie) ? null : aufwandskonto(angabe, kontenrahmen);
+  const aufwand = istEinnahme(angabe.kategorie) ? angabe.ownAccount?.account : aufwandskonto(angabe, kontenrahmen);
   return kategoriePosting(angabe, amount, kontenrahmen)
     .filter((line) => line.account !== bank)
     .map((line) => {
@@ -366,7 +387,7 @@ export function kategorieVorschlag(angabe: KategorieAngabe, amount: Cents, konte
       return {
         konto,
         // Das Aufwandskonto einer Kategorie steht nicht in ACCOUNT_NAMES; dort gilt die Bezeichnung der Kategorie,
-        // bei einem eigenen Aufwandskonto sein Name (#270)
+        // bei einem eigenen Konto sein Name (#270)
         kontoName: ACCOUNT_NAMES[kontenrahmen][konto] ?? (aufwand === line.account ? (angabe.ownAccount?.name ?? kategorieText(angabe)) : ""),
         betrag: line.credit - line.debit,
         steuer: (line.taxCode && STEUER_ANZEIGE[line.taxCode]) || "ohne",

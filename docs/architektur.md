@@ -74,6 +74,8 @@ Dazu aus [bausteine](entwicklung.md#pakete-aus-bausteine): `@speicherstadt/auth-
 - `firmenPlz` und `eigeneUstId`: Format der PLZ beider Firmenanschriften und der eigenen USt-IdNr. für Formular und Server ([Firmendaten](einrichtung.md#firmendaten)).
 - `kilometergeld`: Vorgaben für Fahrten ([#2359](https://github.com/Speicherstadt/haben/issues/2359)), samt Kurztext der Kachel „Fahrten“.
 - `entfernungspauschale`: ob es unter **Pauschalen** die Wege zur Betriebsstätte gibt. Ohne sie bietet Haben die Art nicht an und bucht sie nicht; vorhandene Einträge bleiben sichtbar und stornierbar.
+- `homeofficePauschale` und `arbeitszimmerPauschale`: dasselbe für Homeoffice-Tage und die Jahrespauschale fürs Arbeitszimmer ([#4073](https://github.com/Speicherstadt/haben/issues/4073)).
+- `gewinnFormular`: Name des Formulars im Text zum Eintragen einer Pauschale, in Deutschland „Anlage EÜR“. Er verlinkt nur mit `inland: "DE"` auf die Jahreserklärung.
 
 Die Regeln zur USt-IdNr. des Kunden, zu § 19 und § 13b UStG gehören nicht zu `Land`.
 
@@ -115,12 +117,14 @@ Die Dienste liegen in `apps/web/src/server/modules/`, ein Ordner je Fachbereich.
 | `kostenstellen` | Eigene Kostenstellen für KOST1 und KOST2 (#313) |
 | `elster` | Zugang, Zertifikat und PIN, Sendesperre und Protokoll jeder Übermittlung (ELSTER-Gateway, siehe [unten](#elster-gateway)) |
 | `betrieb` | Stand für Betreiber: Version, ERiC, Backup, Speicherplatz, Verlauf der Versionen, die Prüfung des Dateispeichers vor dem Start und die Befehle `haben status`, `haben eric pruefen`, `haben dateien-aufraeumen` und `haben dateien-umstellen` im Image; schreibt keine Tabellen |
-| `mail` | Versand über SMTP oder Microsoft Graph mit Protokoll und Vorlagen |
+| `mail` | Versand über SMTP oder Microsoft Graph mit Protokoll, Vorlagen und Signatur |
 | `buchhaltung` | Hauptbuch (`ledger`, einziger Schreiber des Journals), Gegenbuchungen, Anlagenverzeichnis und AfA, Pauschalen, manuelle Buchungen und Eröffnungen |
-| `textebene` | PDF-Text für die Suche in Belegen, Fremdrechnungen und dem Umzugsarchiv auslesen und nachtragen |
+| `fahrtenbuch` | Fahrzeuge, Fahrten und Kilometerstände, betrieblicher Anteil, Privatanteil mit den tatsächlichen Kosten, Export als CSV und PDF |
+| `textebene` | PDF-Text für die Suche in Belegen, Fremdrechnungen und dem Umzugsarchiv auslesen und nachtragen, OCR-Text aus dem API-Upload speichern |
 | `rechnungen` | Rechnungen, Angebote, Auftragsbestätigungen, Lieferscheine, Mahnungen, Anhänge, Nummernkreise, E-Rechnung und Versand; dazu lesend der Zahlungsstand einer Rechnung |
-| `ablage` | Festgeschriebene Rechnungen an ein Dokumentenarchiv übertragen |
+| `ablage` | Festgeschriebene Rechnungen und auf Wunsch Eingangsdokumente an ein Dokumentenarchiv übertragen |
 | `leistungen` | Abrechenbare Zeiteinträge je Kunde und ihre Abrechnung als Rechnung |
+| `weiterberechnung` | Teile gebuchter Belege, die Kunden weiterberechnet werden, ihre Grenze aus dem Journal und ihre Abrechnung als Rechnung; bucht nichts |
 | `vollstaendigkeit` | Was in einem Zeitraum offen ist (Bankumsätze, neue Belege, Entwürfe, fällige Vorlagen, Stand der Konten), nur lesend, für Vorprüfung und BWA |
 | `umsatzsteuer` | Voranmeldung, Dauerfrist, Zusammenfassende Meldung: Kennzahlen aus dem Journal, Hinweise zum Zeitraum, Senden und Vermerken |
 | `lohn` | Mitarbeiter, Lohnabrechnung, Lohnkonto, Lohnsteuer-Anmeldung und -Bescheinigung |
@@ -214,6 +218,7 @@ Die Reihenfolge der Sperren steht unter [Hauptbuch und Transaktionen](#hauptbuch
     - Bei Aufteilungen und ihrer Aufhebung folgen die Umsatzsteuer-Voranmeldungen, die Darlehen und die ursprünglichen Überzahlungen, jeweils nach ID. Beim Buchen sperrt Haben danach bei Bedarf die Lohnzahlungen (`haben.lohnzahlung`) und zuletzt die Steuerrückstellung (`haben.steuerrueckstellung`), noch vor dem ersten Teil. Haben bucht die Teile in Eingabereihenfolge und ermittelt offene Beträge erst beim jeweiligen Teil.
     - Storno und Privatkennzeichnung prüfen erst in einer zweiten Abfrage, ob der Umsatz noch offen ist. Das Storno prüft dabei auch die Privatkennzeichnung. So sehen sie auch Änderungen, die während des Wartens auf die Umsatzsperre abgeschlossen wurden.
     - Wer an vorhandene Kontakte Debitoren oder Kreditoren vergibt (DATEV-Export, DATEV-Stammdaten, Umzug), sperrt mit `lockLedgerAccounts` erst alle diese Kontakte nach ID (`FOR NO KEY UPDATE`), dann die Firmenzeile. `updateContact` hält seinen Kontakt schon und nimmt die Firmenzeile danach.
+    - Die SEPA-Datei sperrt die gewählten Belege, dann mit `lockContacts` ihre Lieferanten, und prüft danach, dass jede Überweisung noch an die gezeigte IBAN geht.
     - Verbindet jemand eine Bank oder wählt Konten, sperrt `verbindungenSperren` zuerst alle Bankverbindungen: Dabei kann ein Konto neu entstehen und ein anderes aus einer bestehenden Verbindung fallen.
 - **Webhooks.** `melden` nimmt die Hash-Kette, bevor es die Webhooks sperrt, auch wenn die Aktion noch nichts Protokolliertes geschrieben hat. Deshalb nimmt auch das Löschen eines Webhooks die Kette vor seiner Zeile.
 
@@ -228,7 +233,7 @@ Aufheben legt eine Gegenzeile und eine Gegenbuchung an, statt etwas zu löschen.
 
 ## Dateiablage
 
-Belegdateien, Verträge der Dauerbelege, Lexoffice-Dateien, Archivexporte, Bescheide aus dem Postfach, zusätzliche Anhänge von Rechnungen und Angeboten samt Standardanhängen, Übermittlungsprotokolle vermerkter Voranmeldungen, Protokolle aus dem SV-Meldeportal, Ausgangsrechnungen zum Übernehmen (aus dem Postfach oder der REST-API) und die PDFs der erzeugten Dokumente (Rechnung, Angebot, Auftragsbestätigung, Lieferschein, Mahnung, Lohnabrechnung) liegen im Dateisystem unter `DOCUMENTS_DIR` (Standard `data/belege`, im Container ein Volume), adressiert über ihren SHA-256: `<DOCUMENTS_DIR>/ab/abcdef…`. Daraus folgt:
+Belegdateien, Verträge der Dauerbelege, Unterlagen am Kontakt, Lexoffice-Dateien, Archivexporte, Bescheide aus dem Postfach, zusätzliche Anhänge von Rechnungen und Angeboten samt Standardanhängen, Bilder der Artikel, Übermittlungsprotokolle vermerkter Voranmeldungen, Protokolle aus dem SV-Meldeportal, Ausgangsrechnungen zum Übernehmen (aus dem Postfach oder der REST-API) und die PDFs der erzeugten Dokumente (Rechnung, Angebot, Auftragsbestätigung, Lieferschein, Mahnung, Ratenzahlung, Lohnabrechnung) liegen im Dateisystem unter `DOCUMENTS_DIR` (Standard `data/belege`, im Container ein Volume), adressiert über ihren SHA-256: `<DOCUMENTS_DIR>/ab/abcdef…`. Daraus folgt:
 
 - Dieselbe Datei wird nur einmal abgelegt; ein zweites Hochladen findet den vorhandenen Beleg.
 - Beim Löschen eines Belegs oder Anhangs entfernt `removeFiles` (`server/datei-entfernen.ts`) die Datei erst nach dem Commit, wenn sie weiterhin ungenutzt ist.
@@ -330,16 +335,17 @@ Eingehende E-Rechnungen liest `@speicherstadt/einvoice` (`read-pdf.ts`, über `@
 
 ## Hintergrundarbeit
 
-Haben hat keine Job-Queue. Ein Nitro-Plugin (`server/plugins/scheduler.ts`) startet einen Timer: 30 Sekunden nach dem Start und danach stündlich ruft `runScheduledJobs` (`server/scheduler.ts`) die fälligen Läufe der Module auf. `HABEN_SCHEDULER=off` schaltet ihn ab. Jeder Lauf dieses Timers meldet Erfolg oder Scheitern an die [Metriken für Prometheus](installation-ueberwachung.md), die Läufe im eigenen Timer nicht, und schreibt mit einem eigenen Akteur ins Audit-Log. Verpasste Termine holen die Läufe nach; eindeutige Indizes und Zeilensperren verhindern Doppelte. Einzelheiten stehen im Kopf der jeweiligen Datei.
+Haben hat keine Job-Queue. Ein Nitro-Plugin (`server/plugins/scheduler.ts`) startet einen Timer: 30 Sekunden nach dem Start und danach stündlich ruft `runScheduledJobs` (`server/scheduler.ts`) die fälligen Läufe der Module auf. `HABEN_SCHEDULER=off` schaltet ihn ab. Jeder Lauf dieses Timers und der geplante Versand melden Erfolg oder Scheitern an die [Metriken für Prometheus](installation-ueberwachung.md), die übrigen Läufe im eigenen Timer nicht. Alle schreiben mit einem eigenen Akteur ins Audit-Log. Verpasste Termine holen die Läufe nach; eindeutige Indizes und Zeilensperren verhindern Doppelte. Einzelheiten stehen im Kopf der jeweiligen Datei.
 
 | Lauf | Takt | Akteur |
 | --- | --- | --- |
-| Wiederkehrende Rechnungen (`rechnungen/recurring.ts`) | stündlich | `system:wiederkehrend` |
+| Wiederkehrende Rechnungen (`rechnungen/recurring-run.ts`) | stündlich | `system:wiederkehrend` |
 | Dauerbelege als Beleg „Zu prüfen“ (`belege/dauerbelege-lauf.ts`), gebucht wird nichts | stündlich | `system:dauerbelege` |
 | Kontoabruf über Enable Banking und FinTS (`bank/bank-sync.ts`, `fints-abruf.ts`); verlangt FinTS eine TAN, wartet die Verbindung | je Verbindung höchstens alle 20 Stunden, auch nach einem Fehler (PSD2 erlaubt nur wenige Zugriffe ohne den Nutzer) | `system:bankabruf` |
-| Eindeutige Zahlungseingänge auf ihre Ausgangsrechnung buchen (`bank/auto-zuordnung.ts`), nur für Konten mit eingeschalteter [Automatik](bank.md#eindeutige-zahlungseingänge-automatisch-zuordnen), über denselben Weg wie „Bestätigen“ | stündlich und nach jedem Abruf oder Import, nicht nach einer Lieferung über die REST-API | `system:bank-zuordnung` |
-| Eindeutige Rücklastschriften buchen (`bank/auto-ruecklastschrift.ts`), an denselben [Bankkonten](bank.md#rücklastschrift-automatisch-zuordnen), über denselben Weg wie „Rechnung wieder öffnen“ | stündlich und nach jedem Abruf oder Import, nicht nach einer Lieferung über die REST-API | `system:bank-zuordnung` |
-| PayPal-Gebühren auf die Nebenkosten des Geldverkehrs buchen (`bank/auto-gebuehren.ts`), nur für PayPal-Konten mit eingeschalteter [Automatik](bank-zahlungsdienstleister.md#paypal-gebühren-automatisch-buchen) | stündlich und nach jedem Abruf oder Import | `system:bank-zuordnung` |
+| Eindeutige Zahlungseingänge auf ihre Ausgangsrechnung buchen (`bank/auto-zuordnung.ts`), nur für Konten mit eingeschalteter [Automatik](bank.md#eindeutige-zahlungseingänge-automatisch-zuordnen), über denselben Weg wie „Bestätigen“ | stündlich sowie nach einem Abruf oder Import mit neuen Umsätzen, nicht nach einer Lieferung über die REST-API | `system:bank-zuordnung` |
+| Eindeutige Rücklastschriften buchen (`bank/auto-ruecklastschrift.ts`), an denselben [Bankkonten](bank.md#rücklastschrift-automatisch-zuordnen), über denselben Weg wie „Rechnung wieder öffnen“ | stündlich sowie nach einem Abruf oder Import mit neuen Umsätzen, nicht nach einer Lieferung über die REST-API | `system:bank-zuordnung` |
+| Umbuchungen zwischen eigenen Konten als Geldtransit buchen (`bank/auto-geldtransit.ts`), nur wenn beide Konten den [Haken](bank.md#umbuchungen-automatisch-zuordnen) haben, über denselben Weg wie „Beide Seiten als Geldtransit buchen“ | stündlich sowie nach einem Abruf oder Import mit neuen Umsätzen, nicht nach einer Lieferung über die REST-API | `system:bank-zuordnung` |
+| PayPal-Gebühren auf die Nebenkosten des Geldverkehrs buchen (`bank/auto-gebuehren.ts`), nur für PayPal-Konten mit eingeschalteter [Automatik](bank-zahlungsdienstleister.md#paypal-gebühren-automatisch-buchen) | stündlich sowie nach einem Abruf oder Import mit neuen Umsätzen | `system:bank-zuordnung` |
 | Umrechnungskurse des BMF, Umrechnung offener Belege und Entwürfe, danach Buchen der wartenden Belege | stündlich | `system:kurse` |
 | Bestätigung der USt-IdNrn. beim BZSt (`runDueUstIdPruefung`) | höchstens einmal am Tag | `system:ustid` |
 | Umbuchungen geparkter Steuer auf ihren Tag (`umsatzsteuer/freigabe-faellig.ts`) | stündlich | `system:freigaben` |
@@ -348,6 +354,7 @@ Haben hat keine Job-Queue. Ein Nitro-Plugin (`server/plugins/scheduler.ts`) star
 | Momentaufnahme der Liquiditätsvorschau (`liquiditaet/momentaufnahmen.ts`) | einmal je Woche, ab Montag; Löschen nach zwei Jahren stündlich | `system:liquiditaet` |
 | Textebene der PDFs für die Suche (`runDueTextebene`) | stündlich, höchstens 500 Dateien oder zehn Minuten | `system:textebene` |
 | Prüfung aller Dateien (`runDueFileCheck`), danach die Mail mit dem Prüfwert | täglich ab [`FILE_CHECK_TIME`](installation-konfiguration.md#umgebungsvariablen) oder alle 24 Stunden, Mail wöchentlich, mit eigener Sperre neben den übrigen Läufen | – |
+| Geplanter Versand (`rechnungen/scheduled-mail-run.ts`): fällige E-Mails senden, überholte Einträge schließen. Wer sendet, übernimmt den Eintrag vorher in eigener Transaktion | im eigenen Timer, eine Minute nach dem Ende des vorigen Laufs | `system:geplanter-versand` |
 | Webhooks (`webhooks/zustellen.ts`): fällige Zustellungen und Abgleich für `rechnung.bezahlt`, `rechnung.zahlung` und `beleg.bezahlt`, im eigenen Timer; Zustellungen zusätzlich 300 ms nach jeder Meldung. Das Löschen der Zustellungen nach 30 Tagen läuft stündlich mit | alle 15 Sekunden | `system:webhooks` |
 | Wiederholung der KI-Auslesung (`startRetries` in `belege/extraction-queue.ts`): fällige Versuche nach einem vorübergehenden Fehler hinten in die Warteschlange, im eigenen Timer | jede Minute, kein zweiter Takt, solange einer läuft | `system:auslesung` |
 
@@ -380,6 +387,8 @@ Was gesperrt ist und was die Prüfung meldet, steht für Nutzer und Prüfer unte
     - Zeilensicherheit und Regeln (`CREATE RULE`);
     - selbst angelegte Objekte, die Aufrufe von Haben übernehmen können (OID ab 16384, Funktionen mit dem Namen eingebauter, Suchpfad);
     - `session_replication_role = replica` als dauerhafte Vorgabe.
+- **Erklärte Befunde** (`auswertungen/befund-erklaerung.ts`): Ein Vermerk in `integrity_explanations` passt zu einem Befund, wenn Art, Tabelle, Zeile, Nummer, Text und `haben_befund_stand` gleich sind und sein Eintrag im Audit-Log denselben Inhalt und Akteur hat. Diese Funktion hasht, was die Prüfung bei dem Befund vergleicht oder seinetwegen auslässt: Eintrag im Audit-Log, Siegel samt Dokument und die Daten von heute. Sie liefert `NULL`, wo sich nichts erklären lässt. Die Grenze der angezeigten Befunde wächst mit den Vermerken, damit erklärte keinen neuen verdrängen.
+- **Erklärte Befunde nach einem Update:** Ohne Siegel zählen die Daten in allen Formaten, die laut Audit-Log vor dem Vermerk angemeldet waren; aus späteren nur neue Felder ohne ihren Standardwert (`haben_seal_neue_felder`, dieselbe Regel wie `haben_seal_later_problems`). So entwertet ein Update keinen Vermerk und verdeckt auch keine Änderung.
 
 Für Änderungen gilt:
 

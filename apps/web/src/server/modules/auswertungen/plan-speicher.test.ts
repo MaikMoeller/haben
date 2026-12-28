@@ -44,6 +44,7 @@ describe.skipIf(!testDatabaseUrl)("Plan speichern (Postgres, #1611)", () => {
       basis: jeMonat(9_000),
       betraege: jeMonat(10_000),
       ausgenommen: null,
+      steuersatz: null,
     },
     ...over,
   });
@@ -118,6 +119,15 @@ describe.skipIf(!testDatabaseUrl)("Plan speichern (Postgres, #1611)", () => {
     ]);
     await plan.planAendern(actor, id, neu.version, eingabe({ zeilen: [bleibt] }));
     expect((await plan.planLaden(2027))!.zeilen).toEqual([bleibt]);
+  });
+
+  it("speichert den Steuersatz je Zeile und nimmt nur Sätze, die es gibt (#3933)", async () => {
+    const { id, version } = await plan.planAnlegen(actor, 2027, eingabe({ zeilen: [zeile()] }));
+    const ab = await letzterEintrag();
+    await plan.planAendern(actor, id, version, eingabe({ zeilen: [zeile({ steuersatz: 1900 })] }));
+    expect((await plan.planLaden(2027))!.zeilen[0]!.steuersatz).toBe(1900);
+    expect(await audit(ab)).toEqual([`business_plan_values UPDATE ${actor}`, `business_plans UPDATE ${actor}`]);
+    await expect(plan.planAendern(actor, id, version + 1, eingabe({ zeilen: [zeile({ steuersatz: 1600 as never })] }))).rejects.toThrow();
   });
 
   it("überschreibt keinen neueren Stand, auch nicht bei zwei gleichzeitigen Speicherungen", async () => {

@@ -21,6 +21,7 @@ import { listInvoices, paidByTarget } from "../rechnungen/index.ts";
 import { today as todayInGermany } from "../../today.ts";
 import { ustvaPosten } from "../umsatzsteuer/index.ts";
 import { advanceOpenPositions } from "./advance-open-positions.ts";
+import { daysBetween, inRaten } from "./raten-posten.ts";
 
 /** Umsätze in den zehn Tagen um einen Jahreswechsel des Jahres (22.12. bis 10.01.), deren Zuordnung `art` erfüllt */
 async function zahlungenUmJahreswechsel(year: number, art: SQL | undefined, q: Db | Tx): Promise<number> {
@@ -124,10 +125,8 @@ export interface OpenPosition {
   daysOverdue: number;
   /** Neues Bilanzverfahren: Anforderung, bilanzierter Anspruch, Papierzwischenraum oder echte Anzahlungs-Erstattung. */
   balanceKind?: "request" | "receivable" | "unbilled" | "refund";
-}
-
-function daysBetween(from: string, to: string): number {
-  return Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000);
+  /** Bei einer Ratenzahlung (#4065) die Rate, für die der Posten steht; `gross` und `open` sind dann ihre Beträge */
+  rate?: { nr: number; von: number };
 }
 
 /** Offene Forderungen: festgeschriebene Rechnungen, die die Rechnungsliste als offen zeigt; `bis` ist der Stichtag des Abschlussstands (#1110) */
@@ -217,7 +216,8 @@ async function openVatPosten(today: string, bis: string | undefined): Promise<Op
 /**
  * Offene Forderungen (festgeschriebene Rechnungen und Korrekturen, nicht storniert, dazu zu erstattende Beträge aus
  * Stornos bezahlter Rechnungen) und offene Verbindlichkeiten (gebuchte, über die Bank zu zahlende Belege), nach
- * Fälligkeit sortiert. Offen ist, was die Rechnungsliste als offen zeigt (listInvoices, @haben/core lebenszyklus.ts).
+ * Fälligkeit sortiert. Offen ist, was die Rechnungsliste als offen zeigt (listInvoices, @haben/core lebenszyklus.ts); eine
+ * Rechnung mit Ratenzahlung steht mit jeder offenen Rate darin (raten-posten.ts).
  *
  * Mit `bis` gilt der Abschlussstand zum Stichtag (#1110): `today` ist dann derselbe Tag, und es zählt nur, was bis
  * einschließlich dahin wirkt — spätere Zahlungen fehlen, Belege und Rechnungen, die es damals noch nicht gab, auch.
@@ -226,7 +226,7 @@ export async function openPositions(today: string, { bis }: { bis?: string } = {
   // Auch die Anzahlungen und ihre Forderungen rechnen zum Stichtag, wenn einer gesetzt ist (#1110)
   const { invoiceIds, receivables: newReceivables, ...advances } = await advanceOpenPositions(bis ?? today);
   const separate = new Set(invoiceIds);
-  const receivables: OpenPosition[] = [...(await openReceivables(today, bis, separate)), ...newReceivables];
+  const receivables = await inRaten([...(await openReceivables(today, bis, separate)), ...newReceivables], today, bis);
   const payables = await openPayables(today, bis);
   const vat = await openVatPosten(today, bis);
 
@@ -236,8 +236,10 @@ export async function openPositions(today: string, { bis }: { bis?: string } = {
   payables.sort(byDue);
   const total = (items: OpenPosition[]) => items.reduce((s, i) => s + i.open, 0);
   const overdue = (items: OpenPosition[]) => items.filter((i) => i.daysOverdue > 0);
+  const advanceRequests = await inRaten(advances.advanceRequests, today, bis);
   return {
     ...advances,
+    advanceRequests,
     receivables,
     payables,
     receivablesTotal: total(receivables) + advances.unbilledReceivablesTotal,

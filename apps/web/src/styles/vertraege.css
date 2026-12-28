@@ -7,6 +7,8 @@
   .vertraege-table :is(.vertrag-naechster, .vertrag-jahr, .vertrag-ende) { padding-left: 20px; }
   /* Gleich breite Spalten, damit beide Listen untereinander fluchten */
   .vertraege-table thead th:not(:first-child) { width: 14%; }
+  /* Hat ein Vertrag eine Laufzeit, braucht „Kündigen bis …“ in beiden Listen mehr Platz (#4050) */
+  main:has(.vertrag-kuendigung) .vertraege-table thead th.vertrag-ende { width: 22%; }
 }
 /* Status in der Zeile auf der Grundlinie wie .iab-status (auswertungen.css) */
 .vertrag-ende .status { min-height: 38px; vertical-align: baseline; }
@@ -36,4 +38,18 @@
   .vertraege-table .vertrag-ende .status-detail { padding-left: 0; }
   .vertraege-table .vertrag-ohne-ende { display: none; }
   .vertraege-table .vertrag-jahr { grid-column: 1 / -1; text-align: right; }
+}
+
+/* Fristen › Vertragsfristen (#4050, -vertragsfristen.tsx): die Tabelle der Fristen mit vier Spalten unter eigener Überschrift */
+.fristen-card > h2 { margin: 0; padding: 16px var(--card-pad) 12px; }
+.fristen-card > h2 + table thead th:is(:first-child, :last-child) { border-radius: 0; }
+.fristen-table.fristen-vertraege :is(thead, tbody) :is(th, td):first-child { width: 132px; }
+.fristen-table.fristen-vertraege :is(thead, tbody) :is(th, td):nth-child(3) { width: 132px; }
+/* 12px mehr Abstand zur Spalte davor (DESIGN.md, Status) */
+.fristen-table.fristen-vertraege :is(thead, tbody) :is(th, td):nth-child(4) { width: 224px; padding-left: 24px; }
+/* Am Handy steht das Vertragsende unter dem Namen, wie bei den Fristen die Art; den Tag benennt dort kein Spaltenkopf */
+@media (max-width: 720px) {
+  .fristen-vertraege td[data-label="Datum"]::before { content: "Kündigen bis " !important; position: static; font-size: inherit; }
+  .fristen-vertraege td[data-label="Vertragsende"] { grid-area: 3 / 1 / auto / -1; color: var(--muted); font-size: 13px; }
+  .fristen-vertraege td[data-label="Vertragsende"]::before { content: "Vertragsende " !important; position: static; font-size: inherit; }
 }

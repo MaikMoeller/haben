@@ -12,7 +12,7 @@ vi.mock("./ConfirmDialog.tsx", () => ({
 import { EuSchwelleDialog } from "./EuSchwelleDialog.tsx";
 
 const dialog = (stand: { vorjahr: number; laufend: number; rechnung: number }) =>
-  renderToStaticMarkup(createElement(EuSchwelleDialog, { jahr: 2026, stand, onClose: () => {}, onConfirm: () => {} }))
+  renderToStaticMarkup(createElement(EuSchwelleDialog, { jahr: 2026, stand, fokusDanach: { current: null }, onClose: () => {}, onConfirm: () => {} }))
     .replace(/<[^>]+>/g, " ")
     .replace(/\s+/g, " ");
 

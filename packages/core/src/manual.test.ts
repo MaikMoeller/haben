@@ -17,6 +17,19 @@ describe("manuelle Buchung", () => {
     expect(manualPostingIssues(lines, kr, "gmbh", "umbuchung", "bilanz").some((s) => s.includes("Privatkonto"))).toBe(true);
   });
   it.each([
+    ["SKR03", "8410", "8605", "1800"],
+    ["SKR04", "4410", "4831", "2100"],
+  ] as const)("%s: Ein eigenes Erlöskonto führt das Nebenbuch seines Elternkontos (#1281)", (kr, workshops, provisionen, privat) => {
+    const eigene = new Map([
+      [workshops, "erloese19"],
+      [provisionen, "sonstigeErtraege"],
+    ] as const);
+    const issues = (konto: string) =>
+      manualPostingIssues([line(privat, 100, 0), line(konto, 0, 100)], kr, "einzelunternehmen", "umbuchung", "bilanz", false, eigene);
+    expect(issues(workshops)).toEqual([`Zeile 2: Konto ${workshops} führt das Nebenbuch Rechnungen (Erlöse)`]);
+    expect(issues(provisionen)).toEqual([]);
+  });
+  it.each([
     ["SKR03", "0730", "0800"],
     ["SKR04", "3510", "2900"],
   ] as const)("%s: Gesellschafter an Gezeichnetes Kapital ist buchbar", (kr, gesellschafter, kapital) => {

@@ -93,3 +93,17 @@ describe("Folgemeldungen eines Kontos (Review #1950)", () => {
     expect(buchungBei(rows, { kontenrahmen: "SKR03", rechtsform: "einzelunternehmen", kleinunternehmer: false })).toEqual([]);
   });
 });
+
+describe("Eigenes Erlöskonto (#1281)", () => {
+  it("ist wie sein Elternkonto gesperrt und die Meldung steht an der Zeile", () => {
+    const zeilen: Row[] = [];
+    const lines = [
+      { account: "1800", debit: 100, credit: 0 },
+      { account: "8410", debit: 0, credit: 100 },
+    ];
+    const data = { wirtschaftsjahrBeginn: 1, kontenrahmen: "SKR03", rechtsform: "einzelunternehmen", eigene: new Map([["8410", "erloese19"]]) };
+    expect(buchungsMeldungen(zeilen, lines, data as unknown as Data, "umbuchung", "2026-01-01")).toContainEqual(
+      expect.objectContaining({ text: "Konto 8410 führt das Nebenbuch Rechnungen (Erlöse)", row: 1, field: "account" }),
+    );
+  });
+});

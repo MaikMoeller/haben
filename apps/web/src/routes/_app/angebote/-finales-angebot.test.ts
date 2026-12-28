@@ -57,6 +57,7 @@ function seite(felder: Record<string, unknown>) {
     deliveryNotes: [],
     attachments: [],
     mails: [],
+    scheduledMail: null,
     listStatus: "angenommen",
     canRemind: false,
     confirmationInvoice: null,
@@ -79,6 +80,13 @@ it("nennt und summiert die Abschläge nach ihren Korrekturen", () => {
   const text = html.replace(/<[^>]*>/g, "");
   expect(text).toContain("1.190,00 € · nach Korrektur 952,00 €");
   expect(text.match(/nach Korrektur/g)).toHaveLength(1);
+});
+
+it("nennt die Kundenart vom Festschreiben, auch „Ungeklärt“; ein Angebot von vorher nennt keine (#781)", () => {
+  const mit = (art: object) => seite({ quote: { ...angebot, buyer: { ...angebot.buyer, ...art } } }).replace(/<[^>]*>/g, "");
+  expect(mit({ kundenart: "privatperson" })).toContain("KundenartPrivatperson");
+  expect(mit({ kundenart: "ungeklaert" })).toContain("KundenartUngeklärt");
+  expect(mit({})).not.toContain("Kundenart");
 });
 
 describe("Schlussrechnung in Kopf und Zahlungsplan (#4047)", () => {
@@ -166,6 +174,11 @@ it("zeigt „Nachfassen“ nur, solange es geht, und nennt nachgefasste Mails im
   expect(seite(offen)).toMatch(/<button[^>]*>Erneut senden<\/button><button[^>]*>Nachfassen<\/button>/);
   expect(seite(offen)).not.toContain("Nachgefasst");
   expect(seite({ ...offen, canRemind: false })).not.toContain("Nachfassen");
+  // Der geplante Versand (#4062) ersetzt nur den Knopf zum Senden, denn Nachfassen lässt ihn, wie er ist
+  const scheduledMail = { id: "s1", status: "planned", note: null, label: "12.05., 8 Uhr", to: "einkauf@nordwerk.example", schedulerOff: false };
+  const geplant = seite({ ...offen, scheduledMail });
+  expect(geplant).toMatch(/Geplant für 12\.05\., 8 Uhr.*<button[^>]*>Nachfassen<\/button>/s);
+  expect(geplant).not.toContain("Erneut senden");
   expect(seite({ ...offen, mails: [{ ...mail, id: "m2", kind: "nachfassen" }, mail] })).toMatch(/Nachgefasst.*Gesendet/s);
   expect(seite({ ...offen, mails: [{ ...mail, kind: "nachfassen", ok: false, error: "Postfach voll" }] })).toMatch(/Postfach voll.*Fehlgeschlagen/s);
 });

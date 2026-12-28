@@ -47,8 +47,8 @@ describe("Skripte im Laufzeit-Image (laufzeit.ts)", () => {
     ).toBe('import "@speicherstadt/pdf/worker";');
   });
 
-  it("enthält den isolierten Prozess für die Prüfung von PDF-Briefpapier", () => {
-    const pfad = lesen("Containerfile").match(/BRIEFPAPIER_PDF_WORKER_PATH=(\S+)/)?.[1];
+  it.each(["BRIEFPAPIER_PDF_WORKER_PATH", "GIROCODE_WORKER_PATH"])("enthält den isolierten Prozess aus %s", (name) => {
+    const pfad = umgebungDesImages()[name];
     expect(pfad).toBeTruthy();
     expect(SKRIPTE).toContain(imRepo(pfad ?? ""));
   });

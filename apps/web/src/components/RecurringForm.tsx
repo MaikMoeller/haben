@@ -16,6 +16,7 @@ import {
   TAX_TREATMENTS,
   type TaxTreatment,
   befreiungFehlt,
+  type Vertragslaufzeit,
 } from "@haben/core";
 import { land } from "../lib/land.ts";
 import { type FormEvent, type ReactNode, useState } from "react";
@@ -26,6 +27,7 @@ import { kostenstellenDesProfils, type ProfilKostenstellen } from "../lib/marken
 import { gueltigesZahlungsziel, type InvoiceFormat, ZAHLUNGSZIEL_FEHLER } from "../lib/invoice.ts";
 import { useFokusNachSperre } from "../lib/use-fokus-nach-sperre.ts";
 import { useSubmitCheck } from "../lib/use-submit-check.ts";
+import { laufzeitErrors, laufzeitState, laufzeitWerte } from "../lib/vertragslaufzeit.ts";
 import type { ArticleOption } from "./ArticleCombobox.tsx";
 import type { ContactChoice } from "./ContactCombobox.tsx";
 import type { ContactPersonOption } from "./ContactPersonField.tsx";
@@ -72,6 +74,8 @@ export type RecurringValues = {
   letterheadProfileId: string | null;
   /** Ansprechpartner des Kunden (#3465); null = keiner */
   contactPersonId: string | null;
+  /** Laufzeit und Kündigung des Vertrags (#4050), alles freiwillig */
+  laufzeit: Vertragslaufzeit;
 };
 
 /** ID des Formulars: Speichern steht im Seitenkopf (`form`) */
@@ -289,6 +293,7 @@ function vorlageWerte(
     sendByMail: v.mode === "festschreiben" && v.sendByMail,
     letterheadProfileId: v.letterheadProfileId || null,
     contactPersonId: v.contactPersonId || null,
+    laufzeit: laufzeitWerte(v.laufzeit),
   };
 }
 
@@ -302,6 +307,7 @@ function formState({ lines: _lines, recurrence, ...values }: RecurringValues): F
     taxDetails: values.taxDetails ?? null,
     letterheadProfileId: values.letterheadProfileId ?? "",
     contactPersonId: values.contactPersonId ?? "",
+    laufzeit: laufzeitState(values.laufzeit),
     interval: preset ? recurrence : recurrence.endsWith("Y") ? "years" : "months",
     intervalCount: preset ? "" : recurrence.slice(1, -1),
   };
@@ -335,6 +341,7 @@ function recurringErrors(v: FormState, lines: LineState[], taxIssues: string[], 
     term: !validTerm ? ZAHLUNGSZIEL_FEHLER : validDate && !invoiceRecurrenceDueDate(v.nextDate, term, null) ? RECURRING_DUE_DATE_ERROR : null,
     tax: taxIssues[0] ?? null,
     exemption: befreiungFehlt(v.taxTreatment, taxNote),
+    ...laufzeitErrors(v.laufzeit),
   };
 }
 

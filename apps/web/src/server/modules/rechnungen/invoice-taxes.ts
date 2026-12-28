@@ -147,11 +147,31 @@ export async function storeInvoiceTaxes(tx: Tx, invoiceId: string, taxes: TaxRow
   }
 }
 
+/** Kaution je Rechnung (#1664) aus ihren Positionen, bei Storno negativ; Rechnungen ohne Kaution fehlen */
+async function kautionen(ids: string[], q: Db | Tx): Promise<Map<string, number>> {
+  const { invoiceId, net, kaution } = schema.invoiceLines;
+  const rows = await q
+    .select({ invoiceId, summe: sql<number>`sum(${net})::bigint`.mapWith(Number) })
+    .from(schema.invoiceLines)
+    .where(and(inArray(invoiceId, ids), eq(kaution, true)))
+    .groupBy(invoiceId);
+  return new Map(rows.map((r) => [r.invoiceId, r.summe]));
+}
+
 /** Gespeicherte Summen je Rechnung in Euro; Rechnungen ohne Positionen haben leere Summen */
 export async function invoiceTotalsById(ids: string[], q: Db | Tx = db): Promise<Map<string, InvoiceTotals>> {
   if (ids.length === 0) return new Map();
   const rows = await q.select().from(schema.invoiceTaxes).where(inArray(schema.invoiceTaxes.invoiceId, ids));
-  return new Map(ids.map((id) => [id, totalsFromTaxes(rows.filter((r) => r.invoiceId === id))]));
+  const kaution = await kautionen(ids, q);
+  return new Map(
+    ids.map((id) => [
+      id,
+      totalsFromTaxes(
+        rows.filter((r) => r.invoiceId === id),
+        kaution.get(id),
+      ),
+    ]),
+  );
 }
 
 /** Steuerzeile in der Währung der Rechnung: bei Fremdwährung die gespeicherten Originalbeträge */
@@ -160,13 +180,13 @@ const inCurrency = (r: typeof schema.invoiceTaxes.$inferSelect): TaxBreakdown =>
 
 /** Summen in der Währung der Rechnung, wie auf PDF und XML; bei Euro dieselben wie invoiceTotalsById */
 export async function invoiceDocumentTotals(id: string, q: Db | Tx = db): Promise<InvoiceTotals> {
-  const rows = await q.select().from(schema.invoiceTaxes).where(eq(schema.invoiceTaxes.invoiceId, id));
-  return totalsFromTaxes(rows.map(inCurrency));
+  return (await invoiceDocumentTotalsById([id], q)).get(id)!;
 }
 
 /** Summen mehrerer Rechnungen in ihrer jeweiligen Währung, etwa für die Rechnungen zu einem Angebot (#516) */
 export async function invoiceDocumentTotalsById(ids: string[], q: Db | Tx = db): Promise<Map<string, InvoiceTotals>> {
   if (ids.length === 0) return new Map();
   const rows = await q.select().from(schema.invoiceTaxes).where(inArray(schema.invoiceTaxes.invoiceId, ids));
-  return new Map(ids.map((id) => [id, totalsFromTaxes(rows.filter((r) => r.invoiceId === id).map(inCurrency))]));
+  const kaution = await kautionen(ids, q);
+  return new Map(ids.map((id) => [id, totalsFromTaxes(rows.filter((r) => r.invoiceId === id).map(inCurrency), kaution.get(id))]));
 }

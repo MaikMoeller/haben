@@ -10,7 +10,7 @@ import {
   type Cents,
 } from "@haben/core";
 import { formatDate } from "./format.ts";
-import { renderLohnPdf } from "./pdf.ts";
+import { renderBlattPdf } from "./pdf.ts";
 import { printableText } from "./printable-text.ts";
 
 /*
@@ -94,5 +94,5 @@ export function cashBookPdfData(report: CashBookReport) {
 }
 
 export function buildCashBookPdf(report: CashBookReport): Uint8Array {
-  return renderLohnPdf("kassenbuch.typ", cashBookPdfData(report), report.stand, "Kassenbuch", {});
+  return renderBlattPdf("kassenbuch.typ", cashBookPdfData(report), report.stand, "Kassenbuch", {});
 }

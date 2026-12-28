@@ -78,6 +78,18 @@ describe.skipIf(!testDatabaseUrl)("Was „vertrieb“ nicht erfährt (Postgres, 
   const fest = async () => (await invoices.finalizeInvoice(actor, (await entwurf(13_361)).id, kleinunternehmerStand)).id;
   const hole = (id: string) => (fns.getInvoiceDetail as unknown as Fn)({ data: id, context });
 
+  it("bekommt im Rechnungseditor die eigenen Erlöskonten, aber keine Aufwandskonten der Buchhaltung (#1281)", async () => {
+    await sql`delete from own_accounts`;
+    await sql`insert into own_accounts (kontenrahmen, account, name, parent_category, created_by)
+      values ('SKR03', '8410', 'Erlöse Workshops', 'erloese19', 'test-user'), ('SKR03', '4999', 'Abfindung Beispielperson', 'software', 'test-user')`;
+    const neu = await (fns.getNewInvoice as unknown as Fn)({ data: undefined, context });
+    const gespeichert = await hole((await entwurf(10_000)).id);
+    expect(neu.kontext.erloeskonten.map((k: { account: string }) => k.account)).toEqual(["8410"]);
+    for (const antwort of [neu, gespeichert]) expect(JSON.stringify(antwort)).not.toContain("Abfindung Beispielperson");
+    expect(JSON.stringify(gespeichert)).toContain("Erlöse Workshops");
+    await sql`delete from own_accounts`;
+  }, 60_000);
+
   it("verrät über den Korrekturentwurf nicht den ausgebuchten Betrag der festgeschriebenen Rechnung", async () => {
     const rechnung = await fest();
     await bank.writeOff(actor, { kind: "forderungsausfall", invoiceId: rechnung, date: "2026-11-10", amount: 5_000 });

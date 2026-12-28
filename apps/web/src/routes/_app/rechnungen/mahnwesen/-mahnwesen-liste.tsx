@@ -5,12 +5,14 @@ import { MoreActionsMenu } from "../../../../components/MoreActionsMenu.tsx";
 import { NewTabLink } from "../../../../components/NewTabLink.tsx";
 import { formatDate } from "../../../../lib/format.ts";
 import type { getOverdue } from "../../../../server/functions/dunning.ts";
-import { fremdeStufe, fristText, tageText } from "./-mahnung-texte.ts";
+import { fremdeStufe, fristText, ratenWort, tageText } from "./-mahnung-texte.ts";
 
 export type OverdueItem = Awaited<ReturnType<typeof getOverdue>>["items"][number];
 
 /** Die Spalten beider Listen; die letzten zwei füllt der Aufrufer */
 function Row({ invoice, today, last, action }: { invoice: OverdueItem; today: string; last: ReactNode; action: ReactNode }) {
+  // Bei einer Ratenzahlung (#4065) fehlt nur ein Teil des offenen Betrags
+  const { betrag, raten } = invoice.faellig;
   return (
     <div className="table-row dunning-cols">
       <div className="mono small">
@@ -21,10 +23,16 @@ function Row({ invoice, today, last, action }: { invoice: OverdueItem; today: st
       <div>{invoice.customer}</div>
       <div className="small">
         {tageText(daysOverdue(invoice.dueDate, today))}
-        <span className="overdue-word"> überfällig</span>
-        <div className="muted">fällig {formatDate(invoice.dueDate)}</div>
+        {/* In der schmalen Ansicht entfällt die Zeile darunter, die Rate steht dann hier */}
+        <span className="overdue-word"> überfällig{raten && `, ${ratenWort(raten)}`}</span>
+        <div className="muted">
+          {raten && `${ratenWort(raten)}, `}fällig {formatDate(invoice.dueDate)}
+        </div>
       </div>
-      <div className="num">{formatEuro(invoice.open)}</div>
+      <div className="num">
+        {formatEuro(betrag)}
+        {betrag !== invoice.open && <div className="small muted">von {formatEuro(invoice.open)}</div>}
+      </div>
       <div className="small">{last}</div>
       <div className="dunning-actions">{action}</div>
     </div>

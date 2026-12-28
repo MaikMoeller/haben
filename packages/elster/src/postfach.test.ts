@@ -78,6 +78,24 @@ describe("parsePostfachAntwort", () => {
     ]);
   });
 
+  // Erfunden nach SSb ElsterDatenabholung V32 (Kap. 9.3); die Meta-Elemente stehen laut datenabholung_32.xsd in MetaInformationen
+  const diva2 = (meta: string) => `<Elster><Datenabholung version="32"><PostfachAnfrageAntwort>
+  <DatenartBereitstellung name="DivaBescheidESt" anzahltreffer="1"><Bereitstellungen>
+    <Bereitstellung id="X3" groesse="10"><MetaInformationen>${meta}</MetaInformationen></Bereitstellung>
+  </Bereitstellungen></DatenartBereitstellung>
+</PostfachAnfrageAntwort></Datenabholung></Elster>`;
+
+  it.each(["true", "false", ""])("liest aenderungsdokument=„%s“ und die Unterfallart, wie ELSTER sie liefert", (wert) => {
+    const [bereitstellung] = parsePostfachAntwort(diva2(`<Meta name="unterfallart">10</Meta><Meta name="aenderungsdokument">${wert}</Meta>`));
+    expect(bereitstellung).toMatchObject({ unterfallart: "10", aenderungsdokument: wert });
+  });
+
+  it("lässt nicht gelieferte Metadaten weg, statt sie leer zu füllen", () => {
+    const [bereitstellung] = parsePostfachAntwort(diva2(`<Meta name="bescheiddatum">20250630</Meta>`));
+    expect(bereitstellung?.unterfallart).toBeUndefined();
+    expect(bereitstellung?.aenderungsdokument).toBeUndefined();
+  });
+
   it("kommt mit leerer Antwort zurecht", () => {
     expect(parsePostfachAntwort("")).toEqual([]);
     expect(parsePostfachAntwort("<Elster/>")).toEqual([]);

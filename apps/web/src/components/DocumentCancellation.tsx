@@ -4,12 +4,14 @@ import { useServerFn } from "@tanstack/react-start";
 import { useState } from "react";
 import { formatDate } from "../lib/format.ts";
 import { useAction } from "../lib/use-action.ts";
+import { rechargesOnCancellation } from "../lib/weiterberechnung.ts";
 import type { getDocumentDetail } from "../server/functions/documents.ts";
 import { cancelDocumentFn, reenterDocumentFn } from "../server/functions/documents.ts";
 import { Icon } from "./Icon.tsx";
 import { BuchungLink } from "./Ledger.tsx";
 import { NoticeBanner } from "./NoticeBanner.tsx";
 import { ConfirmDialog } from "./ConfirmDialog.tsx";
+import { DatumFeld } from "./DatumFeld.tsx";
 import { Field } from "./Field.tsx";
 
 type Detail = Awaited<ReturnType<typeof getDocumentDetail>>;
@@ -23,8 +25,18 @@ export function DocumentCancellation({ data }: { data: Detail }) {
   const { document: doc, cancellation, reentryId } = data;
   if (doc.replacesDocumentId && !doc.lockedAt) return <ReentryNotice replacesId={doc.replacesDocumentId} />;
   if (!doc.lockedAt) return null;
-  if (cancellation) return <Cancelled documentId={doc.id} cancellation={cancellation} reentryId={reentryId} />;
-  return <CancelForm doc={doc} issues={data.cancellationIssues} date={data.cancellationDate} today={data.today} allocations={data.cancellationAllocations} />;
+  if (cancellation) return <Cancelled documentId={doc.id} cancellation={cancellation} reentryId={reentryId} selfBilling={data.selfBillingNumber !== null} />;
+  return (
+    <CancelForm
+      doc={doc}
+      issues={data.cancellationIssues}
+      date={data.cancellationDate}
+      today={data.today}
+      allocations={data.cancellationAllocations}
+      weiterberechnung={rechargesOnCancellation(data.weiterberechnung?.recharges ?? [])}
+      selfBilling={data.selfBillingNumber !== null}
+    />
+  );
 }
 
 function ReentryNotice({ replacesId }: { replacesId: string }) {
@@ -46,10 +58,13 @@ function Cancelled({
   documentId,
   cancellation,
   reentryId,
+  selfBilling,
 }: {
   documentId: string;
   cancellation: NonNullable<Detail["cancellation"]>;
   reentryId: string | null;
+  /** Selbst ausgestellte Gutschrift (#1208): neu geschrieben statt neu erfasst */
+  selfBilling: boolean;
 }) {
   const navigate = useNavigate();
   const reenter = useServerFn(reenterDocumentFn);
@@ -74,7 +89,11 @@ function Cancelled({
       </div>
       <div className="actions doc-actions">
         <NoticeBanner notice={notice} />
-        {reentryId ? (
+        {selfBilling ? (
+          <Link to="/rechnungen/gutschrift" className="btn btn-primary">
+            Neue Gutschrift
+          </Link>
+        ) : reentryId ? (
           <Link to="/belege/$id" params={{ id: reentryId }} className="btn btn-primary">
             Zur Neuerfassung
           </Link>
@@ -102,24 +121,37 @@ function CancelForm({
   date,
   today,
   allocations,
+  weiterberechnung,
+  selfBilling,
 }: {
   doc: Detail["document"];
   issues: string[];
   date: string | null;
   today: string;
   allocations: Detail["cancellationAllocations"];
+  /** Was mit den Weiterberechnungen des Belegs geschieht (#1519) */
+  weiterberechnung: string | null;
+  selfBilling: boolean;
 }) {
   const router = useRouter();
   const cancel = useServerFn(cancelDocumentFn);
   const { busy, notice, run } = useAction();
   const [confirming, setConfirming] = useState(false);
   const [reason, setReason] = useState("");
+  const [objectedOn, setObjectedOn] = useState("");
+  const [objectionInvalid, setObjectionInvalid] = useState(false);
   if (issues.length > 0) {
     return <p className="small muted">{issues.join(" ")}</p>;
   }
+  // Jedes Öffnen beginnt ohne Widerspruch: Das Feld entsteht neu und meldete ein Datum außerhalb der Grenzen nicht mehr
+  const open = () => {
+    setObjectedOn("");
+    setObjectionInvalid(false);
+    setConfirming(true);
+  };
   const cancelNow = () => {
     void run(async () => {
-      await cancel({ data: { id: doc.id, cancellation: { reason, allocationIds: allocations.map((a) => a.id) } } });
+      await cancel({ data: { id: doc.id, cancellation: { reason, allocationIds: allocations.map((a) => a.id), objectedOn: objectedOn || null } } });
       await router.invalidate();
     });
   };
@@ -130,6 +162,7 @@ function CancelForm({
         title="Beleg stornieren?"
         confirmLabel="Stornieren"
         danger
+        gesperrt={objectionInvalid}
         facts={[
           ...(doc.supplierName ? [{ label: "Lieferant", value: doc.supplierName }] : []),
           ...(doc.documentDate ? [{ label: "Belegdatum", value: formatDate(doc.documentDate) }] : []),
@@ -151,7 +184,32 @@ function CancelForm({
             .
           </p>
         )}
-        <p>{cancellationNotice(date, today)}</p>
+        <p>
+          {objectedOn
+            ? `Haben bucht den Beleg zum ${formatDate(objectedOn)} zurück, dem Tag des Widerspruchs, oder heute, wenn du die Voranmeldung dafür schon abgegeben hast. Der Beleg bleibt festgeschrieben.`
+            : cancellationNotice(date, today)}
+        </p>
+        {weiterberechnung && <p>{weiterberechnung}</p>}
+        {selfBilling && (
+          <>
+            <p>Gib dem Lieferanten Bescheid: Haben schickt ihm nichts.</p>
+            <Field
+              label="Widerspruch des Lieferanten am (optional)"
+              hint="Nur ausfüllen, wenn er der Gutschrift widersprochen hat, nicht bei einem eigenen Fehler."
+            >
+              {(control) => (
+                <DatumFeld
+                  {...control}
+                  value={objectedOn}
+                  min={doc.documentDate ?? undefined}
+                  max={today}
+                  onChange={setObjectedOn}
+                  onUngueltig={setObjectionInvalid}
+                />
+              )}
+            </Field>
+          </>
+        )}
         {allocations.length > 0 && (
           <p>
             Die Bankgegenbuchungen einschließlich Skonto werden zum ursprünglichen Buchungsdatum erfasst. Dadurch können sich die neu berechneten Werte früherer
@@ -166,7 +224,7 @@ function CancelForm({
       </ConfirmDialog>
       <div className="actions doc-actions">
         <NoticeBanner notice={notice} />
-        <button type="button" className="btn btn-danger" onClick={() => setConfirming(true)} disabled={busy}>
+        <button type="button" className="btn btn-danger" onClick={open} disabled={busy}>
           Beleg stornieren
         </button>
       </div>

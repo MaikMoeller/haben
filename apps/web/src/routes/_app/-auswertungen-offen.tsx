@@ -106,7 +106,7 @@ export function OpenTable(props: {
             </thead>
             <tbody>
               {items.map((item) => (
-                <OpenRow key={item.id} item={item} kind={kind} jahr={props.jahr} />
+                <OpenRow key={`${item.id}-${item.rate?.nr ?? 0}`} item={item} kind={kind} jahr={props.jahr} />
               ))}
             </tbody>
           </table>
@@ -139,6 +139,11 @@ export function OpenRow({ item, kind, jahr }: { item: OpenPosition; kind: "invoi
       </th>
       <td className="ellipsis" title={item.party}>
         {item.party}
+        {item.rate && (
+          <div className="small muted">
+            Rate {item.rate.nr} von {item.rate.von}
+          </div>
+        )}
       </td>
       <td>{formatDate(item.date)}</td>
       {jahr != null && <td className={vermerk ? "jahr vorjahr" : "jahr"}>{jahrVonDatum(item.date, einstellung)}</td>}

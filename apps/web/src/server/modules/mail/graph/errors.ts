@@ -1,4 +1,4 @@
-import { MailError } from "../errors.ts";
+import { MailError, MailUnresolvedError } from "../errors.ts";
 
 /** Fehlerkörper von Graph: `{ "error": { "code": "...", "message": "..." } }` */
 function errorBody(text: string): { code?: string; message?: string } {
@@ -16,7 +16,7 @@ function errorBody(text: string): { code?: string; message?: string } {
 /**
  * Deutsche Meldung zu einer Antwort von Graph. Die Zuordnung folgt dem HTTP-Status; die Fehlercodes von Exchange für
  * „Postfach nicht erlaubt“ und „Absender unbekannt“ sind nicht gegen einen echten Tenant geprüft. Code und Anfrage-ID
- * stehen dahinter, damit der Microsoft-Support die Anfrage findet.
+ * stehen dahinter, damit der Microsoft-Support die Anfrage findet. Nach einem 5xx außer 503 kann die Mail schon angenommen sein.
  */
 export function graphError(status: number, text: string, mailbox: string, requestId: string | null): MailError {
   const { code, message } = errorBody(text);
@@ -29,8 +29,10 @@ export function graphError(status: number, text: string, mailbox: string, reques
   else if (status === 404) reason = `Das Postfach ${mailbox} gibt es nicht oder die App sieht es nicht. Prüfe die Absenderadresse und das Feld Postfach.`;
   else if (status === 413) reason = "Die Mail ist für Microsoft 365 zu groß. Verkleinere die Anhänge oder verwende SMTP.";
   else if (status === 429) reason = "Microsoft 365 ist überlastet (zu viele Anfragen). Bitte später erneut versuchen.";
-  else if (status >= 500) reason = `Microsoft 365 ist gerade nicht erreichbar (HTTP ${status}). Bitte später erneut versuchen.`;
+  else if (status === 503) reason = "Microsoft 365 ist gerade nicht erreichbar (HTTP 503). Bitte später erneut versuchen.";
+  else if (status >= 500) reason = `Microsoft 365 hat einen Fehler gemeldet (HTTP ${status}).`;
   else reason = `Microsoft 365 hat den Versand abgelehnt (HTTP ${status}).`;
   const info = [detail, requestId ? `Anfrage-ID ${requestId}` : ""].filter(Boolean).join(", ");
-  return new MailError(info ? `${reason} (${info})` : reason);
+  const meldung = info ? `${reason} (${info})` : reason;
+  return status >= 500 && status !== 503 ? new MailUnresolvedError(meldung) : new MailError(meldung);
 }

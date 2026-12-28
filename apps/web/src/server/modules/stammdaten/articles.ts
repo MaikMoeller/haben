@@ -22,6 +22,8 @@ import { PFLICHTFELDER_MAX, pflichtfeldNameFehler } from "../../../lib/pflichtfe
 import { likePattern, unaccentIlike } from "../../../lib/search.ts";
 import { withActor } from "../../db/actor.ts";
 import { type Db, db, schema, type Tx } from "../../db/index.ts";
+import { removeFiles, unusedFiles } from "../../datei-entfernen.ts";
+import { type ArticleImageChange, checkArticleImage, storeArticleImage } from "./article-image.ts";
 import { contactRoleProblem } from "./contacts.ts";
 import { assertKnownUnit } from "./units.ts";
 
@@ -119,9 +121,15 @@ export async function getArticle(id: string): Promise<Article | null> {
   return row ?? null;
 }
 
-export async function createArticle(actor: string, input: ArticleInput, discounts: CustomerDiscount[] = []): Promise<Article> {
+export async function createArticle(
+  actor: string,
+  input: ArticleInput,
+  discounts: CustomerDiscount[] = [],
+  image?: Exclude<ArticleImageChange, null>,
+): Promise<Article> {
+  if (image) await checkArticleImage(image);
   return withActor(actor, async (tx) => {
-    const row = await insertArticle(tx, input);
+    const row = await insertArticle(tx, input, await storeArticleImage(tx, image));
     if (discounts.length) await saveDiscounts(tx, row, discounts);
     return row;
   });
@@ -150,13 +158,16 @@ function kostenColumns(values: z.output<typeof articlePatchSchema>, before?: Art
   return { arbeitskosten, ...arbeitsanteilColumns(arbeitsanteil) };
 }
 
+/** Bild eines Artikels (article-image.ts); fehlt = wie bisher */
+type ImageColumn = { imageSha256?: string | null };
+
 /** Legt einen Artikel in der laufenden Transaktion an; auch für den CSV-Import */
-export async function insertArticle(tx: Tx, input: ArticleInput): Promise<Article> {
+export async function insertArticle(tx: Tx, input: ArticleInput, image: ImageColumn = {}): Promise<Article> {
   const { arbeitsanteil, ...values } = articleInputSchema.parse(input);
   await assertKnownUnit(values.unit, tx);
   const [row] = await tx
     .insert(schema.articles)
-    .values({ ...values, ...kostenColumns({ ...values, arbeitsanteil }) })
+    .values({ ...values, ...image, ...kostenColumns({ ...values, arbeitsanteil }) })
     .returning();
   return checkRequiredFields(row!);
 }
@@ -168,7 +179,7 @@ async function writeArticle(actor: string, id: string, values: z.output<typeof a
 async function writeArticleInTransaction(
   tx: Tx,
   id: string,
-  { arbeitsanteil, ...values }: z.output<typeof articlePatchSchema>,
+  { arbeitsanteil, ...values }: z.output<typeof articlePatchSchema> & ImageColumn,
   discounts?: CustomerDiscount[],
 ): Promise<Article | null> {
   if (values.unit !== undefined) await assertKnownUnit(values.unit, tx);
@@ -194,12 +205,23 @@ async function writeArticleInTransaction(
   return row;
 }
 
-export async function updateArticle(actor: string, id: string, input: ArticleInput, discounts?: CustomerDiscount[]): Promise<Article> {
-  return withActor(actor, async (tx) => {
-    const row = await writeArticleInTransaction(tx, id, articleInputSchema.parse(input), discounts);
+export async function updateArticle(
+  actor: string,
+  id: string,
+  input: ArticleInput,
+  discounts?: CustomerDiscount[],
+  image?: ArticleImageChange,
+): Promise<Article> {
+  if (image) await checkArticleImage(image);
+  const { row, unused } = await withActor(actor, async (tx) => {
+    const column = await storeArticleImage(tx, image);
+    const [before] = await tx.select({ sha256: schema.articles.imageSha256 }).from(schema.articles).where(eq(schema.articles.id, id)).for("update");
+    const row = await writeArticleInTransaction(tx, id, { ...articleInputSchema.parse(input), ...column }, discounts);
     if (!row) throw new ArticleError("Artikel nicht gefunden.");
-    return row;
+    return { row, unused: before?.sha256 ? await unusedFiles(tx, [before.sha256]) : [] };
   });
+  await removeFiles(unused);
+  return row;
 }
 
 export async function patchArticle(actor: string, id: string, input: z.input<typeof articlePatchSchema>): Promise<Article | null> {

@@ -2,12 +2,12 @@
 // formatiert als JSON über sys.inputs.data; hier wird nichts berechnet.
 
 #let d = json(bytes(sys.inputs.data))
-#import "entwurf.typ": entwurf-vermerk, girocode-feld
+#import "entwurf.typ": entwurf-vermerk, zahlung-mit-codes
 #import "footer-format.typ": footer-wrap, fussspalten, umbrechbar, zellentext, nummernfeld
 #import "text-bloecke.typ": zellenbloecke
 #import "angebot-zeile.typ": angebots-zeile, plan-tabelle
-#import "barrierefreiheit.typ": logo-bild, titel-h1
-#import "raender.typ": satzspiegel
+#import "barrierefreiheit.typ": logo-bild, mit-bild, titel-h1
+#import "raender.typ": anschrift-hub, satzspiegel
 // Pflichtangaben einer GmbH oder UG (§ 35a GmbHG); ohne sie bleibt der Fuß wie bisher. Hier ab Werk als Zeile unter den
 // Spalten, mit look.legalPosition „spalte“ als eigene Spalte daneben, je Angabe eine Zeile
 #let legal = d.at("legal", default: none)
@@ -122,9 +122,9 @@
 
 // Anschriftfeld 45 mm von oben, 85 × 45 mm ab 20 mm von links (DIN 5008 Form B); der Text steht wie Betreff und Tabelle
 // auf der Fluchtlinie 25 mm, im Fenster bleibt links 5 mm Luft
-#place(top + left, dx: spiegel.anschrift, dy: 45mm - 20mm, box(width: 80mm, height: 45mm, {
+#place(top + left, dx: spiegel.anschrift, dy: 45mm - 20mm, box(width: 80mm, height: 45mm, context {
   set block(spacing: 0pt)
-  box(height: 17.7mm, align(bottom, pad(bottom: 2mm, text(size: 7pt, fill: muted, d.senderLine))))
+  box(height: 17.7mm - anschrift-hub(d.recipient), align(bottom, pad(bottom: 2mm, text(size: 7pt, fill: muted, d.senderLine))))
   set par(leading: 0.5em)
   d.recipient.join(linebreak())
 }))
@@ -205,11 +205,12 @@
     let tag = l.at("kindLabel", default: none)
     let discount = l.at("discount", default: none)
     let item = if itemNumbers and not item-spalte { l.at("itemNumber", default: "") } else { "" }
-    let desc = if detail == none and tag == none and discount == none and item == "" { zellentext(l.description) } else {
+    let desc = if (detail, tag, discount, l.at("image", default: none)).all(x => x == none) and item == "" { zellentext(l.description) } else {
       let parts = ()
       if item != "" { parts.push(text(size: 8pt, fill: muted, zellentext(cols.at("itemNumber", default: "Art.-Nr.") + " " + item))) }
       if tag != none { parts.push(medium(text(size: 8pt, fill: muted, zellentext(tag)))) }
       parts.push(if detail == none and tag == none { zellentext(l.description) } else { medium(zellentext(l.description)) })
+      parts = mit-bild(l, parts, 1.4mm)
       if detail != none { parts.push(text(size: 8.5pt, fill: muted, zellenbloecke(l.detailBlocks, footer-wrap, run-style))) }
       if discount != none { parts.push(text(size: 8.5pt, fill: muted, zellentext(discount))) }
       stack(spacing: 1.4mm, ..parts)
@@ -308,13 +309,8 @@
   block(breakable: false, semibold(d.taxNote))
   v(2mm)
 }
-// GiroCode: Banking-App scannen statt abtippen
-#let girocode = girocode-feld(d, muted)
-#if girocode != none {
-  block(breakable: false, grid(columns: (1fr, 24mm), column-gutter: 8mm, align: (left + top, right + top), d.payment, girocode))
-} else if d.payment != none {
-  block(breakable: false, d.payment)
-}
+// GiroCode und Zahlungslink: scannen statt abtippen
+#zahlung-mit-codes(d, d.payment, muted)
 #let signature = d.at("signature", default: none)
 #if signature != none {
   // Empfangsbestätigung auf dem Lieferschein

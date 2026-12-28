@@ -29,8 +29,9 @@ import {
 import { ReadOnlyError, withActor } from "../../db/actor.ts";
 import { db, schema, type Tx } from "../../db/index.ts";
 import { darf, type Rolle } from "../../../lib/rollen.ts";
+import { exportFesthalten } from "./datev-stand.ts";
 import { datevVorgaenge } from "./datev-vorgaenge.ts";
-import { DatevExportError, datevJournal, exportZeilen, zeilenJeBuchung } from "./datev-journal.ts";
+import { DatevExportError, datevJournal, exportZeilen, steuerstapel, zeilenJeBuchung } from "./datev-journal.ts";
 
 /** DATEV-Buchungsstapel eines Jahres für die Steuerberatung */
 
@@ -49,6 +50,8 @@ export const datevNumbersSchema = z.object({
   personenkontenAb: z.optional(z.nullable(z.number().int().min(2000, "Jahr zwischen 2000 und 2100").max(2100, "Jahr zwischen 2000 und 2100"))),
   /** Sammelkreditor für Belege ohne Lieferant (#1439); null = solche Belege lehnt der Export ab, fehlt = unverändert */
   sammelkreditor: z.optional(z.nullable(z.number().int())),
+  /** Personenkonten aus Kunden- und Lieferantennummer vergeben (#4174); fehlt = unverändert */
+  personenkontoAusNummer: z.optional(z.boolean()),
   /** Bestätigt, dass die Änderung schon gebuchte Jahre bis heute betrifft */
   bestaetigt: z.boolean().optional(),
 });
@@ -64,6 +67,7 @@ export async function datevNumbers(now = new Date()) {
     kontenrahmen: company.kontenrahmen,
     personenkontenAb: company.datevPersonenkontenAb,
     sammelkreditor: company.datevSammelkreditor,
+    personenkontoAusNummer: company.datevPersonenkontoAusNummer,
     gebuchteJahre: await gebuchteJahre(),
     /** Jahre mit Storno-Paaren ohne Lieferanten; für die Bestätigung beim ersten Eintragen des Sammelkreditors */
     stornoJahre: await stornoOhneLieferantJahre(),
@@ -104,7 +108,7 @@ const jahreText = (years: number[]) =>
   years.length === 1 ? `den Buchungsstapel für ${years[0]}` : `die Buchungsstapel für ${years.slice(0, -1).join(", ")} und ${years.at(-1)}`;
 
 export async function saveDatevNumbers(actor: string, input: z.input<typeof datevNumbersSchema>, now = new Date()): Promise<void> {
-  const { beraterNr, mandantNr, personenkontenAb, sammelkreditor, bestaetigt } = datevNumbersSchema.parse(input);
+  const { beraterNr, mandantNr, personenkontenAb, sammelkreditor, personenkontoAusNummer, bestaetigt } = datevNumbersSchema.parse(input);
   const bereich = sammelkreditor == null ? null : personenkontoProblem("kreditor", sammelkreditor);
   if (bereich) throw new DatevExportError(bereich, { felder: ["sammelkreditor"] });
   const company = await loadCompany();
@@ -128,6 +132,7 @@ export async function saveDatevNumbers(actor: string, input: z.input<typeof date
         datevMandantNr: mandantNr,
         ...(personenkontenAb === undefined ? {} : { datevPersonenkontenAb: personenkontenAb }),
         ...(sammelkreditor === undefined ? {} : { datevSammelkreditor: sammelkreditor }),
+        ...(personenkontoAusNummer === undefined ? {} : { datevPersonenkontoAusNummer: personenkontoAusNummer }),
       })
       .where(eq(schema.company.id, 1));
   });
@@ -187,16 +192,25 @@ function personenkontenProblem(probleme: string[]): DatevExportError {
   );
 }
 
+/** Liest nur das Journal, ohne Personenkonten zu vergeben oder den Export festzuhalten. */
+export async function datevSteuerVorschau(year: number, zeitraum: string) {
+  const { journal, header } = await grundlage(await loadCompany(), year, new Date(), zeitraum);
+  return steuerstapel(journal, header.kontenrahmen).vorschau;
+}
+
 /** Wer exportiert; festschreiben darf nur eine Rolle mit Zugriff „inhaber“ */
 export interface DatevExporteur {
   id: string;
   role: Rolle;
+  /** Über den Knopf in Haben ausgelöst: Nur dann steht der Stapel danach im Protokoll der Exporte (#4056) */
+  festhalten?: boolean;
 }
 
 /**
  * Mit Personenkonten (Schalter in den Firmendaten) hält der Export fest, welche Nummern er geschrieben hat; ab dann sind
  * sie am Kontakt fest (datev_personenkonten, Trigger in 0172). Neue Nummern festschreiben darf nur der Inhaber; wer nur
  * lesen darf, bekommt den Stapel, solange alle Nummern darin schon festgeschrieben sind, und schreibt dabei nichts (#452).
+ * Lädt ihn der Inhaber über den Knopf, steht ein fertiger Stapel danach im Protokoll der Exporte (datev-stand.ts).
  */
 export async function datevExport(
   year: number,
@@ -204,11 +218,18 @@ export async function datevExport(
   exporteur?: DatevExporteur,
   /** Monat „m3“ oder Quartal „q1“ im Wirtschaftsjahr wie in der Saldenliste; fehlt = das ganze Jahr */
   zeitraum?: string,
+  /** Nur beim Export mit Steuerschlüssel, Stand der angezeigten Ausnahmen. */
+  steuerStand?: string,
 ): Promise<{ bytes: Uint8Array; filename: string; bookings: number; warnings: string[] }> {
   const company = await loadCompany();
   if (!company.datevBeraterNr || !company.datevMandantNr) throw new DatevExportError("Berater- und Mandantennummer fehlen.");
-  const { journal, header, key } = await grundlage(company, year, now, zeitraum);
+  const { journal: original, header, key } = await grundlage(company, year, now, zeitraum);
   const { kontenrahmen } = header;
+  const stapel = steuerStand === undefined ? null : steuerstapel(original, kontenrahmen);
+  if (stapel && stapel.vorschau.stand !== steuerStand) {
+    throw new DatevExportError("Die getrennten Buchungen haben sich geändert. Prüfe die Vorschau erneut.");
+  }
+  const journal = stapel?.entries ?? original;
   let exportEntries: DatevExportEntry[] = journal;
   let verwendet: { rolle: "debitor" | "kreditor"; nummer: number }[] = [];
   if (personenkontenIm(company.datevPersonenkontenAb, year)) {
@@ -233,11 +254,14 @@ export async function datevExport(
     exportEntries = result.entries;
     verwendet = result.verwendet;
   }
-  const { bytes, rows, warnings } = buildDatevBuchungsstapel(
-    { ...header, beraterNr: company.datevBeraterNr, mandantNr: company.datevMandantNr },
-    exportEntries,
-  );
+  const kopf = { ...header, beraterNr: company.datevBeraterNr, mandantNr: company.datevMandantNr };
+  const { bytes, rows, warnings } = buildDatevBuchungsstapel(kopf, exportEntries);
   if (verwendet.length > 0) await festschreiben(exporteur, verwendet, year);
+  await exportFesthalten(
+    exporteur,
+    { periodFrom: header.dateFrom, periodTo: header.dateTo },
+    journal.map((e) => e.id),
+  );
   return { bytes, filename: `EXTF_Buchungsstapel_${key}.csv`, bookings: rows.length, warnings };
 }
 

@@ -15,6 +15,13 @@ export interface AbrufLaufEintrag extends AbrufLaufStamm {
   bezug?: AbrufBezug[];
 }
 
+/** Bezug mit den Konten, die der Lauf nicht geholt hat; ein ganz gelungener Lauf hat keine */
+function bezugMitOffenen({ ergebnis, konten = [], bezug = [] }: AbrufLaufEintrag): AbrufBezug[] {
+  if (ergebnis === "ok" || ergebnis === "nichts_neu") return bezug;
+  const geholt = new Set(bezug.flatMap((b) => (b.art === "konto" ? [b.kontoId] : [])));
+  return [...bezug, ...konten.filter((k) => !geholt.has(k.kontoId)).map(({ kontoId, kontoName }) => ({ art: "konto_offen" as const, kontoId, kontoName }))];
+}
+
 const zahl = (n: number | undefined) => Math.max(0, Math.trunc(n ?? 0));
 
 /**
@@ -37,7 +44,7 @@ export async function schreibeAbrufLauf(actor: string, eintrag: AbrufLaufEintrag
         neueKurse: zahl(eintrag.neueKurse),
         geaenderteKurse: zahl(eintrag.geaenderteKurse),
         meldung: meldung ?? (eintrag.ergebnis === "fehler" ? "Abruf fehlgeschlagen." : eintrag.ergebnis === "teilweise" ? "Teilweise übernommen." : null),
-        bezug: eintrag.bezug ?? [],
+        bezug: bezugMitOffenen(eintrag),
       }),
     );
   } catch (error) {

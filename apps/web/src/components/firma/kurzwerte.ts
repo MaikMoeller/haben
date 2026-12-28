@@ -3,6 +3,8 @@ import { parseEuro } from "@haben/core";
 /** Was in den einklappbaren Abschnitten der Firmendaten gesetzt ist, für die Überschrift (#1253) */
 
 export type Mahngebuehren = Record<"1" | "2" | "3", string>;
+/** Die eingegebenen Tage: Zahlungsfrist in Mahnungen und wann Haben eine Zahlungserinnerung vorbereitet */
+export type Mahnfristen = Record<"deadlineDays" | "reminderAfterDays", string>;
 const STUFEN = ["1", "2", "3"] as const;
 
 /** „Basiszinssatz 2,27 % · Gebühren 0 / 5,00 / 10,00 €“; ohne Angaben „ohne Verzugszinsen · ohne Gebühren“ */

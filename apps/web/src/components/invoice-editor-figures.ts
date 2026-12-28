@@ -8,6 +8,8 @@ import {
   customerNumberProblem,
   documentNumberLengthProblem,
   invoiceDueDate,
+  type KautionBefund,
+  kautionBefund,
   isValidIban,
   issueDateBeforeLastFinalized,
   kleinunternehmerNachWechsel,
@@ -31,7 +33,8 @@ import {
 import { land } from "../lib/land.ts";
 import { deliveryErrors } from "./DeliveryAddressFields.tsx";
 import { formatDate } from "../lib/format.ts";
-import { parseEditorDiscount, parseLine, positionenFehler } from "../lib/editor-lines.ts";
+import { parseEditorDiscount, parseLine, positionenFehler, positionsSchluessel } from "../lib/editor-lines.ts";
+import { mitPassendemErloeskonto } from "../lib/erloeskonten.ts";
 import { pflichtfeldFehler } from "../lib/pflichtfelder-editor.ts";
 import { gueltigesZahlungsziel, invoiceTitle } from "../lib/invoice.ts";
 import type { ContactOption } from "./invoice-editor-types.ts";
@@ -46,7 +49,7 @@ import type { InvoiceEditorState } from "./use-invoice-editor-state.ts";
 /** Gelesene Positionen, gewählte Abschläge und ihre Abzugspositionen, Steuer- und Preisart, Währung, Titel */
 export function editorLines(state: InvoiceEditorState) {
   const { abschlaege, contactId, currency, deducts, keptDeductions, kind, lines, priceMode, quotes, taxTreatment, variant } = state;
-  const parsed = lines.map(parseLine);
+  const parsed = lines.map((line) => mitPassendemErloeskonto(parseLine(line), state.erloeskonten, state));
   const schluss = kind === "rechnung" && variant === "schluss";
   /** Abschlagsrechnungen des gewählten Kunden in derselben Währung (#516); schon gewählte bleiben sichtbar */
   const customerAbschlaege = abschlaege.filter((a) => a.contactId === contactId && a.currency === currency.trim().toUpperCase());
@@ -160,6 +163,7 @@ export function editorPayment(
 ) {
   const {
     correctionBasis,
+    currency,
     discountText,
     editable,
     exemptionReason,
@@ -178,6 +182,7 @@ export function editorPayment(
     skontoRows,
     taxDetails,
     taxTreatment,
+    variant,
   } = state;
   // Skonto nur auf Rechnungen in Euro, die der Kunde bezahlt; nicht auf Storno, Korrektur und Angebot
   const lastschrift = kind === "rechnung" && paymentMethod === "lastschrift";
@@ -186,7 +191,7 @@ export function editorPayment(
   // Skonto kommt bei Überweisung in Euro in Frage.
   const skontoAllowed = kind === "rechnung" && !foreign && paymentMethod === "ueberweisung";
   const skonto = parseSkontoRows(skontoAllowed ? skontoRows : []);
-  const skontoIssue = !skonto.valid ? "Je Stufe einen Satz (z. B. 2) und eine Frist in Tagen angeben." : termValid ? skontoProblem(skonto.stufen, term) : null;
+  const stufenIssue = !skonto.valid ? "Je Stufe einen Satz (z. B. 2) und eine Frist in Tagen angeben." : termValid ? skontoProblem(skonto.stufen, term) : null;
   const parsedDiscount = parseEditorDiscount(discountText, kind === "korrektur");
   const discount = parsedDiscount === "ungültig" ? null : parsedDiscount;
   // Optionale und alternative Positionen zählen nicht zur Summe, auch nicht für den Gesamtrabatt und den Zahlungsplan
@@ -196,6 +201,8 @@ export function editorPayment(
   const previewTotals = previewTotalsOf(counted, grossPrices ? "brutto" : "netto", discountIssue ? null : discount, correctionBasis);
   const previewGross = previewTotals.gross;
   const kindIssue = quote ? quoteLineKindProblem(parsed.map((l, i) => ({ position: i + 1, kind: l.kind }))) : null;
+  const kaution = quote ? null : kautionBefund({ lines: counted, taxTreatment, currency: foreign ? currency : "EUR", variant, skonto: skonto.stufen });
+  const skontoIssue = stufenIssue ?? (kaution?.feld === "skonto" ? `${kaution.text}.` : null);
   const plan = parsePlanRows(quote ? planRows : []);
   const planAmounts = orderRateAmounts(previewTotals, grossPrices ? "brutto" : "netto");
   const planPreview = plan.valid && plan.rows.length > 0 ? planSchedule(plan.rows, planAmounts, grossPrices ? "brutto" : "netto") : [];
@@ -222,7 +229,9 @@ export function editorPayment(
     previewGross,
     previewNet: previewTotals.net,
     previewTaxes: previewTotals.taxes,
+    previewKaution: previewTotals.kaution ?? 0,
     kindIssue,
+    kaution,
     plan,
     planAmounts,
     planIssue,
@@ -240,9 +249,12 @@ export function editorFieldErrors(
   payment: ReturnType<typeof editorPayment>,
 ): Record<string, string | null> {
   const { advanceType, contactId, delivery, issueDate, kind, lines, paidOn, paidVia, quote, serviceFrom, taxTreatment, variant } = state;
-  const { alreadyPaid, skontoIssue, discountIssue, kindIssue, planIssue, taxIssues, taxNote } = payment;
+  const { alreadyPaid, skontoIssue, discountIssue, kaution, kindIssue, planIssue, taxIssues, taxNote } = payment;
+  const kautionAn = (feld: KautionBefund["feld"]) => (kaution?.feld === feld ? `${kaution.text}.` : null);
+  const positionen = positionenFehler(lines);
   return {
-    ...positionenFehler(lines),
+    ...positionen,
+    ...kautionspreisFehler(lines, positionen, kautionAn("position")),
     ...pflichtfelderZumFestschreiben(state),
     issueDate: issueDate ? null : "Wähle das Datum.",
     // Ohne Kunden lässt sich ein Entwurf speichern, aber nicht festschreiben und nicht als PDF ausgeben
@@ -260,11 +272,21 @@ export function editorFieldErrors(
     discount: discountIssue,
     kind: kindIssue,
     plan: planIssue ? "Zahlungsplan" : null,
-    tax: taxIssues[0] ?? null,
+    currency: kautionAn("currency"),
+    tax: taxIssues[0] ?? kautionAn("tax"),
     exemption: befreiungFehlt(taxTreatment, taxNote),
     ...deliveryErrors(delivery),
     ...factoringFieldErrors(state),
   };
+}
+
+/** Was an der Kaution selbst nicht geht, steht an ihrem Einzelpreis, bei mehreren an der ersten ohne Betrag über 0 */
+function kautionspreisFehler(lines: InvoiceEditorState["lines"], positionen: Record<string, string | null>, meldung: string | null) {
+  const kautionen = meldung ? lines.filter((line) => line.kaution) : [];
+  const line = kautionen.find((l) => parseLine(l).unitPrice <= 0) ?? kautionen[0];
+  if (!line) return {};
+  const feld = positionsSchluessel(line.key, "einzelpreis");
+  return { [feld]: positionen[feld] ?? meldung };
 }
 
 /** Fehlende Pflichtfelder der Artikel (#1142): Speichern, Kopieren und Entwurfs-PDF gehen ohne sie, Festschreiben nicht */

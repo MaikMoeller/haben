@@ -109,6 +109,15 @@ describe("Vorlagegrundlagen (#3298)", () => {
     expect(filterBelege(belege, "gebucht").map((d) => d.id)).toEqual(["gebucht", "wartend"]);
   });
 
+  it("filterBelege: „Abzurechnen“ zeigt nur Belege mit offener Weiterberechnung (#1519)", () => {
+    const mitWeiterberechnung = [
+      { id: "offen", status: "gebucht" as const, weiterberechnungOffen: true },
+      { id: "abgerechnet", status: "gebucht" as const, weiterberechnungOffen: false },
+    ];
+    expect(filterBelege(mitWeiterberechnung, "weiterberechnung-offen").map((d) => d.id)).toEqual(["offen"]);
+    expect(filterBelege(belege, "weiterberechnung-offen")).toEqual([]);
+  });
+
   it("Kein Beleg zählt nicht, was abgelegt oder in Vorlage ist", () => {
     const mitBeilage = [
       { id: "agb", status: "neu" as const, keinBeleg: true },

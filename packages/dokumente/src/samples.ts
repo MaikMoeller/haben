@@ -55,7 +55,7 @@ interface SampleOptions {
   format?: InvoiceFormat;
   number?: string;
   buyer?: Buyer;
-  lines?: (InvoiceLineInput & { discount?: Discount; deductionOf?: string })[];
+  lines?: (InvoiceLineInput & { discount?: Discount; deductionOf?: string; kaution?: boolean })[];
   /** Gesamtrabatt; bei Storno und Korrektur mit umgekehrtem Vorzeichen übernommen */
   discount?: Discount;
   intro?: string;
@@ -103,6 +103,7 @@ export function sampleDocument(options: SampleOptions = {}): InvoiceDocument {
       net: lineNets[index]!,
       ...(line.discount ? { discount: line.discount } : {}),
       ...(line.deductionOf ? { deductionOf: line.deductionOf } : {}),
+      ...(line.kaution ? { kaution: true } : {}),
     })),
     totals,
     ...(discount ? { discount } : {}),

@@ -55,6 +55,20 @@ describe("Eingang über dem offenen Betrag einer Rechnung (#2333)", () => {
   });
 });
 
+describe("Rest einer Zahlung auf einen Beleg (#1895)", () => {
+  const beleg = (open: number) => ({ ...rechnung(), type: "document", open }) as Posten;
+
+  it("bietet erhaltenes Skonto und den Nachlass eines Dritten an", () => {
+    const angebot = restAngebot(beleg(-31_900), zahlung(-29_400), geschaeft);
+    expect([angebot.rest, angebot.restKinds]).toEqual([-2_500, ["skontoErhalten", "nachlassDritter"]]);
+  });
+
+  it("nicht bei genauer Zahlung und nicht bei der Erstattung einer Gutschrift", () => {
+    expect(restAngebot(beleg(-31_900), zahlung(-31_900), geschaeft).restKinds).toEqual([]);
+    expect(restAngebot(beleg(11_900), zahlung(10_000), geschaeft).restKinds).toEqual([]);
+  });
+});
+
 describe("Zuordnung einer Überzahlung in der Liste (#2333)", () => {
   const zeile = (amount: number, overpaymentId: string | null, ueberzahlungVom: string | null) =>
     ({ kind: "ueberzahlung", amount, overpaymentId, ueberzahlungVom }) as Allocation;

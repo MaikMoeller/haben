@@ -8,6 +8,7 @@ import {
   beschlussStand,
   bilanzVermerkeFuer,
   ebilanzOverview,
+  eroeffnungsbilanzStand,
   hinterlegungStand,
   nimmAbschlussVermerkZurueck,
   restlaufzeitenAnsicht,
@@ -35,13 +36,14 @@ export const getJahresabschluss = createServerFn({ method: "GET" })
   .validator(yearSchema)
   .handler(async ({ data }) => {
     const now = today();
-    const [abschluss, ebilanz, steuern, certificate, hinterlegung, restlaufzeiten] = await Promise.all([
+    const [abschluss, ebilanz, steuern, certificate, hinterlegung, restlaufzeiten, eroeffnungsbilanz] = await Promise.all([
       jahresabschluss(data, now),
       ebilanzOverview(data, now),
       kapgSteuernJahr(data),
       loadActiveCertificate(),
       hinterlegungStand(data, now),
       restlaufzeitenAnsicht(data),
+      eroeffnungsbilanzStand(data),
     ]);
     const vermerke = abschluss.bilanzierend ? (await bilanzVermerkeFuer(data, abschluss.kontenrahmen)).jahr : [];
     return {
@@ -50,6 +52,7 @@ export const getJahresabschluss = createServerFn({ method: "GET" })
       beschluss: abschluss.bilanzierend && abschluss.rechtsform === "gmbh" ? await beschlussStand(data) : null,
       vermerke,
       restlaufzeiten,
+      eroeffnungsbilanz,
       ebilanz,
       hinterlegung,
       steuern,

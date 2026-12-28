@@ -1,3 +1,4 @@
+import { ARTIKELBILD_BYTES } from "@haben/core";
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import {
@@ -28,12 +29,25 @@ export const getArticleDiscounts = createServerFn({ method: "GET" })
 
 export const saveArticle = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
-  .validator(z.object({ id: z.uuid().nullable(), article: articleInputSchema, discounts: customerDiscountsSchema.optional() }))
+  .validator(
+    z.object({
+      id: z.uuid().nullable(),
+      article: articleInputSchema,
+      discounts: customerDiscountsSchema.optional(),
+      /** Neues Bild als Base64 (#3342); null löscht es, fehlt = bleibt */
+      image: z
+        .string()
+        .max(Math.ceil((ARTIKELBILD_BYTES * 4) / 3) + 16)
+        .nullable()
+        .optional(),
+    }),
+  )
   .handler(async ({ data, context }) => {
+    const image = typeof data.image === "string" ? new Uint8Array(Buffer.from(data.image, "base64")) : data.image;
     const row = data.id
-      ? await updateArticle(context.user.id, data.id, data.article, data.discounts)
-      : await createArticle(context.user.id, data.article, data.discounts);
-    return { id: row.id };
+      ? await updateArticle(context.user.id, data.id, data.article, data.discounts, image)
+      : await createArticle(context.user.id, data.article, data.discounts, image ?? undefined);
+    return { id: row.id, imageSha256: row.imageSha256 };
   });
 
 export const archiveArticle = createServerFn({ method: "POST" })

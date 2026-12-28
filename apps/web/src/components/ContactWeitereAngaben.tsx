@@ -10,6 +10,7 @@ import { Field } from "./Field.tsx";
 import { Select } from "./Select.tsx";
 import { parseSkontoRows, SkontoFields, type SkontoRow } from "./SkontoFields.tsx";
 import { ContactPersonenkonten, type PersonenkontenStand, personenkontenKurz, personenkontoEingaben } from "./ContactPersonenkonten.tsx";
+import { ContactZahlungserinnerung } from "./ContactZahlungserinnerung.tsx";
 import { WeitereAngaben } from "./WeitereAngaben.tsx";
 
 /** Markenprofil zur Auswahl am Kontakt (#245) */
@@ -39,6 +40,8 @@ export interface KontaktWeitereWerte {
   markenprofil?: string;
   /** Umsatzsteuer-Vorgabe (#2512), wie steuerVorgabeKurz sie nennt; leer = wie in den Einstellungen */
   steuer?: string;
+  /** Zahlungserinnerungen vorbereiten (#4064); fehlt = kein Kunde */
+  erinnerungen?: boolean;
   /** Vermerk zur E-Rechnung eines Lieferanten (#4058), wie eRechnungKurz ihn nennt; leer = nichts vermerkt, fehlt = kein Lieferant */
   eRechnung?: string;
 }
@@ -86,12 +89,15 @@ export function kontaktWeitereKurz(werte: KontaktWeitereWerte): string {
     skonto,
     werte.bankverbindung && `Zahlungskonto ${werte.bankverbindung}`,
     werte.markenprofil && `Markenprofil ${werte.markenprofil}`,
+    werte.erinnerungen && "Zahlungserinnerungen vorbereiten",
     werte.eRechnung,
   ]
     .filter(Boolean)
     .join(" · ");
   const felder = "optional: DATEV-Konten, Zahlungsziel, Skonto, Stundensatz, Leitweg-ID, Unsere Lieferantennummer, Umsatzsteuer, Rechnungsformat";
-  return gesetzt || (werte.eRechnung === undefined ? felder : `${felder}, E-Rechnung`);
+  return (
+    gesetzt || [felder, werte.erinnerungen !== undefined && "Zahlungserinnerungen", werte.eRechnung !== undefined && "E-Rechnung"].filter(Boolean).join(", ")
+  );
 }
 
 /** Die Felder im Bereich, benannt wie im Formular und in `contactSchema`; ein Fehler nennt sie in `felder` (UserError, Pfad der Zod-Prüfung) */
@@ -182,9 +188,10 @@ export function ContactWeitereAngaben({
   const markenprofil = markenprofile.find((p) => p.id === letterheadProfileId && !p.isDefault)?.name ?? "";
   const [steuer, setSteuer] = useState<SteuerVorgabe>({ taxTreatment: initial.taxTreatment ?? "", taxExemption: initial.taxExemption ?? null });
   const [vermerk, setVermerk] = useState(initial.eInvoiceExemption ?? null);
-  const istLieferant = personenkonten.rollen.kreditor;
+  const [erinnerungen, setErinnerungen] = useState(initial.paymentReminders ?? false);
+  const { debitor: istKunde, kreditor: istLieferant } = personenkonten.rollen;
   const kurz = kontaktWeitereKurz({
-    ...personenkontenKurz(initial, nummern, personenkonten.rollen),
+    ...personenkontenKurz(initial, nummern, personenkonten),
     hourlyRate,
     leitwegId,
     unsereLieferantennummer,
@@ -195,6 +202,7 @@ export function ContactWeitereAngaben({
     bankverbindung,
     markenprofil,
     steuer: steuerVorgabeKurz(steuer.taxTreatment, kleinunternehmer),
+    ...(istKunde ? { erinnerungen } : {}),
     ...(istLieferant ? { eRechnung: eRechnungKurz(vermerk) } : {}),
   });
   return (
@@ -256,6 +264,7 @@ export function ContactWeitereAngaben({
           onChange={setBankverbindungId}
         />
         <MarkenprofilVorgabeFeld markenprofile={markenprofile} value={letterheadProfileId} onChange={gemeldet(setLetterheadProfileId, melden)} />
+        {istKunde && <ContactZahlungserinnerung value={erinnerungen} onChange={setErinnerungen} />}
         {istLieferant && <ContactERechnung value={vermerk} onChange={setVermerk} />}
       </WeitereAngaben>
       {/* Außerhalb des Bereichs, damit der Hinweis nach dem Speichern auch zugeklappt da steht */}

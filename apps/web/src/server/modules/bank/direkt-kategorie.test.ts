@@ -747,7 +747,7 @@ describe.skipIf(!testDatabaseUrl)("Direkt buchen mit Kategorie und Steuersatz (P
     },
   );
 
-  it("lehnt ein eigenes Konto mit Klartext ab: fremde Kategorie, archiviert, fremder Kontenrahmen, Einnahme, Aufladung", async () => {
+  it("lehnt ein eigenes Konto mit Klartext ab: fremde Kategorie, archiviert, fremder Kontenrahmen, fremder Steuersatz, Aufladung", async () => {
     await firma("SKR03", "ist");
     await sql`delete from own_accounts`;
     const konto = async (account: string, category: string) =>
@@ -763,7 +763,7 @@ describe.skipIf(!testDatabaseUrl)("Direkt buchen mit Kategorie und Steuersatz (P
     const [fremderRahmen] = await sql<{ id: string }[]>`
       insert into own_accounts (kontenrahmen, account, name, parent_category, created_by)
       values ('SKR04', '6950', 'Fremder Rahmen', 'telefon', 'test-user') returning id`;
-    const einnahmeKonto = await konto("4990", "erloese");
+    const erloese7 = await konto("8302", "erloese7");
     await bank.importStatement(
       actor,
       dkbCsv([
@@ -803,9 +803,9 @@ describe.skipIf(!testDatabaseUrl)("Direkt buchen mit Kategorie und Steuersatz (P
         kind: "kategorie",
         transactionId: einnahme,
         amount: 119_00,
-        kategorie: { kategorie: "erloese", steuersatz: 1900, ownAccountId: einnahmeKonto },
+        kategorie: { kategorie: "erloese", steuersatz: 1900, ownAccountId: erloese7 },
       }),
-    ).rejects.toThrow(/nur bei Ausgaben/);
+    ).rejects.toThrow(/Elternkategorie/);
     // Die Aufladung lehnt die ID ab, bevor sie zur Angabe wird — abgelehnt, nicht still ignoriert
     await expect(
       bank.allocate(actor, {

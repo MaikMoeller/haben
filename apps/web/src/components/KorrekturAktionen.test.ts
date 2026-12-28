@@ -4,7 +4,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { KorrekturAktionen } from "./KorrekturAktionen.tsx";
 
-const render = ({ busy = false, schlussrechnung = false, problem = "", art = null as Belegart } = {}) =>
+const render = ({ busy = false, schlussrechnung = false, problem = "", gesperrt = null as string | null, art = null as Belegart } = {}) =>
   renderToStaticMarkup(
     createElement(KorrekturAktionen, {
       art,
@@ -12,6 +12,7 @@ const render = ({ busy = false, schlussrechnung = false, problem = "", art = nul
       positionen: [],
       waehrung: "EUR",
       preise: "netto",
+      gesperrt,
       rest: schlussrechnung ? { gross: 70000, problem: problem || null } : null,
       onCancel: () => {},
       onCorrect: () => {},
@@ -39,6 +40,13 @@ describe("Korrigieren einer festgeschriebenen Rechnung", () => {
     // Das Papierstorno einer Schlussrechnung im Bilanzverfahren und einer Anzahlungsanforderung bucht nichts (advance-invoice.ts)
     expect(knopf(html, "Stornieren").text).not.toMatch(/gebucht/);
     expect(knopf(html, "Rechnungskorrektur anlegen").text).toMatch(/^Mindert den Betrag.*unbezahlte Rechnung ganz aufzuheben.*Storno/);
+  });
+
+  it("sperrt die Korrektur mit Grund, das Storno bleibt frei (#1664)", () => {
+    const html = render({ gesperrt: "Noch nicht möglich." });
+    expect(html).toMatch(/<button[^>]* disabled=""[^>]*>Rechnungskorrektur anlegen/);
+    expect(knopf(html, "Rechnungskorrektur anlegen").text).toBe("Noch nicht möglich.");
+    expect(html).not.toMatch(/<button[^>]* disabled=""[^>]*>Stornieren/);
   });
 
   it("nennt eine erhaltene Gutschrift auch in den Erklärungen (#3744)", () => {

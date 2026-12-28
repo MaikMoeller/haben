@@ -77,7 +77,7 @@ export function sheetLines<L extends InvoiceDocumentLine>(
       ...belegText("detail", line.detail),
       quantity: t.quantity(line.quantity, line.unit),
       unitPrice: line.hidePrice ? "" : t.money(line.unitPrice),
-      rate: TAX_TREATMENTS[treatment].showsVat ? t.rate(line.taxRate) : "–",
+      rate: TAX_TREATMENTS[treatment].showsVat && !line.kaution ? t.rate(line.taxRate) : "–",
       net: line.hidePrice ? "" : t.money(columnAmount(line, gross)),
       discount: line.hidePrice ? null : lineDiscountText(line, t),
       ...textAfterFields(line),

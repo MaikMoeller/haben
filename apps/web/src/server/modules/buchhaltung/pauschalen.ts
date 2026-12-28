@@ -1,13 +1,13 @@
 import { isEinzelunternehmen, kalenderjahrZeitraum } from "@haben/core";
 import { PauschaleError, prepare } from "./pauschalen-vorbereiten.ts";
-import { ACCOUNTS, auslandsorte, homeofficeSatz, PAUSCHALE_KONTEN, type Cents, type Kontenrahmen, type PauschaleArt, type PostingLine } from "@haben/core";
+import { ACCOUNTS, auslandsorte, homeofficeSatz, PAUSCHALE_KONTEN, type Cents, type PauschaleArt } from "@haben/core";
 import { and, asc, eq, getTableColumns, gte, lt, sql } from "drizzle-orm";
 import { z } from "zod";
 import { withActor } from "../../db/actor.ts";
-import { reverseLinesIn } from "./gegenbuchung.ts";
+import { postReversalOf } from "./gegenbuchung.ts";
 import { loadCostCenterCodes, type CostCenterCodes } from "../kostenstellen/index.ts";
 import { openBooks, post } from "./ledger.ts";
-import { tagespauschaleAusschlussAus } from "./pauschalen-ausschluss.ts";
+import { kost1DerPauschale, tagespauschaleAusschlussAus } from "./pauschalen-ausschluss.ts";
 import { db, schema, type Tx } from "../../db/index.ts";
 
 /**
@@ -111,41 +111,6 @@ async function postEntry(
   });
 }
 
-/**
- * Gegenbuchung mit den Konten der ursprünglichen Buchung: Eine Homeoffice-Pauschale von vor #2015 steht auf dem Konto des
- * Arbeitszimmers, ihr Storno bucht dorthin zurück und nicht auf das heutige Konto
- */
-async function postReversal(tx: Tx, input: { id: string; text: string; buchung: typeof schema.journalEntries.$inferSelect }): Promise<string> {
-  const books = await pauschalenBuecher(tx);
-  const { buchung } = input;
-  const zeilen = await tx
-    .select({
-      account: schema.journalLines.account,
-      debit: schema.journalLines.debit,
-      credit: schema.journalLines.credit,
-      taxCode: schema.journalLines.taxCode,
-      basis: schema.journalLines.basis,
-      kost1: schema.journalLines.kost1,
-      kost2: schema.journalLines.kost2,
-    })
-    .from(schema.journalLines)
-    .where(eq(schema.journalLines.entryId, buchung.id));
-  return post(tx, books, {
-    date: buchung.date,
-    description: input.text,
-    // Die Herkunft der aufgehobenen Buchung: Eine Gegenbuchung mit "pauschale" würde bei der Jahrespauschale zu 4287
-    // umgebogen und minderte dort die Tagespauschale, während der Ursprung in E6003101 stehen bliebe
-    sourceType: buchung.sourceType as typeof schema.journalEntries.$inferInsert.sourceType,
-    sourceId: input.id,
-    reversesId: buchung.id,
-    lines: reverseLinesIn(
-      buchung.kontenrahmen as Kontenrahmen,
-      books.kontenrahmen,
-      zeilen.map((l) => ({ ...l, taxCode: l.taxCode as PostingLine["taxCode"] })),
-    ),
-  });
-}
-
 /** Trägt eine Pauschale ein und bucht sie */
 export async function createPauschale(actor: string, input: PauschaleInput, today: string): Promise<Pauschale> {
   const parsed = pauschaleInputSchema.parse(input);
@@ -171,10 +136,10 @@ export async function reversePauschale(actor: string, id: string): Promise<void>
     if (!original || original.reversesId) throw new PauschaleError("Pauschale nicht gefunden.");
     const [already] = await tx.select({ id: schema.pauschalen.id }).from(schema.pauschalen).where(eq(schema.pauschalen.reversesId, id));
     if (already) throw new PauschaleError("Die Pauschale ist bereits storniert.");
-    const [entry] = await tx.select().from(schema.journalEntries).where(eq(schema.journalEntries.id, original.journalEntryId));
-    if (!entry) throw new PauschaleError("Die Buchung der Pauschale fehlt.");
     const reversalId = crypto.randomUUID();
-    const journalEntryId = await postReversal(tx, { id: reversalId, text: `Storno: ${entry.description}`, buchung: entry });
+    // Mit der Herkunft der aufgehobenen Buchung: Eine Gegenbuchung mit „pauschale“ würde bei der Jahrespauschale zu 4287
+    // umgebogen und minderte dort die Tagespauschale, während der Ursprung in E6003101 stehen bliebe
+    const journalEntryId = await postReversalOf(tx, await pauschalenBuecher(tx), original.journalEntryId, reversalId);
     await tx.insert(schema.pauschalen).values({
       id: reversalId,
       art: original.art,
@@ -190,12 +155,8 @@ export async function reversePauschale(actor: string, id: string): Promise<void>
 
 /** Pauschalen eines Jahres, neueste zuerst, mit Summen je Art, den Homeoffice-Tagen und den Auslandssätzen des Jahres */
 export async function listPauschalen(year: number) {
-  // Die KOST1 steht nur an der Aufwandszeile der Buchung (die Einlage trägt keine), wie bei Direktbuchung und Bareinnahme
-  const kost1 = sql<
-    string | null
-  >`(select l.kost1 from journal_lines l where l.entry_id = ${schema.pauschalen.journalEntryId} and l.kost1 is not null limit 1)`;
   const rows = await db
-    .select({ ...getTableColumns(schema.pauschalen), kost1 })
+    .select({ ...getTableColumns(schema.pauschalen), kost1: kost1DerPauschale() })
     .from(schema.pauschalen)
     .where(and(gte(schema.pauschalen.date, kalenderjahrZeitraum(year).von), lt(schema.pauschalen.date, kalenderjahrZeitraum(year + 1).von)))
     .orderBy(asc(schema.pauschalen.date), asc(schema.pauschalen.createdAt));

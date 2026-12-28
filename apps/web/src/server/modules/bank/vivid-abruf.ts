@@ -11,7 +11,7 @@ import {
 } from "@haben/import";
 import { eq } from "drizzle-orm";
 import { abgedecktBis } from "./andere-importe.ts";
-import { kontenOhneAbruf } from "./konto-stilllegen.ts";
+import { abzurufendeKonten, kontenOhneAbruf } from "./konto-stilllegen.ts";
 import { zuordnenNachImport } from "./auto-zuordnung.ts";
 import { abrufLaeuft, einzelnerAbruf } from "./abruf-sperre.ts";
 import { BankError } from "./bank-error.ts";
@@ -72,9 +72,10 @@ export function vividAbrufen(actor: string, id: string, now = new Date(), einlei
   return einzelnerAbruf(id, async () => {
     const [connection] = await db.select().from(schema.vividConnections).where(eq(schema.vividConnections.id, id));
     if (!connection) throw new BankError("Verbindung nicht gefunden.");
+    const konten = await abzurufendeKonten(connection.accounts);
     const ergebnis = await mitAbrufprotokoll<VividLaufErgebnis>(
       actor,
-      { anbieter: "bank", verbindungId: id, verbindungName: "Vivid", ausloeser },
+      { anbieter: "bank", verbindungId: id, verbindungName: "Vivid", ausloeser, konten },
       () => vividAbrufenMitVerbindung(actor, connection, id, now, einleitung),
       (result) => ({
         ...bewerteUmsatzlauf({

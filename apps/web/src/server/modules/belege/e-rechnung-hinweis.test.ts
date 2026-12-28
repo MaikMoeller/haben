@@ -80,8 +80,13 @@ describe.skipIf(!testDatabaseUrl)("E-Rechnung am Beleg (Postgres, #4058)", () =>
   const istE = async (id: string) => (await angaben(id)).eRechnung;
 
   it("ein ZUGFeRD-PDF bleibt eine E-Rechnung, auch wenn die KI es zweimal neu ausliest", async () => {
-    const { id } = await documents.uploadDocument(actor, { bytes: await zugferd("BS-2027-031"), filename: "schmidt.pdf" });
-    expect(istERechnung((await documents.getDocument(id))!.document)).toBe(true);
+    const bytes = await zugferd("BS-2027-031");
+    const { girocodeLesen } = await import("./girocode-lesen.ts");
+    expect(await girocodeLesen(bytes, "pdf")).toMatchObject({ iban: "DE89370400440532013000" });
+    const { id } = await documents.uploadDocument(actor, { bytes, filename: "schmidt.pdf" });
+    const doc = (await documents.getDocument(id))!.document;
+    expect(istERechnung(doc)).toBe(true);
+    expect(doc.extraction).not.toHaveProperty("girocode");
 
     const extraction = await import("./extraction.ts");
     ai.enabled = true;

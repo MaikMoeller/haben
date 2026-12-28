@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { EINGEBAUTE_LAYOUTS, layoutVorlagen, layoutVarianten } from "@haben/core";
 import { describe, expect, it } from "vitest";
-import { BEISPIEL_PNG, layoutBeispiele } from "./layout-beispiele.ts";
+import { BEISPIEL_DATEIEN, BEISPIEL_PNG, layoutBeispiele } from "./layout-beispiele.ts";
 import { layoutAnleitung } from "./layout-anleitung.ts";
 import { fehlendeAngaben, ungenutztePflichtfelder } from "./layout-pflicht.ts";
 import { LAYOUT_PFLICHTFELDER, layoutJsonSchema } from "./layout-schema.ts";
@@ -17,7 +17,7 @@ const templates = join(PACKAGE_DIR, "templates");
 
 function seiten(template: string, data: object): string[] {
   const typst = getCompiler();
-  const dateien = ["logo.png", "briefpapier.png"].map((datei) => join(templates, datei));
+  const dateien = BEISPIEL_DATEIEN.map((datei) => join(templates, datei));
   for (const datei of dateien) typst.mapShadow(datei, Buffer.from(BEISPIEL_PNG));
   const ordner = mkdtempSync(join(tmpdir(), "haben-pflicht-"));
   try {

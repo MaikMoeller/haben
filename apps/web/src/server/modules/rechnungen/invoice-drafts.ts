@@ -1,4 +1,5 @@
 import {
+  KAUTION_IN_KORREKTUR,
   arbeitskostenFelder,
   computeInvoice,
   discountColumns,
@@ -49,6 +50,7 @@ import { lineRows } from "./draft-line-rows.ts";
 import { deliveryAddressColumn } from "./delivery-address.ts";
 import { referenceColumns } from "./order-references.ts";
 import { assertQuotesLocked, checkQuote, lockQuotes, quotesTouching, syncQuoteBilling } from "./quote-billing.ts";
+import { pruefeErloeskonten } from "./rechnungs-erloeskonten.ts";
 import { positionenMitVorgabe, pruefeKostenstellenDesEntwurfs } from "./rechnungs-kostenstellen.ts";
 import { outgoingTaxColumns } from "./tax-details.ts";
 
@@ -74,11 +76,13 @@ export const lineInputOf = (line: InvoiceLine): LineInput => ({
   taxRate: line.taxRate as 1900 | 700 | 0,
   kost1Id: line.kost1Id,
   kost2Id: line.kost2Id,
+  ownAccountId: line.ownAccountId,
   discount: discountFromColumns(line.discountPercent, line.discountAmount),
   ...arbeitskostenFelder(line),
   ...lineLayout(line),
   confirmationPosition: line.confirmationPosition,
   deliveryNoteId: line.deliveryNoteId,
+  kaution: line.kaution ?? false,
 });
 
 /** Positionen und Steuerzeilen eines Entwurfs speichern, wie sie draftValues berechnet hat */
@@ -108,6 +112,7 @@ function draftValues(
   kind = "rechnung",
   basis?: CorrectionBasis,
 ) {
+  if (kind === "korrektur" && lines.some((line) => line.kaution)) throw new InvoiceError(`${KAUTION_IN_KORREKTUR}.`);
   const priceMode = effectivePriceMode(input);
   const own = computeInvoice(lines, priceMode, input.discount ?? null);
   // Gebucht wird in Euro: bei Fremdwährung je Satz mit dem Kurs umgerechnet
@@ -117,7 +122,8 @@ function draftValues(
   if (rate.currency !== "EUR" && taxes.some((t) => Math.abs(t.base) > MAX_EURO_CENTS || Math.abs(t.tax) > MAX_EURO_CENTS)) {
     throw new InvoiceError("Der umgerechnete Betrag ist zu groß. Stimmt der Kurs (1 EUR = … Fremdwährung)?");
   }
-  const totals = totalsFromTaxes(taxes);
+  // Eine Kaution gibt es nur in Euro (kautionProblem), sie braucht keinen Kurs
+  const totals = totalsFromTaxes(taxes, own.totals.kaution);
   const payment = paymentColumns(input, kind);
   const factoring = input.factoring ? factoringSchema.safeParse(input.factoring) : null;
   if (factoring) {
@@ -239,6 +245,7 @@ export async function insertDraft(tx: Tx, draft: DraftInput, extra: DraftExtra =
     ? await kontoDerRechnung(tx, extra.correctsId)
     : await entwurfsBankverbindung(tx, values, input.bankverbindungId, null);
   await pruefeKostenstellenDesEntwurfs(tx, input, lines, extra.correctsId ?? input.replacesInvoiceId ?? null);
+  await pruefeErloeskonten(tx, input, lines, extra.correctsId ?? input.replacesInvoiceId ?? null);
   const columns = await withExternalSequence(tx, extra);
   const [invoice] = await tx
     .insert(schema.invoices)
@@ -330,6 +337,7 @@ export async function updateDraft(actor: string, id: string, proposed: DraftInpu
     const keepsPlanRow = values.variant === "abschlag" && values.quoteId === draft.quoteId;
     const bankverbindungId = await entwurfsBankverbindung(tx, values, input.bankverbindungId, draft);
     await pruefeKostenstellenDesEntwurfs(tx, input, lines, (apiAenderung && replacesInvoiceId) || id);
+    await pruefeErloeskonten(tx, input, lines, (apiAenderung && replacesInvoiceId) || id);
     const [updated] = await tx
       .update(schema.invoices)
       .set({ ...values, bankverbindungId, letterheadProfileId, replacesInvoiceId, ...(keepsPlanRow ? {} : { paymentPlanRow: null }) })

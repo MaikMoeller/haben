@@ -46,7 +46,7 @@ Anders als die EÜR zählt die BWA nicht abziehbare Ausgaben (30 % der Bewirtung
 
 Ein Klick auf eine Zeile mit Beträgen zeigt darunter, was darin steht: die Zahlungen mit Datum, Betrag und Link zur Rechnung oder zum Beleg, die Abschreibungen je Anlage. Die Kontonummer führt zum Kontenblatt; das zeigt die Buchungen nach Buchungsdatum, nicht nach Zahlung.
 
-Mit einem Vergleich steht darüber „Warum?“: die Abweichung der Zeile nach Kontakt (Kunde der Rechnung bzw. Lieferant des Belegs), bei Abschreibungen und Privatnutzung nach Anlage bzw. Fahrzeug, die fünf größten einzeln, der Rest als „übrige“. Zusammen ergeben sie genau die Abweichung der Zeile. **neu** heißt: im Vergleich keine Zahlung mit dem Kontakt, **weggefallen**: jetzt keine, sonst **gestiegen** oder **gesunken**. Die Spalte „Vorgänge“ zeigt Anzahl und Betrag je Zahlung („3 × 240,00 € statt 1 × 90,00 €“). Vorgänge ohne Kontakt stehen beim Kontakt mit gleichem Namen oder gleicher USt-IdNr., sonst unter „Ohne Kontakt“.
+Mit einem Vergleich steht darüber „Warum?“: die Abweichung der Zeile nach Kontakt (Kunde der Rechnung bzw. Lieferant des Belegs), bei Abschreibungen und Privatnutzung nach der 1-%-Regel nach Anlage bzw. Fahrzeug, die fünf größten einzeln, der Rest als „übrige“. Zusammen ergeben sie genau die Abweichung der Zeile. **neu** heißt: im Vergleich keine Zahlung mit dem Kontakt, **weggefallen**: jetzt keine, sonst **gestiegen** oder **gesunken**. Die Spalte „Vorgänge“ zeigt Anzahl und Betrag je Zahlung („3 × 240,00 € statt 1 × 90,00 €“). Vorgänge ohne Kontakt stehen beim Kontakt mit gleichem Namen oder gleicher USt-IdNr., sonst unter „Ohne Kontakt“.
 
 Ein KI-Assistent liest dieselbe Auswertung samt „Warum?“ über das Werkzeug `bwa` ([KI-Assistenten](ki-assistenten.md#werkzeuge)).
 
@@ -69,9 +69,32 @@ Die Abschreibungen aus dem [Anlagenverzeichnis](anlagen.md) verteilt die BWA auf
 - GWG, Computer und Software und Elektrofahrzeuge im ersten Jahr: alles im Monat der Anschaffung. Elektrofahrzeuge ab dem zweiten Jahr: gleichmäßig auf die Monate, im Jahr des Abgangs bis zum Abgangsmonat.
 - Sammelposten: das Fünftel des Jahres gleichmäßig auf die Monate, im ersten Jahr ab dem Monat der Anschaffung.
 - Sonder-AfA und die Minderung durch einen Investitionsabzugsbetrag (§ 7g EStG) stehen dort, wo sie gebucht werden: im Dezember bzw. am Tag des Abgangs.
-- Restbuchwert und Entnahme einer Anlage stehen am Tag des Abgangs, die Privatnutzung eines Fahrzeugs in jedem Monat. In EÜR-Jahren gilt das auch für [gemietete und geleaste Fahrzeuge](anlagen.md#gemietete-und-geleaste-fahrzeuge) vor dem Buchen; bis dahin führt der Drilldown zum Fahrzeug, danach zur Buchung.
+- Restbuchwert und Entnahme einer Anlage stehen am Tag des Abgangs, die Privatnutzung eines Fahrzeugs in jedem Monat, der [Privatanteil laut Fahrtenbuch](fahrtenbuch.md#privatanteil-buchen) am letzten Tag seines Zeitraums. In EÜR-Jahren gilt das auch für [gemietete und geleaste Fahrzeuge](anlagen.md#gemietete-und-geleaste-fahrzeuge) vor dem Buchen; bis dahin führt der Drilldown zum Fahrzeug, danach zur Buchung.
 
 Ist das Jahr gebucht, verteilt die BWA die gebuchte AfA ebenso; weicht sie vom Plan ab, steht der Unterschied am Tag der Buchung. AfA, die ohne Anlage von Hand gebucht ist, bleibt an ihrem Tag.
+
+## Planung
+
+„Planung“ im Kopf der Auswertungen hält fest, was du für ein Wirtschaftsjahr erwartest, in den Zeilen der BWA, ohne Umsatzsteuer und je Monat. Einen Plan gibt es je Jahr einmal, für das letzte, das laufende und das nächste. Er bucht nichts; die Steuerberatung sieht einen angelegten Plan und kann ihn nicht ändern.
+
+Solange es keinen gibt, zeigt die Seite ab dem ersten vollen gebuchten Monat einen Vorschlag, den **Plan anlegen** so speichert, wie er dasteht:
+
+- **Was schon feststeht**, zählt auf den Cent: aktive [Dauerbelege](belege.md#dauerbelege), [wiederkehrende Rechnungen](rechnungen.md#wiederkehrende-rechnungen), Abschreibungen aus dem [Anlagenverzeichnis](anlagen.md) (GWG, Computer und Software gehören zum Rest) und Zinsen laufender Darlehen. Schon angelegte Belege und Rechnungen zählen mit ihrem eigenen Betrag, ein neuer Preis erst danach.
+- **Der Rest** kommt aus den Buchungen des Vorjahres. Ist es nicht vorbei oder nicht voll gebucht, nimmt Haben die letzten vollen Monate, höchstens zwölf; fehlende Monate bekommen den Durchschnitt.
+- **Veränderung in %** gilt für diesen Rest und für alles, was du im Vorschlag übernimmst, nicht für das, was feststeht.
+- **Verteilung** des Rests: wie bisher gebucht oder gleichmäßig auf die Monate.
+
+Ein Klick auf eine Position zeigt, woraus sie besteht, bei mehreren Kostenarten je Kostenart, und die Monate auf den Cent. Im gespeicherten Plan wählst du dort den Steuersatz, mit dem die [Liquiditätsvorschau](liquiditaet.md#rest-des-plans) den Rest des Plans rechnet.
+
+Unter **Nicht eingeplant** steht mit Grund, was nicht zählt: ein Partner mit Buchungen in nur einem Monat und mehr als einem Viertel der Kostenart, Erstattungen, der Buchwert verkaufter Anlagen, Betriebs- und Periodenfremdes, beendete Verträge, Darlehen und Anlagen sowie Vorlagen, die pausiert sind oder im Jahr keinen Termin haben. **Übernehmen** nimmt den Posten in den Plan, auch später noch; **Nicht einplanen** in der geöffneten Zeile nimmt ihn wieder heraus. Im Vorschlag stehen Vorgaben und bis zu 50 übernommene Posten in der Adresse der Seite und bleiben beim Neuladen erhalten.
+
+Grenzen:
+
+- Hast du einen Vertrag bisher direkt vom Bankkonto ohne Beleg gebucht, erkennt Haben ihn am Namen im Kontoauszug oder an der IBAN des Kontakts. Weicht beides vom Dauerbeleg ab, ist die Kostenart eine andere oder der Betrag um mehr als ein Viertel anders, zählt der Vertrag doppelt.
+- Ein stornierter Beleg eines Dauerbelegs und eine stornierte wiederkehrende Rechnung zählen ohne Ersatz weiter mit.
+- Kommen für ein Darlehen keine Raten mehr, obwohl noch etwas offen ist, bleibt es bei den Zinsen des Vorjahres.
+- Bei mehreren [Betrieben](buchhaltung.md#mehrere-betriebe) mit unterschiedlichem Vorsteuerabzug gilt für künftige Belege der Abzug aus den Firmendaten.
+- Nach einer Umstellung des Wirtschaftsjahres passen die Monate nicht mehr. Haben weist darauf hin; lösche den Plan und leg ihn neu an, solange sich das Jahr noch planen lässt. Danach ist ein gelöschter Plan endgültig weg.
 
 <a id="bwa-für-gmbh-und-ug"></a>
 

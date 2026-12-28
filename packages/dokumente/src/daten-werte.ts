@@ -57,6 +57,13 @@ export function categoryWithRate(doc: InvoiceDocument, rate: number, place: "lin
   return { "cbc:ID": id, ...(withRate ? { "cbc:Percent": percent(rate) } : {}), "cac:TaxScheme": { "cbc:ID": "VAT" } };
 }
 
+/**
+ * Kaution (#1664) in der E-Rechnung: Kategorie E mit Grund als Text (BR-E-10). Genauer wäre O („nicht steuerbar“), das darf nach
+ * EN 16931:2017 aber neben keiner anderen Kategorie stehen (BR-O-11 bis BR-O-14).
+ */
+export const KAUTION_KATEGORIE = { "cbc:ID": "E", "cbc:Percent": "0", "cac:TaxScheme": { "cbc:ID": "VAT" } } as const;
+export const KAUTION_GRUND = "Kaution, kein Entgelt (§ 10 Abs. 1 UStG)";
+
 /** Entfernt in XML 1.0 unzulässige Zeichen aus allen Texten (etwa ein aus Word kopierter vertikaler Tab), sonst lehnt der Empfänger das XML ab; auch aus den Referenzen, die der CII-Post-Processor danach einsetzt */
 export function withoutInvalidXmlChars<T>(value: T): T {
   if (typeof value === "string") {

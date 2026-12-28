@@ -18,7 +18,13 @@ vi.mock("./bank-zuordnung.ts", () => ({ umsatzZuordnung: mocks.umsatzZuordnung, 
 vi.mock("./bank-karten.ts", () => ({ abrufUndKarten: vi.fn(), kontenAngaben: vi.fn() }));
 vi.mock("../modules/stammdaten/index.ts", async () => {
   const { z } = await import("zod");
-  return { gbrPartnerNumberSchema: z.uuid(), listGbrPartners: vi.fn(), loadCompany: mocks.loadCompany };
+  return {
+    gbrPartnerNumberSchema: z.uuid(),
+    gesehenerKontaktSchema: z.object({}),
+    neueBankverbindungSchema: z.object({}),
+    listGbrPartners: vi.fn(),
+    loadCompany: mocks.loadCompany,
+  };
 });
 vi.mock("../modules/bank/index.ts", () => ({
   accountSchema: {},

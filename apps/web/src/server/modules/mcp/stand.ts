@@ -100,8 +100,9 @@ export async function ladeStand(today: string): Promise<Stand> {
       fristende: a.frist!.fristende,
     })),
     elsterZertifikatGueltigBis: certificate?.validUntil ?? null,
+    // Ohne Kündigungstage (#4050): Die Übersicht nennt keine Art, sie sähen darin wie Steuerfristen aus
     naechsteFristen: fristen
-      .filter((f) => f.status === "offen")
+      .filter((f) => f.status === "offen" && f.art !== "vertrag")
       .slice(0, 5)
       .map((f) => ({ datum: f.datum, titel: f.titel, pfad: f.link })),
   };

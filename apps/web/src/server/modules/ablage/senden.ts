@@ -12,10 +12,10 @@ const MAX_ANTWORT = 1024 * 1024;
 
 /** Platzhalter in Zusatzfeldern, mit Beschreibung für die Oberfläche */
 export const PLATZHALTER = {
-  nummer: "Rechnungsnummer",
-  art: "Rechnung, Stornorechnung, Rechnungskorrektur, Abschlags- oder Schlussrechnung",
-  datum: "Rechnungsdatum als JJJJ-MM-TT",
-  kunde: "Name des Kunden",
+  nummer: "Nummer der Rechnung, des Angebots oder des Belegs",
+  art: "Rechnung, Stornorechnung, Rechnungskorrektur, Abschlags- oder Schlussrechnung, Beleg, Bescheid, Vertrag oder Anhang",
+  datum: "Datum der Rechnung oder des Dokuments als JJJJ-MM-TT",
+  kunde: "Name des Kunden oder Lieferanten",
   dateiname: "Name der Datei",
 } as const;
 

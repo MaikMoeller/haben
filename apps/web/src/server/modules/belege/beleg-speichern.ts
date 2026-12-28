@@ -4,6 +4,7 @@ import { periodReported } from "../buchhaltung/index.ts";
 import { documentOwnAccountProblems } from "../eigene-konten/index.ts";
 import { contactRoleProblem, loadCompany } from "../stammdaten/index.ts";
 import { confirmationOnSave } from "./average-rate-confirmation-save.ts";
+import { saveHospitality } from "./bewirtung.ts";
 import { ABRECHNUNG_NUR_EURO, abrechnungAmounts, betraegeDerEingabe, positionenDerAbrechnung, positionenDerEingabe } from "./beleg-eingabe.ts";
 import { pruefeBelegKostenstellen } from "./beleg-kostenstellen.ts";
 import { documentInputSchema, type DocumentInput } from "./beleg-schema.ts";
@@ -17,6 +18,7 @@ import { ohneKeinBelegHinweis } from "./kein-beleg.ts";
 import { resolveRate } from "./kurs.ts";
 import { ohneVerworfeneSaetze } from "./laut-beleg.ts";
 import { type Belegposition, belegKategorie, loadPositionen, type NeuePosition, schreibePositionen } from "./positionen.ts";
+import { KEINE_ANLAGE, mitVorhandenenAnlagen } from "./vorhandene-anlagen.ts";
 
 const BELEG_GEAENDERT = "Der Beleg wurde zwischenzeitlich geändert. Lade die Seite neu und prüfe ihn, bevor du buchst.";
 
@@ -91,13 +93,15 @@ export async function updateDocumentIn(tx: Tx, id: string, input: DocumentInput,
   const {
     amounts: _amounts,
     positions: _positions,
-    asset,
-    furtherAssets,
+    asset: gewaehlt,
+    furtherAssets: weitere,
     averageTaxRate,
     lautBelegVerworfen,
+    hospitality,
     abrechnung: _abrechnungEingabe,
     ...fields
   } = parsed;
+  const { asset, furtherAssets } = await mitVorhandenenAnlagen(tx, category === "anlage" ? { asset: gewaehlt, furtherAssets: weitere } : KEINE_ANLAGE);
   const nextState = { ...fields, applies: fields.averageTaxRateApplies, forRate: averageTaxRate, rates: amounts.map((a) => a.taxRate) };
   const averageTaxRateApplies = await confirmationOnSave(tx, previous, nextState);
   const updatedAt = new Date();
@@ -116,9 +120,8 @@ export async function updateDocumentIn(tx: Tx, id: string, input: DocumentInput,
       category: null,
       ownAccountId: null,
       privateShare: 0,
-      // Neben anderen Kategorien gibt es keine Anlage (splitIssues)
-      asset: category === "anlage" ? (asset ?? null) : null,
-      furtherAssets: category === "anlage" && furtherAssets?.length ? furtherAssets : null,
+      asset,
+      furtherAssets: furtherAssets?.length ? furtherAssets : null,
       supplierUstId: fields.supplierUstId.replace(/\s/g, "").toUpperCase(),
       ...totalsOf(amounts, fields.reverseCharge),
       averageTaxRateApplies,
@@ -143,6 +146,7 @@ export async function updateDocumentIn(tx: Tx, id: string, input: DocumentInput,
   if (amounts.length > 0) {
     await tx.insert(schema.documentAmounts).values(amounts.map((a) => ({ documentId: id, ...a })));
   }
+  await saveHospitality(tx, id, hospitality, { ...fields, privateShare: 0, positionen, amounts });
   return belegVersion({ updatedAt });
 }
 

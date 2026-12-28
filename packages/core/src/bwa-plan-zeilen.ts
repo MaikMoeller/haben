@@ -1,4 +1,5 @@
 import type { PlanKostenart, PlanWert } from "./bwa-plan.ts";
+import type { TaxRate } from "./invoice.ts";
 import type { Cents } from "./money.ts";
 
 /*
@@ -25,6 +26,18 @@ export interface PlanZeile {
   betraege: (Cents | null)[];
   /** Warum die Zeile nicht zählt, etwa eine einmalige Anschaffung; null = sie zählt */
   ausgenommen: string | null;
+  /** Umsatz- bzw. Vorsteuer für die Liquiditätsvorschau (#3933); fehlt oder null: der Satz der Kostenart (planSteuersatz) */
+  steuersatz?: TaxRate | null | undefined;
+}
+
+/** Die Zeilen, die im Monat mit dem Index `i` gelten: je Kostenart die von Hand, sonst alle übrigen, die zählen */
+export function geltendeZeilen(zeilen: readonly PlanZeile[], i: number): { zeile: PlanZeile; betrag: Cents }[] {
+  const teile = zeilen.flatMap((zeile) => {
+    const betrag = zeile.betraege[i];
+    return zeile.ausgenommen === null && betrag != null ? [{ zeile, betrag }] : [];
+  });
+  const vonHand = new Set(teile.flatMap(({ zeile }) => (zeile.herkunft === "hand" ? [zeile.kostenart] : [])));
+  return teile.filter(({ zeile }) => zeile.herkunft === "hand" || !vonHand.has(zeile.kostenart));
 }
 
 /** Ein Planbetrag mit den Herkünften, aus denen er besteht */
@@ -34,18 +47,14 @@ export interface PlanWertMitHerkunft extends PlanWert {
 
 /** Der geltende Betrag je Kostenart und Monat: von Hand, sonst die Summe der übrigen Herkünfte */
 export function planWerte(zeilen: readonly PlanZeile[], monate: readonly string[]): PlanWertMitHerkunft[] {
-  const zaehlende = zeilen.filter((zeile) => zeile.ausgenommen === null);
-  return [...new Set(zaehlende.map((zeile) => zeile.kostenart))].flatMap((kostenart) =>
+  const jeMonat = monate.map((_, i) => geltendeZeilen(zeilen, i));
+  const kostenarten = new Set(zeilen.flatMap((zeile) => (zeile.ausgenommen === null ? [zeile.kostenart] : [])));
+  return [...kostenarten].flatMap((kostenart) =>
     monate.flatMap((monat, i) => {
-      const teile = zaehlende.flatMap((zeile) => {
-        const betrag = zeile.betraege[i];
-        return zeile.kostenart === kostenart && betrag != null ? [{ herkunft: zeile.herkunft, betrag }] : [];
-      });
-      const vonHand = teile.filter((teil) => teil.herkunft === "hand");
-      const geltende = vonHand.length > 0 ? vonHand : teile;
+      const geltende = jeMonat[i]!.filter((teil) => teil.zeile.kostenart === kostenart);
       if (geltende.length === 0) return [];
       const betrag = geltende.reduce((summe, teil) => summe + teil.betrag, 0);
-      return [{ kostenart, monat, betrag, herkuenfte: [...new Set(geltende.map((teil) => teil.herkunft))] }];
+      return [{ kostenart, monat, betrag, herkuenfte: [...new Set(geltende.map((teil) => teil.zeile.herkunft))] }];
     }),
   );
 }

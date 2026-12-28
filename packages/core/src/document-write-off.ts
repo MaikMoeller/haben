@@ -1,5 +1,6 @@
 import type { InvoiceTotals } from "./invoice.ts";
 import type { BasisPoints, Cents } from "./money.ts";
+import { verteileErloesabzug } from "./invoice-revenue.ts";
 import { abziehbareSteuer, buchungsAnteil } from "./vorsteuerabzug.ts";
 import { ACCOUNTS, inputTaxCode, paidTaxShares, side, inputTaxAccount, type Kontenrahmen, type PostingLine, type TaxShare } from "./posting.ts";
 import { nachKost1, steuerzeilen, type Kost1Betrag } from "./steuer-kost1.ts";
@@ -55,4 +56,29 @@ export function documentWriteOffPosting(
     }
   }
   return lines.filter((line) => line.debit !== 0 || line.credit !== 0);
+}
+
+/** Eine gebuchte Aufwandszeile eines Belegs; `betrag` ist Soll minus Haben */
+export interface Aufwandszeile extends Pick<PostingLine, "account" | "kost1" | "kost2"> {
+  betrag: Cents;
+}
+
+/**
+ * Nachlass eines Dritten auf einen Beleg (#1895), etwa ein Gutschein des Marktplatzes; amount mit dem Vorzeichen einer Zahlung
+ * (Ausgang negativ). Verbindlichkeiten an den Aufwand des Belegs, anteilig nach dessen Zeilen und mit ihren Kostenstellen: Der
+ * Nachlass mindert die Anschaffungskosten (§ 255 Abs. 1 Satz 3 HGB). Die Vorsteuer bleibt (UStAE 17.2 Abs. 7), darum ohne
+ * Steuerschlüssel.
+ */
+export function nachlassDritterPosting(amount: Cents, aufwand: readonly Aufwandszeile[], kontenrahmen: Kontenrahmen): PostingLine[] {
+  if (aufwand.reduce((summe, zeile) => summe + zeile.betrag, 0) === 0) throw new RangeError("Der Beleg hat keinen Aufwand, den der Nachlass mindert");
+  const anteile = verteileErloesabzug(
+    -amount,
+    aufwand.map((zeile) => zeile.betrag),
+  );
+  const lines = aufwand.map(({ account, kost1, kost2 }, i) => ({
+    ...side(account, anteile[i]!, false, null),
+    ...(kost1 ? { kost1 } : {}),
+    ...(kost2 ? { kost2 } : {}),
+  }));
+  return [side(ACCOUNTS[kontenrahmen].verbindlichkeiten, -amount, true, null), ...lines].filter((line) => line.debit !== 0 || line.credit !== 0);
 }

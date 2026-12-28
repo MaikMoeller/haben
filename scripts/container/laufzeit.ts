@@ -48,6 +48,7 @@ export const SKRIPTE = [
   "packages/elster/src/install-cli.ts",
   "packages/dokumente/src/render-worker.ts",
   "apps/web/src/server/modules/belege/pdf-worker.ts",
+  "apps/web/src/server/modules/belege/girocode-worker.ts",
   "apps/web/src/server/modules/stammdaten/briefpapier-pdf-worker.ts",
 ];
 

@@ -3,6 +3,7 @@ import { Gesellschafterbeschluss } from "../../../components/abschluss/Gesellsch
 import { Link, createFileRoute, notFound, useNavigate } from "@tanstack/react-router";
 import { EinzelabschlussAblauf } from "../../../components/abschluss/EinzelabschlussAblauf.tsx";
 import { AbschlussAblauf } from "../../../components/abschluss/AbschlussAblauf.tsx";
+import { Eroeffnungsbilanz } from "../../../components/abschluss/Eroeffnungsbilanz.tsx";
 import { JahrAbschliessen } from "../../../components/abschluss/JahrAbschliessen.tsx";
 import { OffenePunkte } from "../../../components/abschluss/OffenePunkte.tsx";
 import { BilanzGuv } from "../../../components/BilanzGuv.tsx";
@@ -104,6 +105,8 @@ function Report({ data }: { data: Kapitalgesellschaft }) {
         stichtag={stichtagText(data.year, wirtschaftsjahr)}
         jahrName={jahrText(data.year, wirtschaftsjahr)}
       />
+
+      {data.eroeffnungsbilanz && <Eroeffnungsbilanz {...data.eroeffnungsbilanz} />}
 
       {data.restlaufzeiten && <Restlaufzeiten year={data.year} jahrName={jahrText(data.year, wirtschaftsjahr)} data={data.restlaufzeiten} />}
 

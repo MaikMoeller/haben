@@ -1,6 +1,7 @@
 import { ciiXml } from "@speicherstadt/einvoice/cii";
 import { toEInvoiceData } from "./daten.ts";
 import { renderInvoicePdf } from "./pdf.ts";
+import { renderSelfBillingPdf } from "./self-billing.ts";
 import type { InvoiceDocument } from "./types.ts";
 import { ublXml } from "@speicherstadt/einvoice/ubl";
 import { validateForFormat } from "./validate.ts";
@@ -20,7 +21,7 @@ export async function buildEInvoice(doc: InvoiceDocument): Promise<{ xml: string
     throw new Error(`Rechnung ${doc.number} unvollständig: ${problems.join("; ")}`);
   }
   const data = toEInvoiceData(doc);
-  const visual = renderInvoicePdf(doc);
+  const visual = doc.selfBilledBy ? renderSelfBillingPdf(doc) : renderInvoicePdf(doc);
 
   if (doc.format === "zugferd") {
     const xml = ciiXml(data, "factur-x");

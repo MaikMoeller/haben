@@ -146,13 +146,15 @@ describe("schon vorhandener Dauerbeleg (#4063)", () => {
   const termin = { recurrence: "P1M", nextDate: "2027-01-05", anchorDay: 5 } as const;
   const abo = { amount: 4_900, counterpartyName: "TARIFWERK SOFTWARE GMBH", counterpartyIban: IBAN, ...termin };
   /** Derselbe Betrag zu einem ganz anderen Tag */
-  const anderswann = { amount: 4_900, namen: ["Zeiterfassung"], iban: null, recurrence: "P1M", nextDate: "2027-01-20", anchorDay: 20 } as const;
+  const anderswann = { amount: 4_900, namen: ["Zeiterfassung"], ibans: [], recurrence: "P1M", nextDate: "2027-01-20", anchorDay: 20 } as const;
 
   test.each([
-    ["dieselbe IBAN, anderer Name", { ...anderswann, iban: "DE75 5121 0800 1245 1261 99" }, true],
+    ["dieselbe IBAN, anderer Name", { ...anderswann, ibans: ["DE75 5121 0800 1245 1261 99"] }, true],
+    ["eine von mehreren IBANs, anderer Name", { ...anderswann, ibans: ["DE12500105170648489890", IBAN] }, true],
+    ["andere IBAN, anderer Name", { ...anderswann, ibans: ["DE12500105170648489890"] }, false],
     ["gleicher Name, keine IBAN", { ...anderswann, namen: ["Tarifwerk GmbH", ""] }, true],
-    ["Name des Kontakts", { ...anderswann, namen: ["Zeiterfassung", "Tarifwerk"], iban: "" }, true],
-    ["anderer Betrag", { ...anderswann, ...termin, amount: 5_900, namen: ["Tarifwerk Software GmbH"], iban: IBAN }, false],
+    ["Name des Kontakts", { ...anderswann, namen: ["Zeiterfassung", "Tarifwerk"], ibans: [""] }, true],
+    ["anderer Betrag", { ...anderswann, ...termin, amount: 5_900, namen: ["Tarifwerk Software GmbH"], ibans: [IBAN] }, false],
     ["nur die Rechtsform gleich", { ...anderswann, namen: ["Hafen Immobilien GmbH"] }, false],
   ])("%s", (_name, vorlage, erwartet) => {
     expect(dauerbelegPasstZurReihe(abo, vorlage)).toBe(erwartet);

@@ -12,13 +12,13 @@ export interface TaxShare {
 
 /**
  * Anteil der Steuer je Satz, der auf eine (Teil-)Zahlung entfällt. Rundung so verteilt,
- * dass die Summe dem gerundeten Gesamtanteil entspricht.
+ * dass die Summe dem gerundeten Gesamtanteil entspricht. Der Anteil einer Kaution ist kein Entgelt und fehlt darin.
  */
 export function paidTaxShares(totals: InvoiceTotals, paid: Cents): TaxShare[] {
   if (totals.gross === 0) return [];
   const share = (value: Cents) => roundHalfAwayFromZero((value * paid) / totals.gross);
   const totalTax = share(totals.tax);
-  const totalNet = paid - totalTax;
+  const totalNet = paid - totalTax - share(totals.kaution ?? 0);
   const rows = totals.taxes.map((t) => ({ rate: t.rate, base: share(t.base), tax: t.rate === 0 || t.tax === 0 ? 0 : share(t.tax) }));
   // Netto-Rundungsrest auf den größten Basisposten; der Steuer-Rest nur auf den steuerpflichtigen Satz mit dem größten
   // Steuerbetrag — nie auf 0 % (§ 15 Abs. 1 Satz 1 Nr. 1, § 13 Abs. 1 Nr. 1 Buchst. b, § 17 Abs. 1 UStG, #2026)
@@ -68,8 +68,9 @@ export function ohneSteueranteile(totals: InvoiceTotals, weggenommen: readonly T
     .map((t) => ({ rate: t.rate, base: t.base - weg(t.rate, "base"), tax: t.tax - weg(t.rate, "tax") }))
     .filter((t) => t.base !== 0 || t.tax !== 0);
   const tax = taxes.reduce((sum, t) => sum + t.tax, 0);
-  const gross = taxes.reduce((sum, t) => sum + t.base + t.tax, 0);
-  return { net: gross - tax, tax, gross, taxes };
+  const net = taxes.reduce((sum, t) => sum + t.base, 0);
+  // Eine Kaution ist kein Entgelt, eine Verrechnung nimmt nichts von ihr weg
+  return { net, tax, gross: net + tax + (totals.kaution ?? 0), ...(totals.kaution ? { kaution: totals.kaution } : {}), taxes };
 }
 
 /**
@@ -103,7 +104,8 @@ export const andererMix = (totals: InvoiceTotals, mix: InvoiceTotals): boolean =
  * Zeilen ohne Anteil, wie gebucht). Für welche Rechnung er gerechnet ist, prüft der Aufrufer (tax_shares_invoice_id), damit
  * der Abgleich eine umgehängte Zahlung weiter als Abweichung meldet.
  *
- * Ohne Verrechnung passt er, wenn er dieselben Steuersätze hat und zusammen den Betrag ergibt. `rest` ist der Mix nach
+ * Ohne Verrechnung passt er, wenn er dieselben Steuersätze hat und zusammen den Betrag ergibt, mit Kaution den Teil ohne sie;
+ * dort darf ein Cent abweichen, weil settlementTaxShares über alle Zahlungen rundet. `rest` ist der Mix nach
  * Verrechnungen (#877), als Liste der aktuelle Rest und danach die früheren Stände; neu gerechnet wird über den aktuellen.
  * Nach einer Verrechnung passt jeder Anteil, dessen Sätze die Rechnung oder einer der Stände hat: Er kann einen weggefallenen
  * Satz zurücknehmen oder mehr tragen als seinen Betrag, weil er frühere Zahlungen ausgleicht (settlementTaxShares). Verworfen
@@ -124,9 +126,10 @@ export function recordedTaxShares(
     return stored.every((s) => bekannt.includes(s.rate)) ? stored : computed;
   }
   const rates = paidTaxShares(totals, amount);
+  const summe = (anteile: readonly TaxShare[]) => anteile.reduce((sum, s) => sum + s.base + s.tax, 0);
   const fits =
     stored.length === rates.length &&
     rates.every((c) => stored.some((s) => s.rate === c.rate)) &&
-    stored.reduce((sum, s) => sum + s.base + s.tax, 0) === amount;
+    (totals.kaution ? Math.abs(summe(stored) - summe(rates)) <= 1 : summe(stored) === amount);
   return fits ? stored : computed;
 }

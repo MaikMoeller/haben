@@ -61,8 +61,9 @@ const statusSchema = z
   .object({
     invoiceId: z.uuid(),
     overdue: z.boolean().describe("Überfällig wie unter Mahnwesen: festgeschrieben, nicht storniert, offener Betrag, Fälligkeit vorbei"),
-    open: inCents(z.number().int()).describe("Offen abzüglich offener Korrekturen, so viel wird gemahnt; Cent"),
-    dueDate: isoDate.describe("Fälligkeit der Rechnung"),
+    open: inCents(z.number().int()).describe("Offen abzüglich offener Korrekturen; Cent"),
+    overdueAmount: inCents(z.number().int()).describe("Davon heute überfällig, so viel wird gemahnt; bei einer Ratenzahlung nur die fehlenden Raten; Cent"),
+    dueDate: isoDate.describe("Fälligkeit der Rechnung, bei einer Ratenzahlung die der ersten offenen Rate"),
     holdUntil: isoDate
       .nullable()
       .describe("Vom Mahnen ausgenommen bis einschließlich dieses Datums, bis dahin lehnt eine Mahnung mit 422 ab; null = nicht ausgenommen"),
@@ -99,6 +100,7 @@ async function statusHandler(request: ApiRequest): Promise<ApiResult> {
     invoiceId: status.invoice.id,
     overdue: status.overdue,
     open: status.invoice.open,
+    overdueAmount: status.faellig,
     dueDate: status.invoice.dueDate,
     holdUntil: status.holdUntil,
     nextLevel: status.nextLevel,
@@ -154,7 +156,8 @@ export const INVOICE_DUNNING_ROUTES: ApiRoute[] = [
       "aus der Vorlage der Stufe, PDF im Briefbogen; mit senden geht sie per E-Mail an den Kunden. Idempotent: Gibt es die Stufe schon, " +
       "kommt diese Mahnung zurück; eine Mail geht nur, solange zu ihr noch keine erfolgreich gegangen ist, die Rechnung offen ist, " +
       "ihre Frist noch läuft und es keine höhere Stufe gibt. Liegt im Bankabgleich ein nicht zugeordneter Eingang, der zur Rechnung passt (Rechnungsnummer im " +
-      "Verwendungszweck oder genau der offene Betrag), mahnt Haben nicht. Gebühren und Zinsen bucht Haben nicht.",
+      "Verwendungszweck oder genau der offene Betrag), mahnt Haben nicht. Bei einer Ratenzahlung fordert die Mahnung nur die fehlenden Raten; " +
+      "sind alle gemahnten Raten bezahlt, beginnt die nächste verpasste wieder bei Stufe 1. Gebühren und Zinsen bucht Haben nicht.",
     requestBody: "DunningCreate",
     responses: {
       200: { schema: "DunningCreated", description: "Die Mahnung, mit diesem Aufruf erstellt oder schon vorhanden, mit dem Ergebnis des Versands" },

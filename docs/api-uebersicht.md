@@ -21,11 +21,12 @@ curl -s "$HABEN/offene-posten?limit=50" -H "Authorization: Bearer $TOKEN"
     - `documentsToReview`: Belege mit dem Stand „Zu prüfen“.
     - `unmatchedBankTransactions`: Bankumsätze ohne Zuordnung als Anzahl je Konto. Einzelne Umsätze liest [`GET /bankumsaetze`](api-bankumsaetze.md) mit `bank:lesen`.
     - `vatReturn`: die aktuelle Umsatzsteuer-Voranmeldung mit Fälligkeit, Stand (`sent`, `draft`, `missing`) und Zahllast; `null` bei Kleinunternehmern. `vatPeriod` nennt den Zeitraum immer.
-    - `pendingDepreciation`, `appealDeadlines`, `elsterCertificateValidUntil` und `nextDeadlines` (die nächsten fünf offenen Fristen, mit `url` zur Seite in Haben).
+    - `pendingDepreciation`, `appealDeadlines`, `elsterCertificateValidUntil` und `nextDeadlines` (die nächsten fünf offenen Fristen ohne [Vertragsfristen](fristen.md#vertragsfristen), mit `url` zur Seite in Haben).
     - `companyIssues`: Sätze zu fehlenden Firmendaten, leer, wenn alles da ist.
 - **`GET /offene-posten`** listet `receivables` (festgeschriebene Rechnungen, die noch nicht bezahlt sind; bei Bilanzierern mit Anzahlungen auch noch nicht abgerechnete Leistungen) und `payables` (gebuchte Belege, die per Bank zu zahlen sind) nach Fälligkeit, je mit `sum`, `overdueSum`, `total` und einer Seite `data`.
     - `limit` und `offset` gelten für beide Listen und stehen einmal in der Antwort; `total` steht je Liste; die Summen zählen immer alle Posten.
     - `daysOverdue` ist 0, solange ein Posten nicht überfällig ist.
+    - Eine Rechnung mit [Ratenzahlung](rechnungen-zahlung.md#ratenzahlung) steht je offener Rate einmal in der Liste, `installment` nennt Nummer und Anzahl; `gross` und `open` sind dann die Beträge der Rate.
     - `open` ist negativ bei einer Erstattung, etwa aus dem Storno einer bezahlten Rechnung.
     - Nicht in den Listen: Anzahlungsanforderungen, Erstattungen von Anzahlungen und offene Posten beim Finanzamt; sie stehen in Haben unter Auswertungen.
     - Die `id` einer Forderung ist die ID der Rechnung, die einer Verbindlichkeit die des Belegs; den Zahlungsstand einer Rechnung im Einzelnen liest `GET /rechnungen/{id}`.

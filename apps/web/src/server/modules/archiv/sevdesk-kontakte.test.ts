@@ -113,7 +113,7 @@ describe.skipIf(!testDatabaseUrl)("sevDesk: Kontaktwege, Skonto und IBAN der Kon
     const edited = before.kommunikation
       .filter((e) => e.zweck !== "mobil")
       .map((e) => (e.zweck === "buchhaltung" ? { ...e, zweck: "mahnungen" } : e.art === "telefon" ? { ...e, wert: "+49 40 9999" } : e));
-    await sql`update contacts set kommunikation = ${JSON.stringify(edited)}::text::jsonb, telefon = '+49 40 9999', iban = '', skonto = null where name = 'Nordwerk GmbH'`;
+    await sql`update contacts set kommunikation = ${JSON.stringify(edited)}::text::jsonb, telefon = '+49 40 9999', iban = '', bankverbindungen = '[]', skonto = null where name = 'Nordwerk GmbH'`;
     const own = await contact("Nordwerk GmbH");
     expect(await run()).toEqual([]);
     expect(await contact("Nordwerk GmbH")).toEqual(own);
@@ -273,7 +273,7 @@ describe.skipIf(!testDatabaseUrl)("sevDesk: Kontaktwege, Skonto und IBAN der Kon
     expect(message).not.toContain("Skonto");
     expect(message).toContain("E-Mail-Adresse „kein-at.example“: Keine gültige E-Mail-Adresse");
     expect(await contact("Papier Nord")).toMatchObject({ iban: "", skonto: null, email: "", telefon: "030 11" });
-    await sql`update contacts set iban = ${IBAN} where name = 'Papier Nord'`;
+    await sql`update contacts set iban = ${IBAN}, bankverbindungen = '[]' where name = 'Papier Nord'`;
     expect((await run())[0]).not.toContain("IBAN");
   });
 

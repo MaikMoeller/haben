@@ -109,12 +109,18 @@ export async function markReserved<R extends { value: Numbers | null; errors: re
   });
 }
 
-/** Im CSV-Import nach der Suche nach Dubletten: Eine neue Zeile mit freigehaltener Nummer wird ein Fehler */
+/**
+ * Im CSV-Import nach der Suche nach Dubletten: Eine neue Zeile mit freigehaltener Nummer wird ein Fehler, eine Dublette lässt
+ * sich damit auch nicht trotzdem anlegen
+ */
 export async function markReservedPlan<T extends Numbers>(q: Db | Tx, rows: readonly PlannedRow<T>[]): Promise<PlannedRow<T>[]> {
   const problems = await reservedProblems(q);
   return rows.map((row) => {
-    const found = row.status === "neu" ? problems(row.value) : [];
-    return found.length === 0 ? row : { line: row.line, title: row.title, status: "fehler", value: null, message: found.join("; ") };
+    const found = problems(row.status === "dublette" ? (row.createAnyway ?? null) : row.value);
+    if (found.length === 0) return row;
+    const { line, title } = row;
+    if (row.status === "dublette") return { line, title, status: "dublette", value: null, message: [row.message, ...found].join("; ") };
+    return { line, title, status: "fehler", value: null, message: found.join("; ") };
   });
 }
 

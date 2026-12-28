@@ -28,9 +28,12 @@ export const ANTEIL_PLATZHALTER = "60 % / 24 €";
  * Rechnung: an, sobald eine Position das Kennzeichen trägt (auch aus einem Artikel), damit der Satz nie unbemerkt auf dem
  * Blatt steht; aus nimmt es allen Positionen. Haben kennt kein Merkmal „Privatkunde“.
  */
-export function useArbeitskostenSchalter<L extends Kosten>(lines: L[], setLines: (update: (prev: L[]) => L[]) => void): [boolean, (on: boolean) => void] {
+export function useArbeitskostenSchalter<L extends Kosten & { kaution?: boolean }>(
+  lines: L[],
+  setLines: (update: (prev: L[]) => L[]) => void,
+): [boolean, (on: boolean) => void] {
   const [schalter, setSchalter] = useState(false);
-  const an = schalter || lines.some((line) => line.arbeitskosten);
+  const an = schalter || lines.some((line) => line.arbeitskosten && !line.kaution);
   const setAn = (on: boolean) => {
     setSchalter(on);
     if (!on) setLines((prev) => prev.map((line) => (line.arbeitskosten ? { ...line, ...kostenPatch("nein") } : line)));

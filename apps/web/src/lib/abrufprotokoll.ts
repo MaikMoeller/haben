@@ -8,9 +8,16 @@ export type AbrufAusloeser = (typeof ABRUF_AUSLOESER)[number];
 export const ABRUF_ERGEBNISSE = ["ok", "nichts_neu", "teilweise", "fehler"] as const;
 export type AbrufErgebnis = (typeof ABRUF_ERGEBNISSE)[number];
 
-/** Was ein Lauf übernommen hat, als Momentaufnahme für die Anzeige; Konten und Amazon-Reports ohne Fremdschlüssel */
+/** Ein Konto, das ein Lauf abrufen sollte */
+export interface AbrufKonto {
+  kontoId: string;
+  kontoName: string;
+}
+
+/** Was ein Lauf übernommen und welche Konten er nicht geholt hat (`konto_offen`, #4221), als Momentaufnahme für die Anzeige; Konten und Amazon-Reports ohne Fremdschlüssel */
 export type AbrufBezug =
-  | { art: "konto"; kontoId: string; kontoName: string; von: string | null; bis: string | null; neu: number }
+  | ({ art: "konto"; von: string | null; bis: string | null; neu: number } & AbrufKonto)
+  | ({ art: "konto_offen" } & AbrufKonto)
   | {
       art: "amazon_report";
       reportId: string;

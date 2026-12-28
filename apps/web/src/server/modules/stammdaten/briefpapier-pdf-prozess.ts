@@ -1,5 +1,4 @@
-import { execFile, spawn, type ChildProcess } from "node:child_process";
-import { readFile } from "node:fs/promises";
+import { dateiProzess } from "../../datei-prozess.ts";
 import { fileURLToPath } from "node:url";
 import type { BriefpapierPruefung } from "@haben/dokumente";
 import type { LetterheadOptions } from "@haben/core";
@@ -11,84 +10,14 @@ const workerQuelle = fileURLToPath(new URL("./briefpapier-pdf-worker.ts", import
 const warteschlange: { aktuell: Promise<void> } = { aktuell: Promise.resolve() };
 const wartende = { anzahl: 0 };
 
-async function speicher(pid: number | undefined): Promise<number | "beendet" | null> {
-  if (pid === undefined) return "beendet";
-  try {
-    const status = await readFile(`/proc/${pid}/status`, "utf8");
-    // Ein beendeter Worker (Zombie) hat keine VmRSS-Zeile mehr: nicht abbrechen, sondern IPC-Antwort/close abwarten
-    if (/^State:\s+[XZ]/m.test(status)) return "beendet";
-    const kib = /^VmRSS:\s+(\d+) kB$/m.exec(status)?.[1];
-    return kib ? Number(kib) * 1024 : null;
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException)?.code === "ENOENT") return "beendet";
-    return new Promise((resolve) => {
-      execFile("ps", ["-o", "rss=", "-p", String(pid)], (psError, stdout) => {
-        if (psError || !/^\s*\d+\s*$/.test(stdout)) {
-          try {
-            process.kill(pid, 0);
-            resolve(null);
-          } catch {
-            resolve("beendet");
-          }
-          return;
-        }
-        resolve(Number(stdout) * 1024);
-      });
-    });
-  }
-}
-
-function befehl(): { command: string[]; worker: string } {
-  const worker = process.env.BRIEFPAPIER_PDF_WORKER_PATH ?? workerQuelle;
-  return { command: [process.execPath, "--no-env-file"], worker };
-}
-
 type Auftrag =
   | { aktion: "pruefen"; bytes: string }
   | { aktion: "einbetten"; pdf: string; briefpapier: string; optionen?: Pick<LetterheadOptions, "backgroundPages"> };
 type Antwort = BriefpapierPruefung | { pdf: string } | { fehler: string };
 
 function starte(auftrag: Auftrag): Promise<Antwort> {
-  return new Promise((resolve) => {
-    const { command, worker } = befehl();
-    const zustand = { settled: false, responded: false };
-    const child: ChildProcess = spawn("/bin/sh", ["-c", 'ulimit -c 0 && exec "$@"', "sh", ...command, worker], {
-      stdio: ["ignore", "ignore", "ignore", "ipc"],
-      serialization: "json",
-      env: { PATH: process.env.PATH ?? "" },
-      cwd: "/",
-    });
-    const finish = (result: Antwort, kill = false) => {
-      if (zustand.settled) return;
-      zustand.settled = true;
-      clearTimeout(timeout);
-      clearInterval(memory);
-      if (kill) child.kill("SIGKILL");
-      resolve(result);
-    };
-    const timeout = setTimeout(() => finish({ fehler: "Die PDF-Verarbeitung überschritt ihr Zeitlimit." }, true), BRIEFPAPIER_PDF_TIMEOUT_MS);
-    const memory = setInterval(() => {
-      void speicher(child.pid).then((bytesUsed) => {
-        if (zustand.settled || bytesUsed === "beendet") return;
-        if (bytesUsed === null) {
-          finish({ fehler: "Der Speicherverbrauch der PDF-Verarbeitung ließ sich nicht begrenzen." }, true);
-        } else if (bytesUsed >= BRIEFPAPIER_PDF_MAX_MEMORY_BYTES) {
-          finish({ fehler: "Die PDF-Verarbeitung überschritt ihr Speicherlimit." }, true);
-        }
-      });
-    }, 25);
-    child.on("message", (message: Antwort) => {
-      zustand.responded = true;
-      finish(message);
-    });
-    child.on("error", () => finish({ fehler: "Der PDF-Verarbeitungsprozess konnte nicht gestartet werden." }));
-    child.on("close", () => {
-      if (!zustand.responded) finish({ fehler: "Der PDF-Verarbeitungsprozess wurde unerwartet beendet." });
-    });
-    child.send(auftrag, (error) => {
-      if (error) finish({ fehler: "Die PDF-Verarbeitung konnte nicht gestartet werden." }, true);
-    });
-  });
+  const worker = process.env.BRIEFPAPIER_PDF_WORKER_PATH ?? workerQuelle;
+  return dateiProzess<Antwort>(worker, auftrag, BRIEFPAPIER_PDF_TIMEOUT_MS, BRIEFPAPIER_PDF_MAX_MEMORY_BYTES);
 }
 
 /** Führt PDF-lib-Prüfungen einzeln in einem kurzlebigen, speicher- und zeitbegrenzten Prozess aus. */

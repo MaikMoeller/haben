@@ -1,5 +1,8 @@
+import { formatEuro } from "@haben/core";
 import { withActor } from "../../db/actor.ts";
 import { BESTAETIGEN_HOECHSTENS } from "../../../lib/bestaetigen-grenze.ts";
+import type { Tx } from "../../db/index.ts";
+import { lockOpenings, offeneEinlage } from "../buchhaltung/index.ts";
 import { listAccounts, ownAccounts } from "./accounts.ts";
 import { allocateIn, allocateSplitIn, type Part } from "./allocation.ts";
 import { allocateTransferIn } from "./transfers.ts";
@@ -7,7 +10,7 @@ import { openItems } from "./offene-posten.ts";
 import { type Buchungsoptionen, lockPaymentTargets, lockTransactions } from "./payment-booking.ts";
 import { listTransactions } from "./transaction-list.ts";
 import { BankError } from "./bank-error.ts";
-import { mitHinweisen } from "./umsatzauswahl.ts";
+import { type Bestaetigung, mitHinweisen } from "./umsatzauswahl.ts";
 
 const germanDate = (day: string) => day.split("-").reverse().join(".");
 
@@ -15,6 +18,19 @@ type Zeile = Awaited<ReturnType<typeof mitHinweisen>>[number];
 
 /** Zusätzliche Prüfung je Umsatz am neu berechneten Vorschlag, mit den offenen Posten, aus denen er stammt */
 export type NurWenn = (zeile: Zeile | undefined, items: Awaited<ReturnType<typeof openItems>>) => boolean;
+
+/** Jeder Vorschlag rechnet mit der ganzen offenen Einlage auf das Stammkapital (#4172); zusammen darf es nicht mehr werden */
+async function pruefeEinlagen(tx: Tx, bestaetigungen: readonly Bestaetigung[]) {
+  const summe = bestaetigungen.reduce((sum, b) => sum + ("input" in b && b.stammeinlage ? b.input.amount : 0), 0);
+  if (summe === 0) return;
+  // Sperre der Hash-Kette, die jede Buchung ohnehin nimmt: Zwei gleichzeitige Aufrufe sähen sonst dieselbe offene Einlage
+  await lockOpenings(tx);
+  const offen = await offeneEinlage(tx);
+  if (summe > offen)
+    throw new BankError(
+      `Die gewählten Einzahlungen auf das Stammkapital (${formatEuro(summe)}) sind höher als die offene Einlage (${formatEuro(offen)}). Es wurde nichts gebucht.`,
+    );
+}
 
 /**
  * Bestätigt die Vorschläge der Liste (#1440): bucht je Umsatz genau das, was die Liste als Vorschlag zeigt, über
@@ -75,6 +91,10 @@ export async function bestaetigeVorschlaege(
   await withActor(actor, async (tx) => {
     await lockTransactions(tx, [...ids, ...gegenseiten]);
     await lockPaymentTargets(tx, ziele);
+    await pruefeEinlagen(
+      tx,
+      arbeit.map(({ bestaetigung }) => bestaetigung),
+    );
     for (const { row, bestaetigung } of arbeit) {
       try {
         if ("transfer" in bestaetigung) await allocateTransferIn(tx, bestaetigung.transfer);

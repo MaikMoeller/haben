@@ -23,8 +23,10 @@ Was der Assistent über die Werkzeuge liest, geht an den Anbieter des Modells. B
     - `lohn` gibt je Mitarbeiter Name, Personalnummer und den Stand der Abrechnung heraus, `sv_meldungen`, `fristen` und `uebersicht` im Titel einer Meldung zur Sozialversicherung den Namen und Beginn oder Ende der Beschäftigung.
     - Beträge je Mitarbeiter, Steuer-ID, Versicherungsnummer, Geburtsdatum, Anschrift, IBAN, Krankenkasse, Steuerklasse, Kirchensteuermerkmal und Kinder geben `lohn` und `sv_meldungen` nicht heraus.
     - Beträge nennt `lohn` nur als Summen der Firma. Daraus lässt sich trotzdem der Betrag einer Person ablesen, etwa wenn nur sie Lohnsteuer zahlt (Geschäftsführer neben Minijobs), wenn nur ihr Lohn noch offen ist oder wenn sie dazukommt oder geht.
+- `fristen` nennt bei Vertragsfristen den Namen des Vertrags und den Lieferanten oder Kunden, auch Privatpersonen.
 - `liquiditaet` gibt den Text deiner [Planposten](liquiditaet.md#planposten) heraus, auch der privaten.
 - `artikel` gibt die interne Notiz eines Artikels und Kundenrabatte nicht heraus.
+- `beleg` nennt bei einer Bewirtung Anlass, Ort, Tag und die Zahl der Einträge unter Teilnehmer, nicht die Namen. Anlass und Ort gehen so an den Assistenten, wie du sie eingetragen hast.
 
 ## Anweisungen in fremden Texten (Prompt-Injection)
 
@@ -101,15 +103,15 @@ Caddy signiert Zertifikate für lokale Namen wie `haben.lan` mit seiner eigenen 
 | Werkzeug | Liefert |
 | --- | --- |
 | `uebersicht` | aktuelle Voranmeldung mit Zahllast und Fälligkeit, offene und überfällige Rechnungen, Umsatz netto im Monat und im Vormonat (Erlöskonten nach Buchungsdatum wie die Übersicht), Belege zu prüfen, Bankumsätze ohne Zuordnung, ausstehende AfA, Einspruchsfristen, ELSTER-Zertifikat, nächste Fristen |
-| `fristen` | offene Steuerfristen, auf Wunsch auch Erledigtes der letzten 60 Tage |
+| `fristen` | offene Steuerfristen und mit eigener Art die letzten Kündigungstage laufender [Verträge](fristen.md#vertragsfristen) und der Ablauf von Freigaben zum Kontoabruf, auf Wunsch auch Erledigtes der letzten 60 Tage |
 | `offene_posten` | offene Forderungen und Verbindlichkeiten mit Summen und Tagen über Fälligkeit |
 | `liquiditaet` | [Liquiditätsvorschau](liquiditaet.md) wie auf der Seite, mit Tiefpunkt, Warnung vor dem Mindestbestand und Posten samt Link zur Quelle; `skonto` nimmt Verbindlichkeiten zum Skonto-Termin, `szenario` und `tage` rechnen daneben, dass [ein Kunde später zahlt](liquiditaet.md#szenario-kunde-zahlt-später), `ohnePlanposten` lässt [Planposten](liquiditaet.md#szenario-ohne-planposten) weg |
-| `ueberfaellige_rechnungen` | überfällige Rechnungen mit letzter Mahnstufe und „nicht mahnen bis“ |
+| `ueberfaellige_rechnungen` | überfällige Rechnungen mit letzter Mahnstufe, „nicht mahnen bis“ und dem überfälligen Teil, bei einer [Ratenzahlung](rechnungen-zahlung.md#ratenzahlung) nur die fehlenden Raten |
 | `rechnungen` | Ausgangsrechnungen, filterbar nach Status, Jahr und Kunde oder Rechnungsnummer |
 | `lieferscheine` | festgeschriebene [Lieferscheine](angebote.md#lieferscheine), filterbar nach Jahr und Nummer, Kunde, Auftragsbestätigung oder Rechnung |
 | `lieferschein` | ein Lieferschein mit Positionen und Mengen, im Entwurf zu einer Auftragsbestätigung mit bestellter und gelieferter Menge und dem Hinweis bei Übermenge |
 | `belege` | Belege zu prüfen, gebucht oder alle |
-| `beleg` | ein Beleg mit Positionen, Beträgen je Steuersatz, Privatanteil, Vorsteueranteil und den offenen Punkten vor dem Buchen |
+| `beleg` | ein Beleg mit Positionen, Beträgen je Steuersatz, Privatanteil, Vorsteueranteil, dem Stand der [Angaben zur Bewirtung](belege-bewirtung.md) und den offenen Punkten vor dem Buchen |
 | `konten` | der Kontenrahmen mit den Konten, die Haben kennt, den [Belegkategorien](buchhaltung.md#aufwandskonten-der-belegkategorien) mit ihrem Konto und den [eigenen Konten](buchhaltung.md#eigene-konten) |
 | `bankumsaetze_ohne_zuordnung` | Bankumsätze ohne Zuordnung je Konto, mit Status, [Vorschlag](#bankabgleich-im-gespräch) und Link |
 | `umsatzsteuer_voranmeldung` | Kennzahlen eines Monats oder Quartals mit Vorprüfung und Abgleich mit dem Journal |

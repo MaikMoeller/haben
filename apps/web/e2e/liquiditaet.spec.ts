@@ -2,6 +2,7 @@ import { expect, type Page, test } from "@playwright/test";
 import { currentDay, SESSION, UEBERSICHT_TITEL } from "./daten.ts";
 import { axeVerstoesse } from "./einrichtung.ts";
 import { HANDY } from "./kopfzeile.ts";
+import { planSperre } from "./plan-sperre.ts";
 import { gehe } from "./warten.ts";
 
 /*
@@ -13,6 +14,7 @@ import { gehe } from "./warten.ts";
  */
 
 test.use({ storageState: SESSION });
+planSperre(test, "geteilt");
 
 /** Paare von Texten im Element, deren Zeilen sich überdecken */
 function ueberlagerteTexte(element: Element): string[] {

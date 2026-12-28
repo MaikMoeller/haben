@@ -35,6 +35,15 @@ describe("Platzhalter in Einleitung und Hinweis (#1334)", () => {
     expect(doc.number).toBe("RE-2026-0042");
   });
 
+  it("übernimmt den Zahlungslink aus den Firmendaten, ohne Eintrag bleibt das Feld weg (#1912)", () => {
+    const zahlungslink = "https://paypal.me/muster/{betrag}";
+    expect(rechnungMitPlatzhaltern(rechnung(), { ...vorgabe, zahlungslink, zahlungslinkText: "Per PayPal" }).paymentLink).toEqual({
+      vorlage: zahlungslink,
+      text: "Per PayPal",
+    });
+    expect(rechnungMitPlatzhaltern(rechnung(), { ...vorgabe, zahlungslink: "", zahlungslinkText: "Per PayPal" })).not.toHaveProperty("paymentLink");
+  });
+
   it("nennt den Leistungszeitraum, ein einzelnes Leistungsdatum oder nichts", () => {
     expect(rechnungsWerte(rechnung()).leistungszeitraum).toBe("01.10.2026 – 31.10.2026");
     expect(rechnungsWerte(rechnung({ serviceTo: undefined })).leistungszeitraum).toBe("01.10.2026");
@@ -107,6 +116,7 @@ describe("Platzhalter in Einleitung und Hinweis (#1334)", () => {
     it("bleibt aus dem Versand heraus: E-Mail-Vorlagen und Mahnungen bekommen keinen Wert (kundenNamen)", () => {
       expect(kundenNamen({ name: "Musterhof", ansprechpartner: { name: "Mara Muster", anrede: "Sehr geehrte Frau Muster" } } as Buyer)).toEqual({
         kunde: "Musterhof",
+        kundennummer: "",
         ansprechpartner: "Mara Muster",
       });
     });

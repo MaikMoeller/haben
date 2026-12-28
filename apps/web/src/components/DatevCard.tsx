@@ -1,24 +1,14 @@
-import { parsePersonenkonto, personenkontenBetroffen, sammelkreditorBetroffen } from "@haben/core";
-import { useRouteContext } from "@tanstack/react-router";
+import { parsePersonenkonto, PERSONENKONTO_BEREICH, personenkontenBetroffen, sammelkreditorBetroffen } from "@haben/core";
 import { useServerFn } from "@tanstack/react-start";
-import { useEffect, useId, useRef, useState, type FormEvent, type MouseEvent } from "react";
-import { downloadFrom } from "../lib/download.ts";
+import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { errorMessage, fehlerFelder } from "../lib/format.ts";
-import { jahrText, monateImJahr } from "../lib/jahre.ts";
 import { useAction } from "../lib/use-action.ts";
 import { useSubmitCheck } from "../lib/use-submit-check.ts";
-import { NoticeBanner } from "./NoticeBanner.tsx";
 import { saveDatevNumbersFn } from "../server/functions/datev-export.ts";
 import type { datevNumbers } from "../server/modules/auswertungen/index.ts";
 import { Field } from "./Field.tsx";
+import { DatevDownload } from "./DatevDownload.tsx";
 import { sammelkreditorZumSpeichern } from "./DatevSammelkreditor.ts";
-
-const QUARTALE = [
-  ["Q1", "1. Quartal"],
-  ["Q2", "2. Quartal"],
-  ["Q3", "3. Quartal"],
-  ["Q4", "4. Quartal"],
-] as const;
 
 /** DATEV-Buchungsstapel für die Steuerberatung (Einstellungen); Jahre und Nummern kommen aus dem Loader */
 export function DatevCard({ years, numbers }: { years: number[]; numbers: Awaited<ReturnType<typeof datevNumbers>> }) {
@@ -29,6 +19,7 @@ export function DatevCard({ years, numbers }: { years: number[]; numbers: Awaite
   const [savedAb, setSavedAb] = useState<number | null>(numbers.personenkontenAb);
   const [sammelkreditor, setSammelkreditor] = useState(numbers.sammelkreditor === null ? "" : String(numbers.sammelkreditor));
   const [savedSammelkreditor, setSavedSammelkreditor] = useState<number | null>(numbers.sammelkreditor);
+  const [ausNummer, setAusNummer] = useState(numbers.personenkontoAusNummer);
   const [bestaetigt, setBestaetigt] = useState(false);
   const [saved, setSaved] = useState(Boolean(numbers.beraterNr && numbers.mandantNr));
   const { busy, notice, setNotice, run } = useAction();
@@ -58,7 +49,7 @@ export function DatevCard({ years, numbers }: { years: number[]; numbers: Awaite
     event.preventDefault();
     if (!pruefung.check()) return;
     void run(async () => {
-      const data = { beraterNr, mandantNr, personenkontenAb: ab, sammelkreditor: neuerSammelkreditor, bestaetigt };
+      const data = { beraterNr, mandantNr, personenkontenAb: ab, sammelkreditor: neuerSammelkreditor, personenkontoAusNummer: ausNummer, bestaetigt };
       if (!(await vergeben.versuche(() => save({ data })))) return;
       setSaved(true);
       setSavedAb(ab);
@@ -72,8 +63,7 @@ export function DatevCard({ years, numbers }: { years: number[]; numbers: Awaite
     <form ref={pruefung.form} noValidate className="card" onSubmit={onSubmit} aria-labelledby="datev-heading">
       <h2 id="datev-heading">DATEV-Export</h2>
       <p className="small muted" style={{ margin: 0 }}>
-        Alle Buchungen eines Jahres oder Zeitraums als DATEV-Buchungsstapel ({kontenrahmen || "SKR03/SKR04"}) für die Steuerberatung. Die Kontensalden stimmen
-        mit der Saldenliste in Haben überein; die Umsatzsteuer steht wie im Journal auf eigenen Steuerkonten.
+        Alle Buchungen eines Jahres oder Zeitraums als DATEV-Buchungsstapel ({kontenrahmen || "SKR03/SKR04"}) für die Steuerberatung.
       </p>
       <DatevNummern
         beraterNr={beraterNr}
@@ -87,32 +77,15 @@ export function DatevCard({ years, numbers }: { years: number[]; numbers: Awaite
       <p className="small muted" style={{ margin: 0 }}>
         Beide Nummern bekommst du von deiner Steuerberatung.
       </p>
-      <div className="field-group">
-        <Field label="DATEV-Personenkonten" describedBy="personenkonten-hint">
-          {(control) => (
-            <select
-              {...control}
-              value={ab ?? ""}
-              onChange={(e) => {
-                setAb(e.target.value ? Number(e.target.value) : null);
-                setBestaetigt(false);
-                setSaved(false);
-              }}
-            >
-              <option value="">nicht verwenden (Sammelkonten)</option>
-              {abYears.map((y) => (
-                <option key={y} value={y}>
-                  ab {y}
-                </option>
-              ))}
-            </select>
-          )}
-        </Field>
-        <p id="personenkonten-hint" className="field-hint">
-          Statt der Sammelkonten für Forderungen und Verbindlichkeiten steht im Stapel der Debitor des Kunden bzw. der Kreditor des Lieferanten, wie am Kontakt
-          eingetragen. Gilt ab Jahresbeginn; ab dem ersten Export ist die Nummer am Kontakt fest.
-        </p>
-      </div>
+      <DatevPersonenkonten
+        ab={ab}
+        jahre={abYears}
+        onChange={(jahr) => {
+          setAb(jahr);
+          setBestaetigt(false);
+          setSaved(false);
+        }}
+      />
       {ab !== null && (
         <Field
           label="Sammelkreditor für Belege ohne Lieferant"
@@ -138,14 +111,20 @@ export function DatevCard({ years, numbers }: { years: number[]; numbers: Awaite
           )}
         </Field>
       )}
+      <DatevAusNummer
+        an={ausNummer}
+        onChange={(an) => {
+          setAusNummer(an);
+          setSaved(false);
+        }}
+      />
       {betroffen.length > 0 && <DatevBestaetigung jahre={betroffen} bestaetigt={bestaetigt} onChange={setBestaetigt} error={pruefung.error("bestaetigt")} />}
       <div className="actions">
         <button type="submit" className="btn" disabled={busy || saved}>
           Speichern
         </button>
       </div>
-      <DatevDownload years={years} aktuellesJahr={numbers.aktuellesJahr} saved={saved} run={run} setNotice={setNotice} />
-      <NoticeBanner notice={notice} />
+      <DatevDownload years={years} aktuellesJahr={numbers.aktuellesJahr} saved={saved} run={run} notice={notice} setNotice={setNotice} />
     </form>
   );
 }
@@ -177,85 +156,6 @@ function useSammelkreditorFehler(busy: boolean) {
     }
   }
   return { feld, fehler, versuche, zuruecksetzen: () => setFehler(null) };
-}
-
-/** Jahr, Zeitraum und Download des Stapels; erst nach dem Speichern der Nummern */
-function DatevDownload({
-  years,
-  aktuellesJahr,
-  saved,
-  run,
-  setNotice,
-}: {
-  years: number[];
-  aktuellesJahr: number;
-  saved: boolean;
-} & Pick<ReturnType<typeof useAction>, "run" | "setNotice">) {
-  const { wirtschaftsjahrBeginn, wirtschaftsjahr } = useRouteContext({ from: "/_app" });
-  // Voreingestellt das laufende Wirtschaftsjahr, Monate in seiner Reihenfolge (#2881)
-  const [year, setYear] = useState(aktuellesJahr);
-  const [zeitraumKey, setZeitraumKey] = useState("");
-  const filename = `EXTF_Buchungsstapel_${zeitraumKey ? `${year}-${zeitraumKey}` : year}.csv`;
-  const downloadHref = zeitraumKey ? `/api/datev/${year}?zeitraum=${zeitraumKey}` : `/api/datev/${year}`;
-
-  /** Herunterladen über fetch, damit eine Ablehnung (etwa fehlende Personenkonten) und Nummern, die im Belegfeld 1 zusammenfallen, hier lesbar erscheinen */
-  function onDownload(event: MouseEvent<HTMLAnchorElement>) {
-    event.preventDefault();
-    const href = event.currentTarget.href;
-    void run(async () => {
-      const hinweis = await downloadFrom(href, filename);
-      if (hinweis) setNotice({ tone: "info", text: hinweis });
-    });
-  }
-
-  return (
-    <div className="actions" style={{ alignItems: "flex-end", borderTop: "1px solid var(--line)", paddingTop: 16 }}>
-      <Field label="Jahr" style={{ minWidth: 120 }}>
-        {(control) => (
-          <select {...control} value={year} onChange={(e) => setYear(Number(e.target.value))}>
-            {years.map((y) => (
-              <option key={y} value={y}>
-                {jahrText(y, wirtschaftsjahr)}
-              </option>
-            ))}
-          </select>
-        )}
-      </Field>
-      <Field label="Zeitraum" style={{ minWidth: 160 }}>
-        {(control) => (
-          <select {...control} value={zeitraumKey} onChange={(e) => setZeitraumKey(e.target.value)}>
-            <option value="">Ganzes Jahr</option>
-            <optgroup label="Quartal">
-              {QUARTALE.map(([key, label]) => (
-                <option key={key} value={key}>
-                  {label}
-                </option>
-              ))}
-            </optgroup>
-            <optgroup label="Monat">
-              {monateImJahr(year, wirtschaftsjahrBeginn).map((monat) => {
-                const key = String(monat.index + 1).padStart(2, "0");
-                return (
-                  <option key={key} value={key}>
-                    {monat.name}
-                  </option>
-                );
-              })}
-            </optgroup>
-          </select>
-        )}
-      </Field>
-      {saved ? (
-        <a className="btn btn-primary" href={downloadHref} download={filename} onClick={onDownload}>
-          Buchungsstapel herunterladen
-        </a>
-      ) : (
-        <span className="small muted" style={{ alignSelf: "center" }}>
-          Zum Herunterladen erst speichern.
-        </span>
-      )}
-    </div>
-  );
 }
 
 /** Berater- und Mandantennummer; nur Ziffern */
@@ -294,6 +194,49 @@ function DatevNummern({
           />
         )}
       </Field>
+    </div>
+  );
+}
+
+/** Ab welchem Jahr der Stapel Personenkonten statt der Sammelkonten nennt */
+function DatevPersonenkonten({ ab, jahre, onChange }: { ab: number | null; jahre: number[]; onChange: (ab: number | null) => void }) {
+  return (
+    <div className="field-group">
+      <Field label="DATEV-Personenkonten" describedBy="personenkonten-hint">
+        {(control) => (
+          <select {...control} value={ab ?? ""} onChange={(e) => onChange(e.target.value ? Number(e.target.value) : null)}>
+            <option value="">nicht verwenden (Sammelkonten)</option>
+            {jahre.map((y) => (
+              <option key={y} value={y}>
+                ab {y}
+              </option>
+            ))}
+          </select>
+        )}
+      </Field>
+      <p id="personenkonten-hint" className="field-hint">
+        Statt der Sammelkonten für Forderungen und Verbindlichkeiten steht im Stapel der Debitor des Kunden bzw. der Kreditor des Lieferanten, wie am Kontakt
+        eingetragen. Gilt ab Jahresbeginn; ab dem ersten Export ist die Nummer am Kontakt fest.
+      </p>
+    </div>
+  );
+}
+
+/** Gilt auch ohne Personenkonten im Stapel, für „Nummer vergeben“ am Kontakt; deshalb immer sichtbar (#4174) */
+function DatevAusNummer({ an, onChange }: { an: boolean; onChange: (an: boolean) => void }) {
+  const hintId = useId();
+  const { debitor, kreditor } = PERSONENKONTO_BEREICH;
+  return (
+    <div className="checkbox-hinted">
+      <label className="checkbox">
+        <input type="checkbox" checked={an} onChange={(e) => onChange(e.target.checked)} aria-describedby={hintId} />
+        Debitor und Kreditor aus Kunden- und Lieferantennummer
+      </label>
+      <span id={hintId} className="field-hint">
+        Beim Export und bei „Nummer vergeben“ am Kontakt wird dessen Nummer zum Personenkonto, wenn sie frei ist und fünf Ziffern hat (Debitor {debitor.von} bis{" "}
+        {debitor.bis}, Kreditor {kreditor.von} bis {kreditor.bis}), sonst die nächste freie. Steht als Lieferantennummer deine Kundennummer beim Lieferanten,
+        wird sie zum Kreditor. Vergebene Nummern bleiben.
+      </span>
     </div>
   );
 }

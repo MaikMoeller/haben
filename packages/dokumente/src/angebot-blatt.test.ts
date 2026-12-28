@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { computeInvoice, EINGEBAUTE_LAYOUTS, layoutVarianten, layoutVorlagen } from "@haben/core";
 import { describe, expect, it } from "vitest";
-import { BEISPIEL_PNG } from "./layout-beispiele.ts";
+import { BEISPIEL_DATEIEN, BEISPIEL_PNG } from "./layout-beispiele.ts";
 import { type QuoteDocument, quotePdfData } from "./quote.ts";
 import { sampleDocument } from "./samples.ts";
 import { compileWith, createCompiler, getCompiler, PACKAGE_DIR } from "./typst-compiler.ts";
@@ -65,7 +65,7 @@ describe.skipIf(!hasPoppler)("Angebot auf dem Blatt (#358)", () => {
   it("ein eigenes Layout nach Feldvertrag v1 nennt es weiter, ohne Änderung an der Vorlage", () => {
     const vorlage = join(PACKAGE_DIR, "templates", "kompatibel", "v1", "rechnung.typ");
     const typst = createCompiler(dirname(vorlage));
-    const dateien = ["logo.png", "briefpapier.png"].map((datei) => join(dirname(vorlage), datei));
+    const dateien = BEISPIEL_DATEIEN.map((datei) => join(dirname(vorlage), datei));
     for (const datei of dateien) typst.mapShadow(datei, Buffer.from(BEISPIEL_PNG));
     try {
       expect(vorkommen(pdfText(compileWith(typst, vorlage, angebot(), "2026-10-01", "Probe")))).toBe(2);

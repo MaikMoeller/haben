@@ -22,7 +22,17 @@ const { Route } = await import("./$id.tsx");
 
 it("gibt dem Editor weiter, dass der Abzug veraltet ist", () => {
   const invoice = { id: "s1", status: "draft", kind: "rechnung", variant: "schluss", currency: "EUR", updatedAt: new Date("2026-10-05T10:00:00Z"), skonto: [] };
-  seite.loader = { invoice, lines: [], attachments: [], serviceEntries: [], kontext: { abschlaege: [] }, version: "1", issues: [], abzugVeraltet: true };
+  seite.loader = {
+    invoice,
+    lines: [],
+    attachments: [],
+    serviceEntries: [],
+    recharges: [],
+    kontext: { abschlaege: [] },
+    version: "1",
+    issues: [],
+    abzugVeraltet: true,
+  };
   renderToStaticMarkup(createElement((Route as unknown as { component: () => null }).component));
   expect(seite.entwurf).toMatchObject({ id: "s1", abzugVeraltet: true });
 });

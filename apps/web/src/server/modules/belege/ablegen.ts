@@ -1,5 +1,7 @@
 import { and, eq, isNull } from "drizzle-orm";
+import { removeFiles } from "../../datei-entfernen.ts";
 import { withActor } from "../../db/actor.ts";
+import { fileInUse } from "../../db/file-in-use.ts";
 import { schema, type Tx } from "../../db/index.ts";
 import { UserError } from "../../errors.ts";
 import { DocumentError } from "./document-error.ts";
@@ -9,9 +11,20 @@ import { rechnungZurDatei } from "./rechnung-zur-datei.ts";
 import { ABLEGEN_GRUND, ablegenRuecknehmbar, type AUSGANGSRECHNUNG_GRUND, type GUTSCHRIFT_GRUND, inVorlageLautKi, vorlagenZumSha } from "./vorlagegrundlage.ts";
 
 /*
- * Vorlagegrundlagen am Beleg (#3298): Löschsperre für Originale mit hängender Vorlage und „Ablegen — kein Buchungsbeleg“
+ * Löschen eines Belegs und Vorlagegrundlagen (#3298): Löschsperre für Originale mit hängender Vorlage und „Ablegen — kein Buchungsbeleg“
  * samt Rückgängig. Eigene Datei, weil documents.ts an der 400-Zeilen-Grenze steht.
  */
+
+/** Nur ungebuchte Belege lassen sich löschen; ein Original gehört zur Vorlage (#3298) und bleibt dann bestehen. */
+export async function deleteDocument(actor: string, id: string): Promise<void> {
+  const { sha256, shared } = await withActor(actor, async (tx) => {
+    const doc = await lockOpen(tx, id);
+    await pruefeLoeschbar(tx, doc);
+    await tx.delete(schema.documents).where(eq(schema.documents.id, id));
+    return { sha256: doc.sha256, shared: await fileInUse(tx, doc.sha256) };
+  });
+  if (!shared) await removeFiles([sha256]);
+}
 
 /** Ein Original, dessen Datei an einer Vorlage hängt, gehört zur Vorlage und lässt sich nicht löschen (Entscheidung 6) */
 export async function pruefeLoeschbar(tx: Tx, doc: Pick<Document, "sha256" | "recurringDocumentId">): Promise<void> {

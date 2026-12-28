@@ -1,13 +1,12 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { z } from "zod/mini";
 import { Migration, startSource } from "../../components/archiv/Migration.tsx";
-import { ALL_SOURCES, type Source } from "../../components/archiv/migration-quellen.ts";
+import { ALL_SOURCES } from "../../components/archiv/migration-quellen.ts";
+import { MIGRATION_QUELLEN } from "../../components/archiv/migration-quellen-namen.ts";
 import { tabTitel } from "../../lib/tab-titel.ts";
 import { getMigration } from "../../server/functions/archive.ts";
 import archiveStyles from "../../styles/archiv.css?url";
 import reportStyles from "../../styles/auswertungen.css?url";
-
-const QUELLEN = Object.keys(ALL_SOURCES) as [Source, ...Source[]];
 
 /**
  * Umzug aus einem anderen Programm als eigene Seite in Schritten (DESIGN.md › Einrichtung in Schritten), geöffnet aus
@@ -16,7 +15,7 @@ const QUELLEN = Object.keys(ALL_SOURCES) as [Source, ...Source[]];
  */
 export const Route = createFileRoute("/_app/einstellungen_/umzug")({
   validateSearch: z.object({
-    quelle: z.optional(z.enum(QUELLEN)),
+    quelle: z.optional(z.enum(MIGRATION_QUELLEN)),
     schritt: z.optional(z.string().check(z.regex(/^[a-z-]{1,40}$/))),
     /** Stichtag der Übernahme offener Posten (letzter Tag der alten Buchhaltung) */
     stichtag: z.optional(z.iso.date()),

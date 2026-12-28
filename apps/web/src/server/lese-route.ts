@@ -42,7 +42,7 @@ export interface LeseAnfrage<P extends string> {
 /**
  * GET-Handler einer Route mit Zugriff „lesen“: prüft Sitzung und Rolle, dann läuft der Handler mit dem Konto. Für die
  * Steuerberatung laufen Handler und Body im Nur-Lesen-Rahmen; ein Schreibversuch im Handler ergibt 403, einer im Stream
- * bricht den Download ab. Bei freier Instanz läuft der Inhaber ohne Rahmen; der DATEV-Export schreibt Personenkonten nur für ihn fest.
+ * bricht den Download ab. Bei freier Instanz läuft der Inhaber ohne Rahmen; der DATEV-Export hält sich und neue Personenkonten nur für ihn fest.
  * Die Namen der Pfadparameter gibt die Route an, etwa `lesend<"jahr">(…)`.
  */
 export function lesend<P extends string = never>(

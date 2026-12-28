@@ -7,6 +7,7 @@ import { newLine } from "../../../components/RecurringLines.tsx";
 import { useAbschnitte } from "../../../components/use-abschnitte.ts";
 import { parseLine, positionenFehler } from "../../../lib/editor-lines.ts";
 import { ERSTES_DATUM, LETZTES_DATUM } from "../../../lib/jahre.ts";
+import { newRequestId } from "../../../lib/request-id.ts";
 import { useAction } from "../../../lib/use-action.ts";
 import { datumFehler, useSubmitCheck } from "../../../lib/use-submit-check.ts";
 import { finalizeOrderConfirmation, type getNewOrderConfirmation } from "../../../server/functions/order-confirmations.ts";
@@ -14,15 +15,6 @@ import { useQuoteSelection } from "./-bestaetigung-angebot.tsx";
 import { CONFIRMATION_ABSCHNITT_ID, CONFIRMATION_FELDER, CONFIRMATION_FORM_ID } from "./-bestaetigung-karten.tsx";
 
 export type NewConfirmation = Awaited<ReturnType<typeof getNewOrderConfirmation>>;
-
-/** Je geöffnetem Formular ein Schlüssel; getRandomValues funktioniert auch auf lokalen HTTP-Installationen. */
-function newRequestId() {
-  const bytes = crypto.getRandomValues(new Uint8Array(16));
-  bytes[6] = (bytes[6]! & 15) | 64;
-  bytes[8] = (bytes[8]! & 63) | 128;
-  const hex = Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
-  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
-}
 
 /** Felder der direkten Bestätigung; beim Formular zum Angebot bleiben sie ungenutzt */
 function useDirectFields(direct: NewConfirmation["direct"]) {
@@ -68,7 +60,7 @@ function useDirectFields(direct: NewConfirmation["direct"]) {
 
 type DirectFields = ReturnType<typeof useDirectFields>;
 
-function directInput(fields: DirectFields, issueDate: string) {
+export function directInput(fields: DirectFields, issueDate: string) {
   return {
     contactId: fields.contactId,
     issueDate,
@@ -78,8 +70,10 @@ function directInput(fields: DirectFields, issueDate: string) {
     priceMode: fields.priceMode,
     intro: fields.intro,
     note: fields.note,
-    // confirmationPosition gibt es nur an Rechnungszeilen (#2828); das Schema der Bestätigung ist streng
-    lines: fields.parsed.map(({ valid: _valid, kind: _kind, discountError: _error, confirmationPosition: _position, ...line }) => line),
+    // confirmationPosition gibt es nur an Rechnungszeilen (#2828), Bilder nur an Angebotszeilen (#3342); das Schema der Bestätigung ist streng
+    lines: fields.parsed.map(
+      ({ valid: _valid, kind: _kind, discountError: _error, confirmationPosition: _position, imageSha256: _bild, hideImage: _ohneBild, ...line }) => line,
+    ),
   };
 }
 

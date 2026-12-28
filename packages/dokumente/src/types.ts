@@ -5,6 +5,7 @@ import type {
   Discount,
   InvoiceDocumentType,
   InvoiceTotals,
+  Kundenart,
   LegalInfo,
   LetterheadOptions,
   Millis,
@@ -13,6 +14,7 @@ import type {
   SkontoStufe,
   TaxTreatment,
   VatTerritory,
+  Zahlungslink,
 } from "@haben/core";
 
 /** Rechnung, Stornorechnung oder Rechnungskorrektur (Gutschrift) */
@@ -64,8 +66,8 @@ export interface Seller extends Address {
 }
 
 /**
- * Ansprechpartner des Käufers (#424), Stand beim Festschreiben. Im PDF steht nur der Name („z. Hd. …“), in der E-Rechnung
- * der Name als BT-56; E-Mail, Telefon und Funktion dienen Haben (Kontaktseite, Auswahl), nicht dem Beleg. Die Anrede (#3129)
+ * Ansprechpartner des Käufers (#424), Stand beim Festschreiben. Im PDF stehen Abteilung (#3958) und Name, in der
+ * E-Rechnung der Name als BT-56; E-Mail, Telefon und Funktion dienen Haben (Kontaktseite, Auswahl), nicht dem Beleg. Die Anrede (#3129)
  * dient nur dem Platzhalter {anrede} in den Texten des Belegs: Sie steht weder im PDF noch in der E-Rechnung und fehlt, wo
  * keine hinterlegt ist.
  */
@@ -74,6 +76,7 @@ export interface Ansprechpartner {
   email?: string;
   telefon?: string;
   funktion?: string;
+  abteilung?: string;
   anrede?: string;
 }
 
@@ -101,6 +104,8 @@ export interface Buyer extends Address {
   unsereLieferantennummer?: string;
   /** Anrede des Kontakts (#3847), nur für {anrede} ohne gewählten Ansprechpartner, wie dessen Anrede weder im PDF noch in der E-Rechnung */
   anrede?: string;
+  /** Kundenart des Kontakts beim Festschreiben (#781), nur im Käuferstand von Angeboten ab dann; steht weder im PDF noch in der E-Rechnung */
+  kundenart?: Kundenart;
 }
 
 /**
@@ -138,6 +143,8 @@ export interface InvoiceDocumentLine {
   discount?: Discount;
   /** Schlussrechnung: Abzug einer Abschlagsrechnung; zählt nicht zur Grundlage des Gesamtrabatts */
   deductionOf?: string;
+  /** Kaution (#1664): zählt nur zum Gesamtbetrag, ohne Umsatzsteuer; fehlt = Leistung */
+  kaution?: boolean;
   /** Arbeits-, Maschinen- und Fahrtkosten (§ 35a EStG, #712); ihr Anteil steht unter den Summen, fehlt = nein */
   arbeitskosten?: boolean;
   /** Nur dieser Teil der Position ist Arbeit (#3620): Prozent oder Betrag je Einheit, immer positiv; fehlt = die ganze */
@@ -162,11 +169,19 @@ export interface Logo {
   format: "png" | "jpg";
 }
 
+/** Bild als Datei neben der Vorlage */
+export interface Bilddatei {
+  name: string;
+  data: Uint8Array;
+}
+
 /** Briefkopf aus den Einstellungen; nur für das PDF, nicht für das XML */
 export interface Letterhead {
   logo?: Logo;
   /** Briefpapier als Bild hinter dem Beleg; PNG oder JPEG */
   background?: Logo;
+  /** Bilder der Positionen (#3342), die das Angebot selbst mitbringt (positionsbilder.ts); kein Teil des gespeicherten Briefkopfs */
+  bilder?: Bilddatei[];
   /** PDF-Briefpapier, das nach Typst unter den fertigen Beleg gelegt wird */
   backgroundPdf?: Uint8Array;
   /** #RRGGBB; fehlt = DEFAULT_ACCENT */
@@ -202,6 +217,7 @@ export interface PdfRequest {
   template: "rechnung.typ" | "mahnung.typ";
   data: object;
   date: string;
+  bilder?: Bilddatei[];
 }
 
 /**
@@ -224,6 +240,11 @@ export interface InvoiceDocument extends Letterhead {
   currency: string;
   seller: Seller;
   buyer: Buyer;
+  /**
+   * Gutschrift nach § 14 Abs. 2 Satz 5 UStG (#1208): Der Käufer schreibt die Rechnung, hier mit den Angaben seines
+   * Briefkopfs. seller bleibt der Leistende; das Blatt setzt self-billing.ts. Fehlt = der Verkäufer stellt aus.
+   */
+  selfBilledBy?: Seller;
   lines: InvoiceDocumentLine[];
   totals: InvoiceTotals;
   /** Abweichender Zahlungsempfänger und Hinweis zur Abtretung der Forderung. */
@@ -275,6 +296,8 @@ export interface InvoiceDocument extends Letterhead {
   deliveryAddress?: DeliveryAddress;
   /** Einzug per SEPA-Lastschrift (#445); fehlt = Überweisung. Nur bei Rechnungen mit Zahlbetrag in Euro */
   directDebit?: DirectDebit;
+  /** Zahlungslink aus den Firmendaten (#1912), nur für das PDF; fehlt = keiner */
+  paymentLink?: Zahlungslink;
   /** Bereits vereinnahmte Zahlung, wie sie auf der Rechnung ausgewiesen wird. */
   paidPayment?: { paidVia: string; paidOn: string };
   /**

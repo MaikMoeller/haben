@@ -19,6 +19,8 @@ import {
   listRecurring,
   listRecurringAttachments,
   recurringInputSchema,
+  recurringKuendigungAbhaken,
+  recurringKuendigungOeffnen,
   recurringPreview,
   recurringPreviewSchema,
   runDueRecurring,
@@ -28,6 +30,7 @@ import { fastbillRecurringOrigin, mocoRecurringOrigin, sevdeskRecurringOrigin } 
 import { kleinunternehmerStand } from "../modules/auswertungen/index.ts";
 import { kostenstellenZurWahl } from "../modules/kostenstellen/index.ts";
 import { today } from "../today.ts";
+import { kuendigungAbhakenSchema } from "../../lib/vertragslaufzeit-eingabe.ts";
 import { detailId } from "./schemas.ts";
 
 async function formContext() {
@@ -118,6 +121,23 @@ export const removeRecurring = createServerFn({ method: "POST" })
   .validator(z.uuid())
   .handler(async ({ data, context }) => {
     await deleteRecurring(context.user.id, data);
+    return { ok: true };
+  });
+
+/** Kündigung zum angezeigten Vertragsende abhaken, auf Wunsch mit „Letzte Rechnung bis“ (#4050) */
+export const checkOffRecurringKuendigung = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator(kuendigungAbhakenSchema)
+  .handler(async ({ data, context }) => {
+    await recurringKuendigungAbhaken(context.user.id, data, today());
+    return { ok: true };
+  });
+
+export const reopenRecurringKuendigung = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator(z.uuid())
+  .handler(async ({ data, context }) => {
+    await recurringKuendigungOeffnen(context.user.id, data);
     return { ok: true };
   });
 

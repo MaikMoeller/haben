@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { ArticleOption } from "../components/ArticleCombobox.tsx";
-import { emptyLine, type LineState, lineWithArticle } from "./editor-lines.ts";
+import { lineWithArticle } from "./artikel-position.ts";
+import { emptyLine, type LineState } from "./editor-lines.ts";
 import { ohneRabatt, rabattNichtUebernommen } from "./serien-artikel.ts";
 
 /*

@@ -16,6 +16,7 @@ import { referenceColumns } from "./order-references.ts";
 import { deliveryAddressColumn } from "./delivery-address.ts";
 import { outgoingTaxColumns } from "./tax-details.ts";
 import { quoteCalculation } from "./quote-calculation.ts";
+import { lineImageColumns, lineImageFiles, lineImageHashes, withKnownImages } from "./quote-images.ts";
 import { quoteDraftSchema, type Quote, type QuoteDraftInput } from "./quote-draft-schema.ts";
 import { QuoteError } from "./quote-error.ts";
 import { lockDraft } from "./quote-lock.ts";
@@ -41,6 +42,7 @@ function lineRows(quoteId: string, input: QuoteDraftInput) {
     arbeitskosten: line.arbeitskosten ?? false,
     ...arbeitsanteilColumns(line.arbeitsanteil),
     ...lineLayout(line),
+    ...lineImageColumns(line),
   }));
 }
 
@@ -75,7 +77,10 @@ function draftValues(input: QuoteDraftInput, bankverbindungId: string | null, le
   };
 }
 
-/** Legt den Entwurf an; parsed ist schon durch quoteDraftSchema gelaufen. `revision` nur für die nächste Fassung (quotes.ts) */
+/**
+ * Legt den Entwurf an; parsed ist schon durch quoteDraftSchema gelaufen, die Bilder der Positionen sind gesperrt (lockFilesFirst).
+ * `revision` nur für die nächste Fassung (quotes.ts)
+ */
 export async function insertQuoteDraft(
   tx: Tx,
   parsed: z.output<typeof quoteDraftSchema>,
@@ -90,7 +95,8 @@ export async function insertQuoteDraft(
     .insert(schema.quotes)
     .values({ ...draftValues(parsed, bankverbindungId, letterheadProfileId), ...reference, ...revision })
     .returning();
-  if (parsed.lines.length > 0) await tx.insert(schema.quoteLines).values(lineRows(quote!.id, parsed));
+  const lines = await withKnownImages(tx, parsed.lines);
+  if (lines.length > 0) await tx.insert(schema.quoteLines).values(lineRows(quote!.id, { ...parsed, lines }));
   return quote!;
 }
 
@@ -110,7 +116,7 @@ export async function createQuoteDraftInTransaction(tx: Tx, input: QuoteDraftInp
   const parsed = quoteDraftSchema.parse(input);
   await checkCustomer(tx, parsed.contactId);
   const defaults = await listQuoteDefaultAttachments(tx);
-  await lockFilesFirst(tx, defaults);
+  await lockFilesFirst(tx, [...defaults, ...lineImageFiles(parsed.lines)]);
   const quote = await insertQuoteDraft(tx, parsed, reference);
   // Mit ihrem Zeitpunkt aus den Einstellungen, wie beim Kopieren: so bleibt deren Reihenfolge
   await attachStoredToQuote(tx, quote.id, defaults);
@@ -123,16 +129,19 @@ export async function createQuoteDraftInTransaction(tx: Tx, input: QuoteDraftInp
  */
 export async function updateQuoteDraft(actor: string, id: string, input: QuoteDraftInput, basis?: string): Promise<Quote & { version: string }> {
   const parsed = quoteDraftSchema.parse(input);
-  return withActor(actor, async (tx) => {
+  const { unused, ...saved } = await withActor(actor, async (tx) => {
     const draft = await lockDraft(tx, id);
     await assertDraftVersion(tx, "angebot", id, basis, (message) => new QuoteError(message));
+    await lockFilesFirst(tx, lineImageFiles(parsed.lines));
     // Nur ein neuer Kunde wird geprüft: ein Kontakt, der inzwischen kein Kunde mehr ist, bleibt am Angebot
     if (parsed.contactId !== draft.contactId) await checkCustomer(tx, parsed.contactId);
     // Die schon gewählte Person bleibt, auch wenn sie inzwischen deaktiviert ist; eine neue muss aktiv sein und zum Kunden gehören
     const personProblem = await contactPersonProblem(tx, parsed.contactId, parsed.contactPersonId, draft.contactPersonId);
     if (personProblem) throw new QuoteError(personProblem);
-    await tx.delete(schema.quoteLines).where(eq(schema.quoteLines.quoteId, id));
-    if (parsed.lines.length > 0) await tx.insert(schema.quoteLines).values(lineRows(id, parsed));
+    // Vor dem Löschen: Ein Bild kann nur noch an diesen Positionen stehen
+    const lines = await withKnownImages(tx, parsed.lines);
+    const before = await tx.delete(schema.quoteLines).where(eq(schema.quoteLines.quoteId, id)).returning({ imageSha256: schema.quoteLines.imageSha256 });
+    if (lines.length > 0) await tx.insert(schema.quoteLines).values(lineRows(id, { ...parsed, lines }));
     const bankverbindungId = await bankverbindungFuerEntwurf(tx, parsed.bankverbindungId, parsed.contactId, draft, (m) => new QuoteError(m));
     const letterheadProfileId = await markenprofilFuerEntwurf(tx, parsed.letterheadProfileId, parsed.contactId, draft, (m) => new QuoteError(m));
     const [updated] = await tx
@@ -140,15 +149,20 @@ export async function updateQuoteDraft(actor: string, id: string, input: QuoteDr
       .set(draftValues(parsed, bankverbindungId, letterheadProfileId))
       .where(eq(schema.quotes.id, id))
       .returning();
-    return { ...updated!, version: (await draftVersion(tx, "angebot", id))! };
+    const kept = new Set(lineImageHashes(lines));
+    const dropped = lineImageHashes(before).filter((sha256) => !kept.has(sha256));
+    return { ...updated!, version: (await draftVersion(tx, "angebot", id))!, unused: await unusedFiles(tx, dropped) };
   });
+  await removeFiles(unused);
+  return saved;
 }
 
 export async function deleteQuoteDraft(actor: string, id: string): Promise<void> {
   const unused = await withActor(actor, async (tx) => {
     await lockDraft(tx, id);
-    const files = await quoteAttachmentFiles(tx, id);
-    // Anhänge gehen mit dem Angebot (on delete cascade), ihre Dateien, sobald sie sonst niemand nutzt
+    const lines = await tx.select({ imageSha256: schema.quoteLines.imageSha256 }).from(schema.quoteLines).where(eq(schema.quoteLines.quoteId, id));
+    const files = [...(await quoteAttachmentFiles(tx, id)), ...lineImageHashes(lines)];
+    // Anhänge und Positionen gehen mit dem Angebot (on delete cascade), ihre Dateien, sobald sie sonst niemand nutzt
     await tx.delete(schema.quotes).where(eq(schema.quotes.id, id));
     return unusedFiles(tx, files);
   });

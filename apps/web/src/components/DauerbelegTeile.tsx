@@ -3,6 +3,7 @@ import type { RefObject } from "react";
 import { ContactCombobox, type ContactChoice } from "./ContactCombobox.tsx";
 import { type SteuerNachweis, SteuerNachweisFeld, VertragFeld } from "./DauerbelegDokument.tsx";
 import type { DauerbelegValues } from "../lib/dauerbeleg.ts";
+import type { LaufzeitState } from "../lib/vertragslaufzeit.ts";
 import { DatumFeld } from "./DatumFeld.tsx";
 import { EditorHeaderGrid } from "./EditorHeaderGrid.tsx";
 import { Field } from "./Field.tsx";
@@ -18,13 +19,17 @@ export type Rate = 1900 | 700 | 0;
 export const RATES: Rate[] = [1900, 700, 0];
 
 /** Bearbeitbarer Stand ohne Beträge; Fälligkeit, Vertragsbeginn und Ende als Text; Ankertag als Text wie getippt (#3390) */
-export type DauerbelegState = Omit<DauerbelegValues, "amounts" | "taxShown" | "kleinbetrag" | "startDate" | "endDate" | "dueDays" | "anchorDay"> & {
+export type DauerbelegState = Omit<
+  DauerbelegValues,
+  "amounts" | "taxShown" | "kleinbetrag" | "startDate" | "endDate" | "dueDays" | "anchorDay" | "laufzeit"
+> & {
   startDate: string;
   endDate: string;
   dueDays: string;
   anchorDay: string;
   /** Der Ankertag wurde von Hand geändert: Dann folgt er dem Termin nicht mehr (#3390) */
   anchorDayManuell: boolean;
+  laufzeit: LaufzeitState;
 };
 
 export type Fehler = (key: string) => string | undefined;

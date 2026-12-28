@@ -3,7 +3,7 @@ import { mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { BEISPIEL_PNG, layoutBeispiele } from "./layout-beispiele.ts";
+import { BEISPIEL_DATEIEN, BEISPIEL_PNG, layoutBeispiele } from "./layout-beispiele.ts";
 import { pdfData, templateInputs } from "./pdf.ts";
 import { sampleDocument } from "./samples.ts";
 import { compileWith, createCompiler, getCompiler, PACKAGE_DIR } from "./typst-compiler.ts";
@@ -24,7 +24,7 @@ const vorlagen = [templates, ...versionen].flatMap((ordner) => [
 /** Eingefrorene Vorlagen setzen sich wie ein eigenes Layout nur aus ihrem Ordner; Typst liest nichts außerhalb */
 function setzen(pfad: string, data: object): Uint8Array {
   const typst = dirname(pfad) === templates ? getCompiler() : createCompiler(dirname(pfad));
-  const dateien = ["logo.png", "briefpapier.png"].map((datei) => join(dirname(pfad), datei));
+  const dateien = BEISPIEL_DATEIEN.map((datei) => join(dirname(pfad), datei));
   for (const datei of dateien) typst.mapShadow(datei, Buffer.from(BEISPIEL_PNG));
   try {
     return compileWith(typst, pfad, data, "2026-10-02", "Die Vorlage");

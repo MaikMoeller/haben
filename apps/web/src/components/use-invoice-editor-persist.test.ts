@@ -35,6 +35,8 @@ const zeile = (description: string, layout: Partial<ParsedLine> = {}): ParsedLin
   textAfter: "",
   subtotalAfter: false,
   hidePrice: false,
+  imageSha256: null,
+  hideImage: false,
   valid: true,
   discountError: false,
   ...layout,
@@ -101,6 +103,7 @@ function useOffen(over: { dirty?: boolean; anhang?: Promise<boolean>; deducted?:
   const stand = { current: "geladen" as string | null };
   const setNotice = vi.fn();
   const setConfirming = vi.fn();
+  const festschreibenRef = { current: null as unknown };
   const reload = vi.fn();
   const fragen = { setUmsatzwarnung: vi.fn(), setNullsatzfrage: vi.fn(), setEuSchwellenfrage: vi.fn() };
   const persist = useInvoiceEditorPersist({
@@ -109,6 +112,7 @@ function useOffen(over: { dirty?: boolean; anhang?: Promise<boolean>; deducted?:
     initialId: "r1",
     dirty: over.dirty ?? false,
     deducted: over.deducted ?? [],
+    festschreibenRef,
     pruefe: () => !over.pflichtfeldFehlt,
     pruefeEntwurf: () => true,
     reload,
@@ -120,8 +124,11 @@ function useOffen(over: { dirty?: boolean; anhang?: Promise<boolean>; deducted?:
     anhangLaeuft: { current: over.anhang ?? null },
     run: (work: () => Promise<unknown>) => arbeiten.push(work()),
   } as never);
-  return { persist, reload, stand, setConfirming, setNotice, fragen, fertig: () => Promise.all(arbeiten) };
+  return { persist, reload, stand, setConfirming, setNotice, fragen, festschreibenRef, fertig: () => Promise.all(arbeiten) };
 }
+
+/** Klick auf einen der Knöpfe „Festschreiben“ */
+const klick = (knopf: object = {}) => ({ currentTarget: knopf }) as never;
 
 describe("Festschreiben mit dem Stand, den der Editor zeigt (draft-version.ts)", () => {
   beforeEach(() => {
@@ -148,11 +155,21 @@ describe("Festschreiben mit dem Stand, den der Editor zeigt (draft-version.ts)",
 
   it("fehlt die Angabe zu einem Pflichtfeld des Artikels, geht Speichern, Festschreiben fragt gar nicht erst (#1142)", async () => {
     const { persist, setConfirming, fertig } = useOffen({ dirty: true, pflichtfeldFehlt: true });
-    persist.onFinalize();
+    persist.onFinalize(klick());
     expect(setConfirming).not.toHaveBeenCalled();
     persist.onSave({ preventDefault: () => undefined } as never);
     await fertig();
     expect(saveInvoiceDraft).toHaveBeenCalledOnce();
+  });
+
+  it("merkt sich den gedrückten Knopf für den Fokus nach einer Rückfrage des Servers: im Kopf oder in der Leiste am Handy (#4135)", () => {
+    const { persist, setConfirming, festschreibenRef } = useOffen();
+    const [imKopf, inDerLeiste] = [{ ort: "Kopf" }, { ort: "Leiste" }];
+    persist.onFinalize(klick(imKopf));
+    expect(festschreibenRef.current).toBe(imKopf);
+    persist.onFinalize(klick(inDerLeiste));
+    expect(festschreibenRef.current).toBe(inDerLeiste);
+    expect(setConfirming).toHaveBeenCalledTimes(2);
   });
 
   it("schickt vor dem Festschreiben die gezeigten Abzüge mit, beim Speichern allein nicht (#3861)", async () => {

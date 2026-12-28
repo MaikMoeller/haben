@@ -1,4 +1,5 @@
 import type { AssetKind, AssetMethod } from "./afa.ts";
+import type { AssetAddition } from "./afa-nachtrag.ts";
 import { afaJahr, ersterMonat, jahresende, letzterMonat, monthIndex } from "./afa-stufenplan.ts";
 import type { BwaEuerPosten } from "./bwa.ts";
 import type { EuerLineKey } from "./euer.ts";
@@ -16,7 +17,8 @@ import type { Zeitraum } from "./bwa-zeitraum.ts";
  *   Nutzungsdauer (§ 7 Abs. 1 Satz 4 EStG, R 7.4 Abs. 8 EStR).
  * - GWG (§ 6 Abs. 2 EStG) und Computer und Software (BMF 22.02.2022) ganz im Monat der Anschaffung, ebenso das erste Jahr
  *   der Elektro-AfA (§ 7 Abs. 2a EStG, ohne Zwölftelung); deren Folgejahre gleichmäßig auf die Monate, im Abgangsjahr bis
- *   zum Abgangsmonat.
+ *   zum Abgangsmonat. Nachträgliche Anschaffungskosten eines GWG oder Computers stehen im Monat ihrer Entstehung (#3938);
+ *   bei den übrigen Methoden zählen sie ab Jahresbeginn (afa-nachtrag.ts) und verteilen sich mit der AfA.
  * - Sammelposten (§ 6 Abs. 2a EStG): das Fünftel des Anschaffungsjahres auf die Monate ab der Anschaffung, die Folgejahre
  *   auf alle zwölf. Nicht in Zwölfteln wie die lineare AfA: Sonst wiche die Jahressumme vom Fünftel in der EÜR ab. Ein
  *   Abgang ändert den Sammelposten nicht (Satz 3).
@@ -57,6 +59,8 @@ export interface BwaAnlagenJahr {
   privatnutzung: readonly { monat: number; entnahme: Cents; ust: Cents }[];
   /** Entnahme der Anlage am Abgangstag */
   entnahme: { wert: Cents; ust: Cents } | null;
+  /** Nachträgliche Anschaffungskosten des Jahres (#3938) */
+  additions?: readonly AssetAddition[];
 }
 
 /**
@@ -158,11 +162,14 @@ export function anlagenPosten(a: BwaAnlagenJahr, gebuchteAfa: Cents = 0): BwaAnl
   const zeile = afaZeile(a.method);
   const jahresAfa = a.gebucht ? gebuchteAfa : a.afa;
   const [von, bis] = afaMonate(a);
-  const anteile = gleichmaessig(a.afaOhneHerabsetzung, bis - von + 1);
+  const nachtraege = a.method === "gwg" || a.method === "digital" ? (a.additions ?? []) : [];
+  const nachgetragen = nachtraege.reduce((s, n) => s + n.amount, 0);
+  const anteile = gleichmaessig(a.afaOhneHerabsetzung - nachgetragen, bis - von + 1);
   const verteilung = vollImAnschaffungsmonat(a) ? "voll" : "anteilig";
   for (const [i, betrag] of anteile.entries()) add(monatsDatum(von + i, a.disposalDate), zeile, betrag, verteilung);
+  for (const n of nachtraege) add(monatsDatum(monthIndex(n.date), a.disposalDate), zeile, n.amount, "voll");
   const buchungstag = afaBuchungstag(a);
-  add(buchungstag, zeile, jahresAfa - anteile.reduce((s, b) => s + b, 0), "abweichung");
+  add(buchungstag, zeile, jahresAfa - nachgetragen - anteile.reduce((s, b) => s + b, 0), "abweichung");
   if (a.gebucht) return posten;
   add(buchungstag, "sonderAfa", a.sonderAfa);
   // Außerhalb des Abgangsjahres sind Restbuchwert und Entnahme 0 bzw. null

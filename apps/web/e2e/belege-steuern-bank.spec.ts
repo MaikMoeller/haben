@@ -309,6 +309,10 @@ test("Darlehen: Kostenstelle als Vorgabe am Darlehen, beim Direktbuchen vorbeleg
   await go("/darlehen");
   await page.getByRole("button", { name: "Ändern: Kostenstellen von Hausbank Investitionskredit" }).click();
   const dialog = page.getByRole("dialog", { name: "Kostenstellen: Hausbank Investitionskredit" });
+  await dialog.getByRole("button", { name: "Abbrechen" }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Ändern: Kostenstellen von Hausbank Investitionskredit" })).toBeFocused();
+  await page.getByRole("button", { name: "Ändern: Kostenstellen von Hausbank Investitionskredit" }).click();
   await pickOption(dialog.getByRole("combobox", { name: "KOST1 (Vorgabe)" }), "KREDIT Finanzierung");
   await mitServerAufrufen(page, () => dialog.getByRole("button", { name: "Speichern" }).click());
   await expect(dialog).toHaveCount(0);
@@ -716,7 +720,9 @@ test("Abweichende IBAN der E-Rechnung: Warnung am Beleg, gesperrt unter Überwei
     .getByRole("link", { name: /Netzwerk Hosting GmbH/ })
     .first()
     .click();
-  await expect(page.getByLabel("IBAN")).toHaveValue(/DE75\s?5121/);
+  const bankverbindungen = page.getByRole("region", { name: "Bankverbindungen" });
+  await expect(bankverbindungen).toContainText("DE75 5121 0800 1245 1261 99");
+  await expect(bankverbindungen).not.toContainText("DE02 1203");
 });
 
 test("Vorschlag aus früheren Direktbuchungen: Kategorie vorbelegt, mit Begründung, gebucht erst auf Klick (#295)", async () => {
@@ -889,7 +895,7 @@ test("Neuer Lieferant aus der E-Rechnung: Anschrift vorbelegt, IBAN nur als Vors
   await expect(page.getByLabel("Lieferant", { exact: true })).toHaveValue("Netzwerk Hosting GmbH");
 });
 
-test("IBAN aus der E-Rechnung ohne Kontakt-IBAN: gesperrt bis zur Bestätigung, auf Wunsch auch in den Kontakt (#410)", async () => {
+test("IBAN aus der E-Rechnung ohne Kontakt-IBAN: gesperrt, bis sie im Kontakt steht (#410, #915)", async () => {
   await go("/kontakte/neu");
   await page.getByLabel("Name oder Firma").fill("Hosting Süd GmbH");
   await page.getByLabel("Kunde", { exact: true }).uncheck();
@@ -928,16 +934,72 @@ test("IBAN aus der E-Rechnung ohne Kontakt-IBAN: gesperrt bis zur Bestätigung, 
   if (await alle.isEnabled()) await alle.click();
   await expect(zeile.getByRole("checkbox")).not.toBeChecked();
 
-  // Übernehmen und zusätzlich in den Kontakt: danach gilt die IBAN des Kontakts, der Hinweis entfällt
+  // In den Kontakt: danach ist sie bekannt, der Hinweis entfällt und der Beleg ist frei
   await go(new URL(belegUrl).pathname);
-  await offen.getByLabel("Auch im Kontakt des Lieferanten eintragen").check();
-  await offen.getByRole("button", { name: "Übernehmen" }).click();
+  await offen.getByRole("button", { name: "Im Kontakt speichern" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Im Kontakt speichern" }).click();
   await expect(offen).toHaveCount(0);
+  await expect(page.getByText("IBAN der E-Rechnung im Kontakt bekannt")).toBeVisible();
   await go("/ueberweisungen");
   await expect(zeile.getByRole("checkbox")).toBeEnabled();
   await expect(zeile).toContainText("DE02 1203 0000 0000 2020 51");
   await go(new URL(kontaktUrl).pathname);
-  await expect(page.getByLabel("IBAN")).toHaveValue(/DE02\s?1203/);
+  const karte = page.getByRole("region", { name: "Bankverbindungen" });
+  await expect(karte).toContainText("DE02 1203 0000 0000 2020 51");
+  await expect(karte.getByText("bevorzugt", { exact: true })).toBeVisible();
+});
+
+test("Abweichende IBAN im Kontakt speichern: danach bekannt und frei, am Beleg eine andere wählbar (#915)", async () => {
+  await go("/belege");
+  const xml = readFileSync(new URL("../src/test-fixtures/erechnung/cii-prefixes.xml", import.meta.url), "utf8")
+    .replaceAll("RE-2026/0815", "RE-2026/0818")
+    .replace(/DE02\s?1203\s?0000\s?0000\s?2020\s?51/, "DE02100100100006820101");
+  await page.locator("input[type=file][multiple]").setInputFiles([{ name: "RE-2026-0818.xml", mimeType: "application/xml", buffer: Buffer.from(xml) }]);
+  await expect(page.getByText("RE-2026-0818.xml: abgelegt.")).toBeVisible();
+  await page
+    .getByRole("link", { name: /RE-2026\/0818/ })
+    .first()
+    .click();
+  await page.waitForURL(/belege\/[0-9a-f-]{36}$/);
+  await warteAufSeite(page);
+  await lieferantWaehlen(page, "Hosting Süd GmbH");
+  await waehleKategorie(page.getByRole("combobox", { name: "Kategorie Position 1", exact: true }), "software");
+  await waehleKategorie(page.getByRole("combobox", { name: "Kategorie Position 2", exact: true }), "software");
+  await page.locator(".page-head").getByRole("button", { name: "Buchen", exact: true }).click();
+  await bestaetigen(page, "Buchen");
+  await expect(page.getByText(/Gebucht .*festgeschrieben/)).toBeVisible();
+  const beleg = new URL(page.url()).pathname;
+
+  const pruefen = page.getByRole("region", { name: "Bankverbindung prüfen" });
+  await expect(pruefen).toContainText("DE02 1001 0010 0006 8201 01");
+  await expect(pruefen).toContainText("DE02 1203 0000 0000 2020 51");
+  await pruefen.getByRole("button", { name: "Im Kontakt speichern" }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toContainText("Prüfe vorher über einen Weg, den du schon kennst");
+  await expect(dialog.getByLabel("Weitere Bankverbindung")).toBeChecked();
+  await dialog.getByLabel("Bezeichnung (optional)").fill("Factoring");
+  await dialog.getByRole("button", { name: "Im Kontakt speichern" }).click();
+  await expect(pruefen).toHaveCount(0);
+  await expect(page.getByText("IBAN der E-Rechnung im Kontakt bekannt")).toBeVisible();
+  await expect(page.getByText("Factoring · DE02 1001 0010 0006 8201 01").first()).toBeVisible();
+
+  // Nicht mehr gesperrt, und die Überweisung geht an die IBAN der Rechnung
+  const zeile = page.locator(".table-row").filter({ hasText: "RE-2026/0818" });
+  await go("/ueberweisungen");
+  await expect(zeile.getByRole("checkbox")).toBeEnabled();
+  await expect(zeile).toContainText("DE02 1001 0010 0006 8201 01");
+
+  // Am Beleg eine andere: gilt nur hier, der Kontakt bleibt
+  await go(beleg);
+  const ueberweisen = page.getByRole("region", { name: "Zum Überweisen" });
+  await ueberweisen.locator("summary").click();
+  await ueberweisen.getByRole("button", { name: "Andere Bankverbindung" }).click();
+  await dialog.getByLabel("DE02 1203 0000 0000 2020 51").check();
+  await dialog.getByRole("button", { name: "Übernehmen" }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(ueberweisen).toContainText("DE02 1203 0000 0000 2020 51");
+  await go("/ueberweisungen");
+  await expect(zeile).toContainText("DE02 1203 0000 0000 2020 51");
 });
 
 test("Sammelrechnung des Dienstleisters: an der Gebührenzeile als bester Treffer, ein Klick ordnet alle Gebühren und Gutschriften des Monats zu (#680)", async ({

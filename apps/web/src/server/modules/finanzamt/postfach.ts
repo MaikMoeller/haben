@@ -1,6 +1,7 @@
 import { buildPostfachAnfrageXml, buildPostfachBestaetigungXml, postfachDateiname, type ElsterClient, type PostfachBereitstellung } from "@haben/elster";
 import { einspruchsfrist, parseBescheiddatum, type Bundesland } from "@haben/core";
 import { and, desc, eq } from "drizzle-orm";
+import { deliverSoon } from "../ablage/index.ts";
 import { loadCompany } from "../stammdaten/index.ts";
 import { encrypt } from "../../crypto.ts";
 import { withActor } from "../../db/actor.ts";
@@ -222,6 +223,8 @@ export async function fetchPostfach(actor: string, client: ElsterClient, options
             steuernummer: b.steuernummer,
             bescheiddatum: b.bescheiddatum,
             dateibezeichnung: a.dateibezeichnung,
+            unterfallart: b.unterfallart,
+            aenderungsdokument: b.aenderungsdokument,
             mimeType: file.mimeType,
             filename: postfachDateiname(b, a),
             sha256: file.sha256,
@@ -237,6 +240,7 @@ export async function fetchPostfach(actor: string, client: ElsterClient, options
     return inserted.length;
   });
 
+  if (neu > 0) deliverSoon();
   if (!result.ok) return { ok: false, message: result.message, neu, fehler, bestaetigt: 0, bestaetigungFehler: null };
 
   const pending = await pendingConfirmations(test);

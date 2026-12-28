@@ -46,6 +46,8 @@ function fakeApi() {
     aktuell: "" as "" | "normal" | "anders",
     detailsFehler: false,
     doppelt: false,
+    vorab: "" as "" | "ohne" | "mit",
+    gleiche: [] as string[],
   };
   const fetchFn = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = new URL(String(input));
@@ -103,6 +105,12 @@ function fakeApi() {
               ...(state.ohneReferenz
                 ? [{ ...tx("", today(), "5.00", "DBIT", "Kontoführung ohne Referenz"), entry_reference: null, transaction_id: "T-1" }]
                 : []),
+              // Manche Banken: vor dem Buchungstag ohne Referenz, später derselbe Umsatz mit Referenz
+              ...(state.vorab
+                ? [{ ...tx("v1", today(), "7.00", "DBIT", "Minijob-Beitrag"), ...(state.vorab === "ohne" ? { entry_reference: null } : {}) }]
+                : []),
+              // Zwei echte, gleiche Zahlungen mit je eigener Referenz
+              ...state.gleiche.map((ref) => tx(ref, today(), "8.00", "DBIT", "Parkgebühr")),
             ]
           : [tx("b1", "2026-09-30", "10.00", "CRDT", "Zinsen")];
       return json({ transactions: all.filter((t) => t.booking_date >= from), continuation_key: null });
@@ -202,8 +210,9 @@ describe.skipIf(!testDatabaseUrl)("Automatischer Kontoabruf (Postgres)", () => {
     );
     const rows = await sql`select purpose, amount from bank_transactions order by booking_date`;
     expect(rows.map((r) => r.purpose)).toEqual(["ALTBESTAND (CSV)", "Telefon 9/2026", "RE-1", "Zinsen"]);
-    const imports = await sql`select format, closing_balance from bank_imports where format = 'enablebanking'`;
-    expect(imports).toHaveLength(2);
+    const imports = await sql`select closing_balance, period_from::text as von from bank_imports where format = 'enablebanking'`;
+    // Der wirklich abgerufene Zeitraum, nicht der abgelehnte ab Jahresbeginn
+    expect(imports.map((i) => i.von).sort()).toEqual([txCalls[0]!, txCalls[2]!].map((c) => c.query.get("date_from")).sort());
     expect(imports[0]!.closing_balance).toBe(150000);
 
     const [connection] = await verbindungen.listConnections();
@@ -524,13 +533,38 @@ describe.skipIf(!testDatabaseUrl)("Automatischer Kontoabruf (Postgres)", () => {
     expect(connection!.accounts.find((a) => a.iban === IBAN_B)!.identificationHash).toBe("hash-b");
   });
 
+  it("meldet einen Umsatz, den die Bank erst ohne und später mit Referenz liefert, als möglichen Doppelten", async () => {
+    const [connection] = await verbindungen.listConnections();
+    for (const stand of ["ohne", "mit"] as const) {
+      api.state.vorab = stand;
+      expect((await sync.syncConnection(actor, connection!.id)).error).toBeNull();
+    }
+    api.state.vorab = "";
+    const verdacht = await sql`select o.bank_reference as original, t.bank_reference as neu from bank_duplicate_reviews r
+      join bank_transactions t on t.id = r.transaction_id join bank_transactions o on o.id = r.original_transaction_id
+      where t.purpose = 'Minijob-Beitrag'`;
+    expect(verdacht).toEqual([{ original: null, neu: "v1" }]);
+  });
+
+  it("meldet zwei gleiche Zahlungen mit je eigener Referenz aus zwei Abrufen nicht als Verdacht, auch wenn die erste nicht wieder kommt", async () => {
+    const [connection] = await verbindungen.listConnections();
+    for (const refs of [["g1"], ["g2"]]) {
+      api.state.gleiche = refs;
+      expect((await sync.syncConnection(actor, connection!.id)).error).toBeNull();
+    }
+    api.state.gleiche = [];
+    const [zahl] = await sql`select count(*)::int as umsaetze, count(r.transaction_id)::int as verdacht from bank_transactions t
+      left join bank_duplicate_reviews r on r.transaction_id = t.id where t.purpose = 'Parkgebühr'`;
+    expect(zahl).toEqual({ umsaetze: 2, verdacht: 0 });
+  });
+
   it("trennt eine Verbindung, die Umsätze bleiben", async () => {
     for (const c of await verbindungen.listConnections()) await verbindungen.removeConnection(actor, c.id);
     expect(await verbindungen.listConnections()).toEqual([]);
     const [count] = await sql`select count(*)::int as n from bank_transactions`;
     // vier abgerufene bzw. per CSV importierte, der Umsatz aus der Datei für Konto B, der ohne entry_reference und die
-    // Gebühr aus dem Konflikttest (#306) sowie zwei Umsätze mit mehrfach vergebener Referenz (#865)
-    expect(count!.n).toBe(9);
+    // Gebühr aus dem Konflikttest (#306) sowie zwei Umsätze mit mehrfach vergebener Referenz (#865) und der doppelt gelieferte sowie zwei gleiche Zahlungen
+    expect(count!.n).toBe(13);
     const audit = await sql`select action, new_value from audit_log where table_name = 'bank_connections' and action = 'INSERT' limit 1`;
     expect(audit[0]!.new_value).not.toHaveProperty("ciphertext");
   });

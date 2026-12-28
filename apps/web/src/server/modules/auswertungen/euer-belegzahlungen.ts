@@ -6,6 +6,7 @@ import {
   type DocumentEuerEffect,
   type EuerHerkunft,
   type EuerPayment,
+  OHNE_ENTGELTMINDERUNG,
 } from "@haben/core";
 import { inArray, sql } from "drizzle-orm";
 import { schema, type Db, type Tx } from "../../db/index.ts";
@@ -45,7 +46,7 @@ export async function belegZahlungsHistorie(q: Db | Tx, ids: string[]): Promise<
          where ${inArray(schema.documentSettlements.documentId, block)}
         union all
         select id, document_id, -amount, reverses_id, date, created_at, 'ausbuchung' from write_offs
-         where ${inArray(schema.writeOffs.documentId, block)} and kind = 'kursdifferenz'
+         where ${inArray(schema.writeOffs.documentId, block)} and ${inArray(schema.writeOffs.kind, OHNE_ENTGELTMINDERUNG)}
       ) zahlungen order by zahlungen.datum, created_at, id`);
     for (const row of rows) {
       const events = result.get(row.document_id) ?? [];
@@ -93,7 +94,7 @@ function wirkungenAusBuchung(
 
 /**
  * Teilabzüge und Belege mit Entnahmezeile über alle bisherigen Zahlungen fortschreiben, auch über den Jahreswechsel. Gelesen werden ausschließlich
- * vorhandene Zuordnungen, Verrechnungen und Kursdifferenzen; Skonto ist keine EÜR-Zahlung. Es wird nichts gespeichert.
+ * vorhandene Zuordnungen, Verrechnungen, Kursdifferenzen und Nachlässe Dritter (#1895); Skonto ist keine EÜR-Zahlung. Es wird nichts gespeichert.
  *
  * Belege mit Entnahmezeile lesen ihren Zahlungsanteil direkt aus den gebuchten Journalzeilen (#2041), Belege ohne sie
  * rechnen unverändert über `documentEuerEffects` (Akzeptanzkriterium 3).

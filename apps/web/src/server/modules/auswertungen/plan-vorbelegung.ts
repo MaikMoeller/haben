@@ -1,4 +1,5 @@
 import {
+  bekannteIbans,
   gewinnermittlungImZeitraum,
   jahreVon,
   jeSchluessel,
@@ -19,6 +20,7 @@ import {
   type Kontenrahmen,
   type PlanIst,
   type PlanPartner,
+  type PlanQuellePosten,
   type PlanVorgaben,
   type PlanZeile,
   type Zeitraum,
@@ -91,14 +93,15 @@ export async function planVorschlagen(
 
 /**
  * Tag der ersten Buchung; davor weiß Haben nichts, auch wenn es die Firma schon gab. Saldenvorträge und das
- * Anlagenverzeichnis samt Leasingwagen zählen nicht: Eröffnung, AfA und Privatnutzung stehen auch vor dem ersten Beleg.
+ * Anlagenverzeichnis samt Leasingwagen und Fahrtenbuch zählen nicht: Eröffnung, AfA und Privatnutzung stehen auch vor dem
+ * ersten Beleg.
  */
 async function beginnDerBuchungen(q: Db | Tx): Promise<string | null> {
   const e = schema.journalEntries;
   const [erste] = await q
     .select({ datum: sql<string | null>`min(${e.date})::text` })
     .from(e)
-    .where(notInArray(e.sourceType, ["eroeffnung", "asset", "fahrzeug"]));
+    .where(notInArray(e.sourceType, ["eroeffnung", "asset", "fahrzeug", "fahrtenbuch"]));
   return erste?.datum ?? null;
 }
 
@@ -131,6 +134,10 @@ async function istForm43(zeitraum: Zeitraum, q: Db | Tx): Promise<IstBetrag[]> {
     return [{ kostenart, datum: a.datum, betrag: a.betrag, quelle, ...restbuchwert }];
   });
 }
+
+/** Was im Zeitraum schon gezahlt ist, je Kostenart nach Zufluss und Abfluss, auch in Bilanzjahren (#3933) */
+export const gezahltJeKostenart = async (zeitraum: Zeitraum, q: Db | Tx = db): Promise<(PlanQuellePosten & { quelle: IstQuelle })[]> =>
+  (await istForm43(zeitraum, q)).map(({ kostenart, datum, betrag, quelle }) => ({ kostenart, datum, betrag, quelle }));
 
 /** Die Beträge der Form 01 je Buchung statt als Saldo, die AfA wie dort anteilig aus dem Anlagenverzeichnis */
 async function istForm01(zeitraum: Zeitraum, q: Db | Tx): Promise<IstBetrag[]> {
@@ -214,8 +221,12 @@ type Verweis = Pick<IstQuelle, "rechnungId" | "belegId" | "zuordnungId">;
 async function direktbuchungen(treffer: readonly { quelle: Verweis }[], q: Db | Tx) {
   const { allocations: z, bankTransactions: t, contacts: c } = schema;
   const ids = [...new Set(treffer.flatMap(({ quelle: v }) => (v.zuordnungId && !v.rechnungId && !v.belegId ? [v.zuordnungId] : [])))];
-  const kontakte = await q.select({ id: c.id, name: c.name, ustId: c.ustId, iban: c.iban }).from(c).where(sql`${c.iban} <> ''`);
-  const jeIban = jeSchluessel(kontakte, (k) => compactIban(k.iban!));
+  const spalten = { id: c.id, name: c.name, ustId: c.ustId, iban: c.iban, bankverbindungen: c.bankverbindungen };
+  const kontakte = await q.select(spalten).from(c).where(sql`${c.iban} <> ''`);
+  const jeIban = jeSchluessel(
+    kontakte.flatMap((k) => bekannteIbans(k).map((bekannt) => ({ ...k, bekannt }))),
+    (k) => k.bekannt,
+  );
   const direkt = new Map<string, { id: string; kontakt: QuellenAngabe["kontakt"] }>();
   for (const block of bloecke(ids))
     for (const r of await q

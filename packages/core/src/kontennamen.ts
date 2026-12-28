@@ -13,6 +13,7 @@ export const ACCOUNT_NAMES: Record<Kontenrahmen, Record<string, string>> = {
     "0750": "Verbindlichkeiten gegenüber Gesellschaftern, Restlaufzeit größer 5 Jahre",
     "0755": "Verbindlichkeiten gegenüber Gesellschaftern für offene Ausschüttungen",
     "0800": "Gezeichnetes Kapital",
+    "0820": "Ausstehende Einlagen auf das gezeichnete Kapital, nicht eingefordert",
     // Steuern vom Einkommen und Ertrag und ihre Rückstellungen (koerperschaft.ts)
     "0955": "Steuerrückstellungen",
     "0956": "Gewerbesteuerrückstellung nach § 4 Abs. 5b EStG",
@@ -40,6 +41,7 @@ export const ACCOUNT_NAMES: Record<Kontenrahmen, Record<string, string>> = {
     "1548": "Vorsteuer in Folgeperiode/im Folgejahr abziehbar",
     "1590": "Verrechnungskonto (durchlaufende Posten)",
     "1730": "Kreditkartenabrechnung",
+    "1732": "Erhaltene Kautionen",
     "1572": "Abziehbare Vorsteuer aus innergemeinschaftlichem Erwerb",
     "1574": "Abziehbare Vorsteuer aus innergemeinschaftlichem Erwerb 19 %",
     "1772": "Umsatzsteuer aus innergemeinschaftlichem Erwerb",
@@ -82,6 +84,7 @@ export const ACCOUNT_NAMES: Record<Kontenrahmen, Record<string, string>> = {
     ...Object.fromEntries([1, 2, 3, 4, 5, 6, 7, 8, 9].map((i) => [`146${i}`, "Verrechnungskonto Zahlungsdienstleister"])),
     // Kapitalgesellschaft: Gesellschafter und Eigenkapital (DATEV-Kontenrahmen SKR04 2026, Art.-Nr. 11175)
     "2900": "Gezeichnetes Kapital",
+    "2910": "Ausstehende Einlagen auf das gezeichnete Kapital, nicht eingefordert",
     "3020": "Steuerrückstellungen",
     "3035": "Gewerbesteuerrückstellung nach § 4 Abs. 5b EStG",
     "3040": "Körperschaftsteuerrückstellung",
@@ -101,6 +104,7 @@ export const ACCOUNT_NAMES: Record<Kontenrahmen, Record<string, string>> = {
     "3865": "Umsatzsteuer in Folgeperiode fällig (§§ 13 Abs. 1 Nr. 6 und 13b Abs. 2 UStG)",
     "1434": "Vorsteuer in Folgeperiode/im Folgejahr abziehbar",
     "1370": "Verrechnungskonto (durchlaufende Posten)",
+    "3550": "Erhaltene Kautionen",
     "3610": "Kreditkartenabrechnung",
     "1402": "Abziehbare Vorsteuer aus innergemeinschaftlichem Erwerb",
     "1404": "Abziehbare Vorsteuer aus innergemeinschaftlichem Erwerb 19 %",

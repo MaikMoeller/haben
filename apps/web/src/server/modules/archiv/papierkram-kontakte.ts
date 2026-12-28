@@ -6,7 +6,7 @@ import { withActor } from "../../db/actor.ts";
 import { schema } from "../../db/index.ts";
 import type { LexofficeImportProgress } from "../../db/schema.ts";
 import { UserError } from "../../errors.ts";
-import { contactPersonInputSchema, insertContactPerson } from "../stammdaten/index.ts";
+import { bankfelder, contactPersonInputSchema, insertContactPerson } from "../stammdaten/index.ts";
 
 const text = (value: unknown) => (typeof value === "string" ? value.trim() : "");
 const phone = (value: string) => (telefonProblem(value) === null ? normalizeTelefon(value) : "");
@@ -47,7 +47,7 @@ function contactValues(raw: PapierkramRecord, key: string) {
     land: land || "DE",
     email: email(text(raw.email)),
     telefon: phone(text(raw.phone)),
-    iban: isValidIban(iban) ? iban : "",
+    ...bankfelder({ iban: isValidIban(iban) ? iban : "" }),
     ustId: /^[A-Z]{2}[0-9A-Z+*.]{2,12}$/.test(ustId) ? ustId : "",
     archivedAt: raw.record_state === "archived" ? new Date() : null,
   };
@@ -72,7 +72,8 @@ export async function savePapierkramPerson(actor: string, contactId: string, raw
     name: [text(raw.first_name), text(raw.last_name)].filter(Boolean).join(" "),
     email: email(text(raw.email)),
     telefon: phone(text(raw.phone) || text(raw.mobile)),
-    funktion: text(raw.position) || text(raw.department),
+    funktion: text(raw.position),
+    abteilung: text(raw.department),
   });
   if (!fields.success) throw new UserError(`Papierkram-Ansprechpartner ${raw.id} enthält ungültige Stammdaten.`);
 

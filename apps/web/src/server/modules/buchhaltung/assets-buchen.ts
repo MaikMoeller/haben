@@ -18,6 +18,7 @@ import { asc, eq, inArray } from "drizzle-orm";
 import { withActor } from "../../db/actor.ts";
 import { schema, type Tx } from "../../db/index.ts";
 import { loadCostCenterCodes, type CostCenterCodes } from "../kostenstellen/index.ts";
+import { withAdditions } from "./asset-nachtrag.ts";
 import { afaPlanFehlerListe } from "./asset-plan.ts";
 import { afaSperren } from "./asset-sperre.ts";
 import { kleinunternehmerByYear, kleinunternehmerInYear } from "./asset-kleinunternehmer.ts";
@@ -225,7 +226,8 @@ export async function bookDepreciationInTx(
     const ab = afaBuchbarAb(year, beginnMonat);
     throw new AssetUserError(`Die AfA für ${year} lässt sich ab dem 1. ${MONTHS[Number(ab.slice(5, 7)) - 1]} ${kalenderjahr(ab)} buchen.`);
   }
-  const assets = await tx.select().from(schema.assets).orderBy(asc(schema.assets.acquisitionDate)).for("update");
+  const gesperrt = await tx.select().from(schema.assets).orderBy(asc(schema.assets.acquisitionDate), asc(schema.assets.id)).for("update");
+  const assets = await withAdditions(tx, gesperrt);
   const books = await openBooks(tx);
   const rows = assets.length
     ? await tx

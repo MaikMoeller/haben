@@ -133,6 +133,7 @@ function contactFieldIds(query: string, listFields: boolean) {
   const persons = schema.contactPersons;
   const pattern = likePattern(query);
   const text = feldsuche(query);
+  const iban = /^\d{4,}$/.test(query);
   const eigene = or(
     text(contacts.name),
     text(contacts.kundennummer),
@@ -142,7 +143,7 @@ function contactFieldIds(query: string, listFields: boolean) {
     text(contacts.ustId),
     unaccentIlike(sql`${contacts.debitorNr}::text`, pattern),
     unaccentIlike(sql`${contacts.kreditorNr}::text`, pattern),
-    /^\d{4,}$/.test(query) ? unaccentIlike(contacts.iban, `%${query}`) : undefined,
+    iban ? unaccentIlike(contacts.iban, `%${query}`) : undefined,
     listFields ? text(contacts.telefon) : undefined,
     listFields ? text(contacts.plz) : undefined,
   );
@@ -152,5 +153,19 @@ function contactFieldIds(query: string, listFields: boolean) {
       .select({ id: persons.contactId })
       .from(persons)
       .where(or(text(persons.name), text(persons.email))),
+    // Weitere IBANs (#915) als eigene Abfrage: Im OR oben läse Postgres jeden Kontakt und prüfte ihn mit haben_unaccent
+    ...(iban
+      ? [
+          db
+            .select({ id: contacts.id })
+            .from(contacts)
+            .where(
+              and(
+                sql`${contacts.bankverbindungen} <> '[]'`,
+                sql`exists (select 1 from jsonb_array_elements(${contacts.bankverbindungen}) as b where b ->> 'iban' like ${`%${query}`})`,
+              ),
+            ),
+        ]
+      : []),
   ];
 }

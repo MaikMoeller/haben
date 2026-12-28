@@ -18,6 +18,7 @@ import {
 } from "@haben/core";
 import { formatDate } from "../lib/format.ts";
 import type { InvoiceFormat } from "../lib/invoice.ts";
+import type { LaufzeitState } from "../lib/vertragslaufzeit.ts";
 import { ContactCombobox, type ContactChoice } from "./ContactCombobox.tsx";
 import { ContactPersonField, type ContactPersonOption } from "./ContactPersonField.tsx";
 import type { MarkenprofilOption } from "./ContactWeitereAngaben.tsx";
@@ -62,6 +63,7 @@ export type FormState = {
   letterheadProfileId: string;
   /** Ansprechpartner des Kunden (#3465); leer = keiner */
   contactPersonId: string;
+  laufzeit: LaufzeitState;
 };
 
 export type TeilProps = { v: FormState; set: (patch: Partial<FormState>) => void; error: Fehler };

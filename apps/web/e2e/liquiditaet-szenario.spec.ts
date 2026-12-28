@@ -2,6 +2,7 @@ import { expect, test } from "@playwright/test";
 import { SESSION } from "./daten.ts";
 import { axeVerstoesse } from "./einrichtung.ts";
 import { HANDY } from "./kopfzeile.ts";
+import { planSperre } from "./plan-sperre.ts";
 import { gehe } from "./warten.ts";
 
 /*
@@ -10,6 +11,7 @@ import { gehe } from "./warten.ts";
  */
 
 test.use({ storageState: SESSION });
+planSperre(test, "geteilt");
 
 test("Liquidität: Szenario „Kunde zahlt später“ steht in der Adresse und neben den Zahlen ohne Szenario", async ({ page }) => {
   await gehe(page, "/auswertungen/liquiditaet?horizont=6m");

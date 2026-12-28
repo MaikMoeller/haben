@@ -1,15 +1,18 @@
+import { KUNDENARTEN } from "@haben/core";
 import { asc } from "drizzle-orm";
 import { db, schema } from "../../db/index.ts";
 import { csv, iso } from "./csv.ts";
 import { kontaktFiles } from "./export-kontakte.ts";
+import { costCentersFile } from "./export-kostenstellen.ts";
 import type { ArchiveFile } from "./export-zip.ts";
+import { listBetriebe } from "../kostenstellen/index.ts";
 import { tagsOfContacts } from "../tags/index.ts";
 
-// Stammdaten des Jahresarchivs: Kontakte, Bankkonten und Firma
+// Stammdaten des Jahresarchivs: Kontakte, Bankkonten, Kostenstellen und Firma
 
 const encoder = new TextEncoder();
 
-/** Kontakte (aktueller Stand und Versionen), Bankkonten und Firmendaten */
+/** Kontakte (aktueller Stand und Versionen), Bankkonten, Kostenstellen und Firmendaten */
 export async function* masterDataFiles(
   year: number,
   company: typeof schema.company.$inferSelect | undefined,
@@ -42,6 +45,7 @@ export async function* masterDataFiles(
         "Geändert",
         "ID",
         "Tags",
+        "Kundenart",
       ],
       contacts.map((c) => [
         c.kundennummer,
@@ -63,6 +67,7 @@ export async function* masterDataFiles(
         iso(c.updatedAt),
         c.id,
         (tags.get(c.id) ?? []).map((tag) => tag.name).join(", "),
+        c.isCustomer ? KUNDENARTEN[c.kundenart] : "",
       ]),
     ),
     compress: true,
@@ -76,7 +81,10 @@ export async function* masterDataFiles(
     ),
     compress: true,
   };
+  yield await costCentersFile();
   // Ohne den Hash des Kalender-Tokens: der gehört zum Zugang, nicht zu den Stammdaten
-  const firma = company && { ...company, calendarTokenHash: undefined };
+  // Alle Betriebe mit Einkunftsart (#3924), auch ohne Kostenstelle: Gewerbesteuer gehört zum einzigen Gewerbebetrieb
+  const betriebe = (await listBetriebe()).map(({ name, einkunftsart }) => ({ name, einkunftsart }));
+  const firma = company && { ...company, calendarTokenHash: undefined, betriebe };
   yield { path: "stammdaten/firma.json", content: encoder.encode(`${JSON.stringify(firma, null, 2)}\n`), compress: true };
 }

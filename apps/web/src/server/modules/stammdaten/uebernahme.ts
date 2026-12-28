@@ -216,7 +216,7 @@ export async function kontakteUebernehmen(
   }
 }
 
-// Kennung der Vorlage in sevDesk erst ab Formatversion 52 (#3775)
+// Kennung der Vorlage in sevDesk erst ab Formatversion 63 (#3775)
 const herkunftTextbaustein = z.object({ sevdeskId: z.string().max(100).nullable().default(null) });
 
 const notizSchema = z.object({

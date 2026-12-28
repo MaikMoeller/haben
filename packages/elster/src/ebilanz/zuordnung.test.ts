@@ -143,6 +143,41 @@ describe("Werte aus Salden", () => {
   });
 
   it.each([
+    ["SKR03", "0730", "0820", "0800"],
+    ["SKR04", "3510", "2910", "2900"],
+  ] as const)("%s: nicht eingeforderte Einlage mindert das Eigenkapital, die E-Bilanz geht auf (#4172)", (kontenrahmen, gesellschafter, offen, kapital) => {
+    const { zuordnung, fehlend } = ebilanzZuordnung(kontenrahmen, [
+      { account: gesellschafter, saldo: 1_250_000 },
+      { account: offen, saldo: 1_250_000 },
+      { account: kapital, saldo: -2_500_000 },
+    ]);
+    expect(fehlend).toEqual([]);
+    const werte = ebilanzWerte(zuordnung, "6.9");
+    expect(werte).toEqual({
+      "bs.ass.currAss.receiv.other.shareholders": 1_250_000,
+      "bs.eqLiab.equity.subscribed.corp": 2_500_000,
+      "bs.eqLiab.equity.subscribed.unpaidCap": 1_250_000,
+    });
+    // Prüft Bilanzsumme und Betriebsvermögensvergleich
+    expect(() =>
+      buildEbilanzXml({
+        year: 2026,
+        taxonomie: "6.9",
+        steuernummer13: "5192050001265",
+        firma: { name: "Nordlicht GmbH", strasse: "Hafenallee 3", plz: "28217", ort: "Bremen" },
+        werte,
+        konten: ebilanzKontensalden(zuordnung, () => "", "6.9"),
+        bvv: { eigenkapitalVorjahr: 0, ausschuettungen: 0, einlagen: 1_250_000 },
+        anlagen: [],
+        herstellerId: "12345",
+        produktVersion: "0.1",
+        test: true,
+        erstellt: "2027-03-01",
+      }),
+    ).not.toThrow();
+  });
+
+  it.each([
     ["SKR03", "1200", "0730", "1576"],
     ["SKR04", "1800", "3510", "1406"],
   ] as const)("%s: Bank im Haben, Gesellschafter im Soll, Vorsteuerüberhang", (kontenrahmen, bank, gesellschafter, vorsteuer) => {

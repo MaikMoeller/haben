@@ -79,6 +79,8 @@ export const FELDER = {
       "skonto",
       "zahlungssatz",
       "schlusssatzAngebot",
+      "zahlungslink",
+      "zahlungslinkText",
       "belegtexte",
       "defaultFormat",
       "paymentPlanTemplates",
@@ -100,6 +102,7 @@ export const FELDER = {
       "datevBeraterNr",
       "datevMandantNr",
       "datevPersonenkontenAb",
+      "datevPersonenkontoAusNummer",
       "taxpayer",
       "privateShares",
       "dunning",
@@ -161,6 +164,7 @@ export const FELDER = {
       "mailFromName",
       "mailReplyTo",
       "mailTemplates",
+      "mailSignature",
       "belegtexte",
       "logo",
       "logoFormat",
@@ -212,7 +216,11 @@ export const FELDER = {
       "lexofficeId",
       "archivedAt",
     ],
-    { createdAt: ANGELEGT, updatedAt: GEAENDERT },
+    {
+      imageSha256: "Die Datei liegt im Dokumentenspeicher; mit den Bildern eines ganzen Katalogs würde das ZIP zu groß",
+      createdAt: ANGELEGT,
+      updatedAt: GEAENDERT,
+    },
   ),
   bankverbindungen: felder(schema.bankverbindungen, ["id", "bezeichnung", "iban", "bic", "bank", "kontoinhaber"], { createdAt: ANGELEGT }),
   contacts: felder(
@@ -238,6 +246,7 @@ export const FELDER = {
       "kommunikation",
       "ustId",
       "iban",
+      "bankverbindungen",
       "leitwegId",
       "unsereLieferantennummer",
       "anrede",
@@ -249,6 +258,8 @@ export const FELDER = {
       "taxTreatment",
       "taxExemption",
       "eInvoiceExemption",
+      "kundenart",
+      "paymentReminders",
       // Herkunft aus einem Umzug: Holt die neue Instanz das Archiv aus demselben Programm, findet sie den Kontakt wieder
       "lexofficeId",
       "sevdeskId",
@@ -265,10 +276,14 @@ export const FELDER = {
     ],
     { version: "Zählt die Fassungen für festgeschriebene Belege dieser Instanz, beginnt neu", createdAt: ANGELEGT, updatedAt: GEAENDERT },
   ),
-  contactPersons: felder(schema.contactPersons, ["id", "contactId", "name", "email", "telefon", "funktion", "anrede", "isDefault", "deactivatedAt"], {
-    createdBy: ANGELEGT_VON,
-    createdAt: ANGELEGT,
-  }),
+  contactPersons: felder(
+    schema.contactPersons,
+    ["id", "contactId", "name", "email", "telefon", "funktion", "abteilung", "anrede", "isDefault", "deactivatedAt"],
+    {
+      createdBy: ANGELEGT_VON,
+      createdAt: ANGELEGT,
+    },
+  ),
   contactNotes: felder(schema.contactNotes, ["contactId", "text", "source", "externalId", "createdAt", "updatedAt"], {
     id: "Vergibt die neue Instanz",
     createdBy: ANGELEGT_VON,
@@ -285,7 +300,19 @@ export const FELDER = {
   }),
   mailSettings: felder(
     schema.mailSettings,
-    ["fromAddress", "fromName", "replyTo", "reminderTo", "remindersEnabled", "reminderDays", "templates", "namedTemplates", "pruefwertMail"],
+    [
+      "fromAddress",
+      "fromName",
+      "replyTo",
+      "reminderTo",
+      "remindersEnabled",
+      "reminderDays",
+      "templates",
+      "namedTemplates",
+      "signature",
+      "signatureLogo",
+      "pruefwertMail",
+    ],
     {
       id: EINE_ZEILE,
       transport: "Zugang zum Versand, in der neuen Instanz neu einrichten",
@@ -311,7 +338,7 @@ export const FELDER = {
   }),
   customPages: felder(schema.customPages, ["name", "url", "position", "openMode"], { id: "Nichts verweist darauf", createdAt: ANGELEGT, updatedAt: GEAENDERT }),
   // Fragt die Einrichtung ab; ohne ihn stünde die neue Instanz ohne Rückfrage auf „monatlich“
-  vatFrequencies: felder(schema.vatFrequencies, ["year", "fromMonth", "frequency"], { updatedAt: GEAENDERT }),
+  vatFrequencies: felder(schema.vatFrequencies, ["year", "fromMonth", "frequency", "zmJaehrlich"], { updatedAt: GEAENDERT }),
   procedureDetails: felder(
     schema.procedureDetails,
     ["verantwortlich", "datensicherung", "aufbewahrungsort", "papierbelege", "kasse", "serverbetrieb", "schluesselablage", "ergaenzungen"],

@@ -1,6 +1,6 @@
 import { formatDecimal, KONFESSIONEN, type LstbWerte } from "@haben/core";
 import { formatDate } from "./format.ts";
-import { renderLohnPdf } from "./pdf.ts";
+import { renderBlattPdf } from "./pdf.ts";
 
 /*
  * Ausdruck der elektronischen Lohnsteuerbescheinigung für den Arbeitnehmer (§ 41b Abs. 1 Satz 3 EStG) nach dem amtlichen
@@ -129,5 +129,5 @@ export function lstbAusdruckPdfData({ werte: w, angaben: { arbeitnehmer: n, arbe
 }
 
 export function buildLstbAusdruckPdf(doc: LstbAusdruckDocument): Uint8Array {
-  return renderLohnPdf("lohnsteuerbescheinigung.typ", lstbAusdruckPdfData(doc), doc.heute, "Lohnsteuerbescheinigung", {});
+  return renderBlattPdf("lohnsteuerbescheinigung.typ", lstbAusdruckPdfData(doc), doc.heute, "Lohnsteuerbescheinigung", {});
 }

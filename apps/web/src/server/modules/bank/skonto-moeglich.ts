@@ -28,17 +28,18 @@ export interface SkontoLage {
 /**
  * Ob Haben auf dem Beleg erhaltenes Skonto bucht. Ein Privatanteil am Beleg oder eine Entnahmezeile schließt es aus:
  * Die Vorsteuer des Belegs mindert sich nur betrieblich, und der private Teil ist keine Betriebsausgabe. § 13b und das
- * Anlagegut haben ihre eigene Rechnung dafür (write-offs.ts).
+ * Anlagegut haben ihre eigene Rechnung dafür (write-offs.ts). Für den Nachlass eines Dritten (#1895) gilt dasselbe; `art`
+ * nennt ihn in der Meldung.
  */
-export function skontoMoeglich(lage: SkontoLage): SkontoMoeglichkeit {
+export function skontoMoeglich(lage: SkontoLage, art: "Skonto" | "Ein Nachlass eines Dritten" = "Skonto"): SkontoMoeglichkeit {
   if (lage.reverseCharge) {
-    return { moeglich: false, grund: "Skonto auf Belege mit § 13b oder innergemeinschaftlichem Erwerb wird nicht unterstützt." };
+    return { moeglich: false, grund: `${art} auf Belege mit § 13b oder innergemeinschaftlichem Erwerb wird nicht unterstützt.` };
   }
   if (hatPrivatanteil(lage.privateShare) || lage.entnahmezeile) {
-    return { moeglich: false, grund: "Skonto auf Belege mit Privatanteil wird nicht unterstützt." };
+    return { moeglich: false, grund: `${art} auf Belege mit Privatanteil wird nicht unterstützt.` };
   }
   if (lage.category === "anlage") {
-    return { moeglich: false, grund: "Skonto auf Anlagegüter mindert die Anschaffungskosten und wird nicht unterstützt." };
+    return { moeglich: false, grund: `${art} auf Anlagegüter mindert die Anschaffungskosten und wird nicht unterstützt.` };
   }
   return { moeglich: true, grund: null };
 }

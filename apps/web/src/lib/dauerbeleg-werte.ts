@@ -1,4 +1,5 @@
-import type { Allocation, Recurrence } from "@haben/core";
+import type { Allocation, Recurrence, Vertragslaufzeit } from "@haben/core";
+import { LEERE_LAUFZEIT } from "./vertragslaufzeit.ts";
 
 /** Werte des Dauerbeleg-Formulars, wie es sie speichert und an den Server schickt (#1975, #3298) */
 export interface DauerbelegValues {
@@ -36,6 +37,8 @@ export interface DauerbelegValues {
   startDate: string | null;
   endDate: string | null;
   dueDays: number;
+  /** Laufzeit und Kündigung des Vertrags (#4050), alles freiwillig */
+  laufzeit: Vertragslaufzeit;
 }
 
 /** Erster Tag des nächsten Monats als Vorschlag für den ersten Beleg */
@@ -66,6 +69,7 @@ export function leererDauerbeleg(today: string): DauerbelegValues {
     startDate: nextDate,
     endDate: null,
     dueDays: 0,
+    laufzeit: LEERE_LAUFZEIT,
   };
 }
 

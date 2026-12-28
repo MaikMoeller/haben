@@ -55,6 +55,7 @@ type ComboboxProps<T> = {
   freeText?: boolean;
   commitOnTab?: boolean;
   placeholder?: string;
+  autoFocus?: boolean;
   disabled?: boolean;
   required?: boolean;
   /** Name des Feldes, unter dem ein Fehler vom Server es findet (Editor: `fokussiere`) */
@@ -92,6 +93,7 @@ export function Combobox<T>(props: ComboboxProps<T>) {
         aria-activedescendant={sheet ? undefined : activeId}
         aria-describedby={describedBy}
         aria-invalid={invalid}
+        autoFocus={props.autoFocus}
         autoComplete="off"
         // Am Handy tippt man im Blatt; das Feld öffnet keine Tastatur. inputMode statt readOnly, sonst sagte der Screenreader
         // „schreibgeschützt“; Zeichen leitet onSheetFieldKey ins Blatt

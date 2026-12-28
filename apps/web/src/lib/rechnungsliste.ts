@@ -9,9 +9,18 @@ type Filter = (typeof RECHNUNGSFILTER)[number];
 
 export const FILTER_NAME: Record<Filter, string> = { entwurf: "Entwürfe", offen: "Offen", ueberfaellig: "Überfällig", erledigt: "Erledigt" };
 
+/** So lang darf die Suche sein, wie bei den Belegen: Über der Grenze der Liste geht sie in einer Adresse an den Server */
+export const RECHNUNG_SUCHE_HOECHSTENS = 200;
+
 /** Filter der Rechnungsliste in der Adresse, für die Seite und die ZIP (#4059) */
 export const rechnungenAuswahl = z.object({
-  suche: z.optional(textInAdresse(z.string())),
+  suche: z.optional(
+    z.pipe(
+      textInAdresse(z.string()),
+      // NUL nimmt Postgres in Text nicht an, die Liste scheiterte sonst
+      z.transform((suche) => suche.replaceAll("\u0000", "").slice(0, RECHNUNG_SUCHE_HOECHSTENS)),
+    ),
+  ),
   status: z.optional(z.enum(RECHNUNGSFILTER)),
   von: z.optional(isoDatum),
   bis: z.optional(isoDatum),
@@ -36,9 +45,9 @@ type Profil = { id: string; isDefault: boolean };
 const vomProfil = (rechnung: { markenprofil: string | null }, profil: Profil) =>
   rechnung.markenprofil === profil.id || (profil.isDefault && rechnung.markenprofil === null);
 
-/** Profile für den Filter: nur die mit Rechnungen, das gewählte bleibt (DESIGN.md, Filter über Listen) */
-export const profileMitRechnungen = <P extends Profil>(profile: readonly P[], liste: readonly { markenprofil: string | null }[], gewaehlt?: string): P[] =>
-  profile.filter((p) => p.id === gewaehlt || liste.some((r) => vomProfil(r, p)));
+/** Profile für den Filter: nur die mit Rechnungen (`marken` nennt ihre Profile), das gewählte bleibt (DESIGN.md, Filter über Listen) */
+export const profileMitRechnungen = <P extends Profil>(profile: readonly P[], marken: readonly (string | null)[], gewaehlt?: string): P[] =>
+  profile.filter((p) => p.id === gewaehlt || marken.some((markenprofil) => vomProfil({ markenprofil }, p)));
 
 /**
  * Die Suche ist schon angewendet. Der Chip zählt im Zeitraum und Markenprofil unabhängig von der gewählten Gruppe.

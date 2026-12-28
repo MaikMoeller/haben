@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { withDedupHashes } from "../dedup.ts";
+import { StatementParseError } from "../errors.ts";
 import { enableBankingBatch } from "./batch.ts";
 import type { EbTransaction } from "./client.ts";
 import { bookedBalance, enableBankingStatement, mapEnableBankingTransaction } from "./map.ts";
@@ -59,6 +60,47 @@ describe("mapEnableBankingTransaction", () => {
 
   it("nimmt das Valutadatum, wenn das Buchungsdatum fehlt", () => {
     expect(mapEnableBankingTransaction({ ...incoming, booking_date: null, value_date: "2026-09-16" }, 0)!.bookingDate).toBe("2026-09-16");
+  });
+
+  it.each([
+    ["CRDT", "5.00", 500],
+    ["CRDT", "0.00", 0],
+    ["DBIT", "5.00", -500],
+    ["DBIT", "-5.00", -500],
+  ] as const)("macht aus %s mit %s den Betrag %i in Cent", (credit_debit_indicator, amount, cents) => {
+    const t = { ...incoming, credit_debit_indicator, transaction_amount: { currency: "EUR", amount } };
+    expect(mapEnableBankingTransaction(t, 0)!.amount).toBe(cents);
+  });
+});
+
+describe("Eingang mit negativem Betrag (#4212)", () => {
+  const abruf = { balances: [], dateFrom: "2026-09-01", dateTo: "2026-10-02" };
+  const account = { uid: "u1", account_id: { iban: "DE12500105170648489890" }, currency: "EUR" };
+  const lesen = (t: EbTransaction) => () => enableBankingStatement({ account, transactions: [outgoing, t], ...abruf });
+  const negativ: EbTransaction = { ...incoming, transaction_amount: { currency: "EUR", amount: "-5.00" } };
+
+  it("lehnt den Auszug ab und nennt den Umsatz ohne Gegenseite und Verwendungszweck", () => {
+    expect(lesen(negativ)).toThrow(new StatementParseError("Negativer Betrag „-5.00“ bei einem Eingang (Umsatz ref-1 vom 15.09.2026); nichts gespeichert."));
+    expect(lesen({ ...negativ, status: null })).toThrow(StatementParseError);
+  });
+
+  it("nennt ohne Kennung, was die Bank angibt", () => {
+    const ohneKennung = { ...negativ, entry_reference: null };
+    expect(lesen({ ...ohneKennung, transaction_id: "t-9" })).toThrow("(Umsatz t-9 vom 15.09.2026)");
+    expect(lesen(ohneKennung)).toThrow("(Umsatz vom 15.09.2026)");
+  });
+
+  it("überspringt einen gebuchten Umsatz ohne Tag weiter mit Hinweis, wie jeden ohne Tag", () => {
+    const auszug = lesen({ ...negativ, booking_date: null, value_date: null })();
+    expect(auszug.transactions).toHaveLength(1);
+    expect(auszug.warnings).toEqual(["Umsatz ref-1 ohne gültiges Datum oder Betrag übersprungen."]);
+  });
+
+  it.each(["CNCL", "RJCT", "HOLD"])("stört nicht an einem Umsatz mit Status %s, den Haben ohnehin nicht übernimmt", (status) => {
+    const t = { ...negativ, status };
+    expect(lesen(t)().transactions.map((u) => u.amount)).toEqual([-4999]);
+    const batch = enableBankingBatch({ externalAccountId: "konto", fetchedAt: "2026-10-02T10:00:00+02:00", fetchId: "abruf-1", transactions: [t], ...abruf });
+    expect([batch.movements, batch.unsupported.length]).toEqual([[], 1]);
   });
 });
 
