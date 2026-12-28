@@ -5,7 +5,7 @@ import { DOKU, mitFeldern, SKILL } from "../../../scripts/feldvertrag/schreiben.
 import { execFileSync, spawnSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { BEISPIEL_PNG, layoutBeispiele } from "./layout-beispiele.ts";
+import { BEISPIEL_DATEIEN, BEISPIEL_PNG, layoutBeispiele } from "./layout-beispiele.ts";
 import { GERUEST, layoutAnleitung, TYPST_VERSION } from "./layout-anleitung.ts";
 import { fehlendeAngaben, ungenutztePflichtfelder } from "./layout-pflicht.ts";
 import { lesbar } from "./test-pdf.ts";
@@ -48,7 +48,7 @@ describe("Anleitung für eigene Belegvorlagen", () => {
     try {
       const vorlage = join(ordner, "vorlage.typ");
       writeFileSync(vorlage, GERUEST.replace(/^```typst\n/, "").replace(/```$/, ""));
-      for (const datei of ["logo.png", "briefpapier.png"]) writeFileSync(join(ordner, datei), BEISPIEL_PNG);
+      for (const datei of BEISPIEL_DATEIEN) writeFileSync(join(ordner, datei), BEISPIEL_PNG);
       const pdf = compileWith(createCompiler(ordner), vorlage, beispiel.data, "2026-10-02", "Das Grundgerüst");
       expect(Buffer.from(pdf.subarray(0, 5)).toString()).toBe("%PDF-");
       const { logo, author } = beispiel.data as { logo?: string; author: string };
@@ -71,7 +71,7 @@ function geruestText(data: object): string {
   try {
     const vorlage = join(ordner, "vorlage.typ");
     writeFileSync(vorlage, GERUEST.replace(/^```typst\n/, "").replace(/```$/, ""));
-    for (const datei of ["logo.png", "briefpapier.png"]) writeFileSync(join(ordner, datei), BEISPIEL_PNG);
+    for (const datei of BEISPIEL_DATEIEN) writeFileSync(join(ordner, datei), BEISPIEL_PNG);
     writeFileSync(join(ordner, "beleg.pdf"), compileWith(createCompiler(ordner), vorlage, data, "2026-10-02", "Das Grundgerüst"));
     return execFileSync("pdftotext", [join(ordner, "beleg.pdf"), "-"], { encoding: "utf8" }).replace(/\s+/g, " ");
   } finally {
@@ -85,7 +85,7 @@ function geruestSeiten(data: object): string[] {
   try {
     const vorlage = join(ordner, "vorlage.typ");
     writeFileSync(vorlage, GERUEST.replace(/^```typst\n/, "").replace(/```$/, ""));
-    for (const datei of ["logo.png", "briefpapier.png"]) writeFileSync(join(ordner, datei), BEISPIEL_PNG);
+    for (const datei of BEISPIEL_DATEIEN) writeFileSync(join(ordner, datei), BEISPIEL_PNG);
     writeFileSync(join(ordner, "beleg.pdf"), compileWith(createCompiler(ordner), vorlage, data, "2026-10-02", "Das Grundgerüst"));
     const lesen = (...art: string[]) => execFileSync("pdftotext", [...art, join(ordner, "beleg.pdf"), "-"], { encoding: "utf8" }).split("\f");
     const roh = lesen("-raw");

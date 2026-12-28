@@ -218,7 +218,7 @@ describe.skipIf(!testDatabaseUrl)("Angriff auf den Dateinamen (Download, E-Mail,
       expect(mails[0]!.toString("latin1").split("\r\n\r\n")[0]).not.toMatch(/^(Bcc|Cc):/im);
 
       // Archiv: genau eine Datei, ein Zusatzfeld, der Platzhalter bleibt ein Pfadsegment
-      expect((await lauf.deliverInvoices(actor, true)).uebertragen).toBe(1);
+      expect((await lauf.deliverDocuments(actor, true)).uebertragen).toBe(1);
       const [anfrage] = anfragen;
       const form = await new Response(new Uint8Array(anfrage!.body), { headers: { "content-type": anfrage!.type } }).formData();
       expect([...form.keys()].sort()).toEqual(["datei", "pfad"]);

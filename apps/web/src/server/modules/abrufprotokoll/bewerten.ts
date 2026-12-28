@@ -1,4 +1,4 @@
-import type { AbrufAnbieter, AbrufAusloeser, AbrufBezug, AbrufErgebnis } from "../../../lib/abrufprotokoll.ts";
+import type { AbrufAnbieter, AbrufAusloeser, AbrufBezug, AbrufErgebnis, AbrufKonto } from "../../../lib/abrufprotokoll.ts";
 import { ohneSqlParameter } from "../../fehlertext.ts";
 
 /** Längster Fehlertext im Protokoll; Anbieter hängen gern ganze Antworten an */
@@ -45,6 +45,8 @@ export interface AbrufLaufStamm {
   verbindungId?: string | null;
   verbindungName?: string | null;
   ausloeser: AbrufAusloeser;
+  /** Konten, die der Lauf abrufen soll; was er davon nicht holt, nennt die Zeile als `konto_offen` (#4221) */
+  konten?: readonly AbrufKonto[];
 }
 
 /** Ergebnis eines Laufs für das Protokoll */

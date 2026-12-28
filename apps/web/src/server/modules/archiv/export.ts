@@ -12,6 +12,7 @@ import { csv } from "./csv.ts";
 import { auditCsv, pruefwertText } from "./export-audit.ts";
 import { bankFiles } from "./export-bank.ts";
 import { bookingFiles } from "./export-bookings.ts";
+import { tripLogFiles, tripLogPostingsFile } from "./export-fahrtenbuch.ts";
 import { documentFiles } from "./export-documents.ts";
 import { invoiceFiles, quoteFiles } from "./export-invoices.ts";
 import { legacyFiles, orderFiles } from "./export-legacy.ts";
@@ -119,6 +120,9 @@ async function* yearFiles(year: number, now: Date, problems: string[]): AsyncGen
   yield* deliveryNoteFiles(year, problems);
   const documentPaths = yield* documentFiles(year, company, problems, invoiceNumbers);
   yield* bookingFiles(year, company?.rechtsform === "gbr", problems, today(now));
+  yield* tripLogFiles(year, problems, today(now));
+  const tripLogPostings = await tripLogPostingsFile(year);
+  if (tripLogPostings) yield tripLogPostings;
   const accounts = yield* bankFiles(year, invoiceNumbers, documentPaths, problems);
   yield* vatFiles(year, problems);
   yield* gewstNachweis(year);

@@ -4,26 +4,27 @@ import { useRevealWhen } from "../lib/use-page-head.ts";
 import type { KiIbanAbweichung } from "../server/modules/belege/index.ts";
 import { Icon } from "./Icon.tsx";
 
-/**
- * Die Abweichung, wenn sie erst auf der offenen Seite dazukam, etwa nach „Speichern“ mit einem neuen Kontakt. War sie
- * schon beim Laden da, null: Dann soll die Seite nicht springen.
- */
-function useNeueAbweichung(abweichung: KiIbanAbweichung | null): string | null {
-  const paar = abweichung && `${abweichung.kontaktIban} ${abweichung.geleseneIban}`;
-  const [stand, setStand] = useState({ paar, neu: false });
-  if (stand.paar !== paar) setStand({ paar, neu: true });
-  return stand.neu ? stand.paar : null;
+const ibanPaar = (abweichung: KiIbanAbweichung | null) => abweichung && `${abweichung.kontaktIbans.join(" ")} ${abweichung.geleseneIban}`;
+
+/** Beim Laden bleibt die Seite stehen. Bei zwei neuen Warnungen hat „Bankverbindung prüfen“ Vorrang. */
+export function useNeueAbweichung(wert: string | null, bank: KiIbanAbweichung | null = null) {
+  const paar = ibanPaar(bank);
+  const [stand, setStand] = useState({ wert, paar, neu: false });
+  if (stand.wert !== wert || stand.paar !== paar) {
+    setStand({ wert, paar, neu: stand.wert !== wert && (!paar || stand.paar === paar) });
+  }
+  return stand.neu ? stand.wert : null;
 }
 
 /**
- * Von der KI gelesene IBAN gegen die des Kontakts am Beleg (#487), im Aufbau von IbanCheck. Nur ein Hinweis: Die KI kann
+ * IBAN aus KI oder GiroCode gegen die des Kontakts am Beleg (#487), im Aufbau von IbanCheck. Nur ein Hinweis: Die KI kann
  * sich verlesen, deshalb gibt es hier nichts zu entscheiden, und unter Überweisungen bleibt der Beleg wählbar. Der Text
  * nennt weder „Rechnung“ noch „bezahlen“, denn er steht auch an einer Gutschrift.
  */
 export function KiIbanHinweis({ abweichung }: { abweichung: KiIbanAbweichung | null }) {
   const headingId = useId();
   // Am Titel, nicht am ganzen Hinweis: Ist er höher als der freie Platz, stünden Titel und Handlung sonst hinter dem Kopf
-  const ref = useRevealWhen<HTMLHeadingElement>(useNeueAbweichung(abweichung));
+  const ref = useRevealWhen<HTMLHeadingElement>(useNeueAbweichung(ibanPaar(abweichung)));
   if (!abweichung) return null;
   return (
     <section className="banner" aria-labelledby={headingId} style={{ flexDirection: "column", gap: 8 }}>
@@ -32,15 +33,19 @@ export function KiIbanHinweis({ abweichung }: { abweichung: KiIbanAbweichung | n
         Bankverbindung prüfen
       </h2>
       <p style={{ margin: 0 }}>
-        Auf dem Beleg hat die KI eine andere IBAN gelesen, als im Kontakt des Lieferanten steht. Prüfe sie, bevor du dorthin überweist: Eine ausgetauschte
-        Bankverbindung ist ein bekanntes Muster für Betrug.
+        {abweichung.ausGirocode
+          ? "Im GiroCode steht eine andere IBAN als im Kontakt des Lieferanten."
+          : "Auf dem Beleg hat die KI eine andere IBAN gelesen, als im Kontakt des Lieferanten steht."}{" "}
+        Prüfe sie, bevor du dorthin überweist. Eine ausgetauschte Bankverbindung ist ein bekanntes Muster für Betrug.
       </p>
       <dl className="facts facts-iban">
         <dt>Im Kontakt</dt>
-        <dd className="mono" translate="no">
-          {gruppierteIban(abweichung.kontaktIban)}
-        </dd>
-        <dt>Auf dem Beleg</dt>
+        {abweichung.kontaktIbans.map((iban) => (
+          <dd key={iban} className="mono" translate="no" style={{ gridColumn: 2 }}>
+            {gruppierteIban(iban)}
+          </dd>
+        ))}
+        <dt>{abweichung.ausGirocode ? "Im GiroCode" : "Auf dem Beleg"}</dt>
         <dd className="mono" translate="no">
           {gruppierteIban(abweichung.geleseneIban)}
         </dd>

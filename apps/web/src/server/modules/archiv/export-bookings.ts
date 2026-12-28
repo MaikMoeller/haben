@@ -1,8 +1,9 @@
-import { ASSET_KINDS, ASSET_METHODS, CAR_DRIVES, formatDegressiveRate, PAUSCHALE_LABEL } from "@haben/core";
+import { ASSET_KINDS, ASSET_METHODS, CAR_DRIVES, formatDegressiveRate, PAUSCHALE_LABEL, wirtschaftsjahrNummer } from "@haben/core";
 import { and, asc, between, getTableColumns, gte, inArray, lte } from "drizzle-orm";
 import { db, schema } from "../../db/index.ts";
-import { cashBookFiles, cashEntryFiles } from "../bank/index.ts";
-import { accountName, listAssets, listLeasedVehicles, openingCash, privateUseForYear, vehicleUseForYear } from "../buchhaltung/index.ts";
+import { cashBookFiles, cashCountsPdf, cashEntryFiles } from "../bank/index.ts";
+import { accountName, kost1DerPauschale, listAssets, listLeasedVehicles, openingCash, privateUseForYear, vehicleUseForYear } from "../buchhaltung/index.ts";
+import { listCostCenters } from "../kostenstellen/index.ts";
 import { gbrPartnerDerBuchung } from "../stammdaten/index.ts";
 import { csv, type CsvValue, iso, money } from "./csv.ts";
 import { today } from "../../today.ts";
@@ -11,6 +12,7 @@ import { EXTENSIONS, safeName, uniquePath } from "./export-paths.ts";
 import type { ArchiveFile } from "./export-zip.ts";
 import { groupBy } from "./group-by.ts";
 import { yearEnd, yearStart } from "./jahr.ts";
+import { loadCompany } from "../stammdaten/index.ts";
 
 // Journal, Anlagenverzeichnis, gemietete und geleaste Fahrzeuge, Pauschalen und Kassenbuch des Jahresarchivs
 
@@ -28,6 +30,7 @@ const SOURCE_LABELS: Record<JournalSource, string> = {
   allocation: "Zahlung",
   asset: "Anlage",
   fahrzeug: "Fahrzeug",
+  fahrtenbuch: "Fahrtenbuch",
   pauschale: "Pauschale",
   pauschaleArbeitszimmer: "Arbeitszimmer",
   kasse: "Kasse",
@@ -48,7 +51,7 @@ export function sourceLabel(sourceType: string): string {
   return SOURCE_LABELS[sourceType as JournalSource] ?? sourceType;
 }
 
-/** Buchungen, Anlagen, Fahrzeuge, Pauschalen (Eigenbelege) und Kassenbuch des Jahres; heute steht als Stand im PDF des Kassenbuchs */
+/** Buchungen, Anlagen, Fahrzeuge, Pauschalen (Eigenbelege), Kassenbuch und Zählprotokolle des Jahres; heute steht als Stand in den PDFs der Kasse */
 export async function* bookingFiles(year: number, gbr: boolean, problems: string[] = [], heute = today()): AsyncGenerator<ArchiveFile> {
   yield await journalFile(year, gbr);
   yield await assetsFile(year);
@@ -60,13 +63,19 @@ export async function* bookingFiles(year: number, gbr: boolean, problems: string
   if ((await db.select({ id: schema.cashEntries.id }).from(schema.cashEntries).limit(1)).length > 0 || (await openingCash()).length > 0) {
     const { csv, pdf } = await cashBookFiles(year, heute);
     yield { path: "kasse/kassenbuch.csv", content: encoder.encode(csv), compress: true };
-    // Ein Bericht, der sich nicht setzen lässt, hält das Archiv nicht auf; die Zeilen stehen in der CSV
-    try {
-      yield { path: "kasse/kassenbuch.pdf", content: pdf(), compress: false };
-    } catch (error) {
-      problems.push(`Kassenbuch ${year}: PDF nicht erstellt – ${error instanceof Error ? error.message : String(error)}`);
-    }
+    yield* cashPdf("kasse/kassenbuch.pdf", `Kassenbuch ${year}`, pdf, problems);
     yield* cashEntryFilesOfYear(year, problems);
+  }
+  const zaehlprotokolle = await cashCountsPdf(year, heute);
+  if (zaehlprotokolle) yield* cashPdf("kasse/zaehlprotokolle.pdf", `Zählprotokolle ${year}`, zaehlprotokolle, problems);
+}
+
+/** Ein Bericht, der sich nicht setzen lässt, hält das Archiv nicht auf: Kassenzeilen stehen auch in kassenbuch.csv, Zählungen im Änderungsprotokoll */
+function* cashPdf(path: string, title: string, pdf: () => Uint8Array, problems: string[]): Generator<ArchiveFile> {
+  try {
+    yield { path, content: pdf(), compress: false };
+  } catch (error) {
+    problems.push(`${title}: PDF nicht erstellt – ${error instanceof Error ? error.message : String(error)}`);
   }
 }
 
@@ -95,7 +104,8 @@ async function* cashEntryFilesOfYear(year: number, problems: string[]): AsyncGen
 
 /**
  * buchungen/journal.csv: je Zeile einer Buchung des Jahres eine Zeile. Die Beteiligtennummer der GbR ist die der Buchung
- * oder ihrer nachträglichen Zuordnung (#2540), wie in der Feststellung.
+ * oder ihrer nachträglichen Zuordnung (#2540), wie in der Feststellung. KOST1 und KOST2 (#3924) stehen immer da, auch leer, und
+ * hinten, damit ein Einlesen nach Spaltenposition weiter stimmt.
  */
 async function journalFile(year: number, gbr: boolean): Promise<ArchiveFile> {
   const entries = await db
@@ -134,6 +144,8 @@ async function journalFile(year: number, gbr: boolean): Promise<ArchiveFile> {
       iso(entry.lockedAt),
       iso(entry.createdAt),
       ...(gbr ? [entry.gbrPartnerNumber] : []),
+      line.kost1,
+      line.kost2,
     ]),
   );
   return {
@@ -156,6 +168,8 @@ async function journalFile(year: number, gbr: boolean): Promise<ArchiveFile> {
         "Festgeschrieben",
         "Erfasst",
         ...(gbr ? ["Beteiligtennummer"] : []),
+        "KOST1",
+        "KOST2",
       ],
       journalRows,
     ),
@@ -163,12 +177,20 @@ async function journalFile(year: number, gbr: boolean): Promise<ArchiveFile> {
   };
 }
 
-/** Hat die Anlage im Jahr eine Zeile im Anlagenverzeichnis? Auch ein voll abgeschriebenes Fahrzeug, das noch privat genutzt wird */
+/**
+ * Hat die Anlage im Jahr eine Zeile im Anlagenverzeichnis? Auch ein voll abgeschriebenes Fahrzeug, das noch privat genutzt wird, und
+ * eine Anlage, die nach dem Ende ihres Plans entnommen wurde: Jede Buchung einer Anlage findet dort ihre KOST1 (#3924)
+ */
 const inAssetsFile = (asset: Awaited<ReturnType<typeof listAssets>>[number], year: number) =>
-  asset.schedule.some((row) => row.year === year) || (privateUseForYear(asset, year)?.months.length ?? 0) > 0;
+  asset.schedule.some((row) => row.year === year) || (privateUseForYear(asset, year)?.months.length ?? 0) > 0 || asset.bookedYears.includes(year);
 
-/** anlagen/anlagenverzeichnis.csv */
+/**
+ * anlagen/anlagenverzeichnis.csv, mit der KOST1 der Anlage (#3924): Alle Buchungen einer Anlage gehören zu deren Betrieb, auch die ohne
+ * eigene KOST1 wie Privatnutzung und Entnahme (euer-betriebe.ts in @haben/core)
+ */
 async function assetsFile(year: number): Promise<ArchiveFile> {
+  const codes = new Map((await listCostCenters()).map((c) => [c.id, c.code]));
+  const { wirtschaftsjahrBeginn } = await loadCompany();
   const assetRows: CsvValue[][] = (await listAssets(year))
     .filter((a) => inAssetsFile(a, year))
     .map((a) => [
@@ -177,7 +199,7 @@ async function assetsFile(year: number): Promise<ArchiveFile> {
       ASSET_METHODS[a.method],
       a.account,
       a.acquisitionDate,
-      money(a.cost),
+      money(a.anschaffungskosten),
       a.usefulLifeMonths,
       // Verzeichnis nach § 7a Abs. 8 EStG für die degressive AfA: Satz und Wechsel zur linearen
       a.degressiveRate === null ? "" : formatDegressiveRate(a.degressiveRate),
@@ -200,6 +222,11 @@ async function assetsFile(year: number): Promise<ArchiveFile> {
       a.bookedYears.includes(year),
       a.documentId,
       a.id,
+      a.kost1Id && codes.get(a.kost1Id),
+      a.additions
+        .filter((n) => wirtschaftsjahrNummer(n.date, wirtschaftsjahrBeginn) <= year)
+        .map((n) => n.documentId)
+        .join(" "),
     ]);
   return {
     path: "anlagen/anlagenverzeichnis.csv",
@@ -231,6 +258,8 @@ async function assetsFile(year: number): Promise<ArchiveFile> {
         "AfA gebucht",
         "Beleg-ID",
         "ID",
+        "KOST1",
+        "Beleg-IDs nachträglicher Anschaffungskosten",
       ],
       assetRows,
     ),
@@ -299,7 +328,7 @@ async function vehiclesFile(year: number): Promise<ArchiveFile | null> {
 /** pauschalen/pauschalen.csv; null ohne Pauschale im Jahr */
 async function pauschalenFile(year: number): Promise<ArchiveFile | null> {
   const pauschalen = await db
-    .select()
+    .select({ ...getTableColumns(schema.pauschalen), kost1: kost1DerPauschale() })
     .from(schema.pauschalen)
     .where(between(schema.pauschalen.date, yearStart(year), yearEnd(year)))
     .orderBy(asc(schema.pauschalen.date), asc(schema.pauschalen.createdAt), asc(schema.pauschalen.id));
@@ -307,7 +336,7 @@ async function pauschalenFile(year: number): Promise<ArchiveFile | null> {
   return {
     path: "pauschalen/pauschalen.csv",
     content: csv(
-      ["Datum", "Art", "Beschreibung", "Angaben", "Betrag", "Storno von", "Buchungs-ID", "Erfasst", "ID"],
+      ["Datum", "Art", "Beschreibung", "Angaben", "Betrag", "Storno von", "Buchungs-ID", "Erfasst", "ID", "KOST1"],
       pauschalen.map((p) => [
         p.date,
         PAUSCHALE_LABEL[p.art],
@@ -318,6 +347,7 @@ async function pauschalenFile(year: number): Promise<ArchiveFile | null> {
         p.journalEntryId,
         p.createdAt.toISOString(),
         p.id,
+        p.kost1,
       ]),
     ),
     compress: true,

@@ -112,6 +112,7 @@ export const BEREICHE = [
     wirkung: "Im Menü: Pauschalen",
     ausblenden: ["/pauschalen"],
   },
+  { id: "fahrtenbuch", gruppe: "Ausgaben und Geld", frage: "Führst du ein Fahrtenbuch?", wirkung: "Im Menü: Fahrtenbuch", ausblenden: ["/fahrtenbuch"] },
   {
     id: "anlagen",
     gruppe: "Ausgaben und Geld",

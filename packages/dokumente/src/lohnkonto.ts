@@ -1,6 +1,6 @@
 import { formatDecimal, type Lohnkonto } from "@haben/core";
 import { formatDate } from "./format.ts";
-import { renderLohnPdf } from "./pdf.ts";
+import { renderBlattPdf } from "./pdf.ts";
 
 /*
  * Lohnkonto eines Arbeitnehmers für ein Kalenderjahr als PDF/A-3b (§ 41 Abs. 1 EStG, Einzelangaben nach § 4 LStDV).
@@ -105,5 +105,5 @@ export function lohnkontoPdfData({ lohnkonto: k, arbeitgeber: a, heute }: Lohnko
 }
 
 export function buildLohnkontoPdf(doc: LohnkontoDocument): Uint8Array {
-  return renderLohnPdf("lohnkonto.typ", lohnkontoPdfData(doc), doc.heute, "Lohnkonto", {});
+  return renderBlattPdf("lohnkonto.typ", lohnkontoPdfData(doc), doc.heute, "Lohnkonto", {});
 }

@@ -1,6 +1,6 @@
 import { formatEuro, type Bestandteil, type LegalInfo, type SvBeitraege } from "@haben/core";
 import { formatDate, formatIban } from "./format.ts";
-import { legalLine, renderLohnPdf } from "./pdf.ts";
+import { legalLine, renderBlattPdf } from "./pdf.ts";
 import type { Letterhead } from "./types.ts";
 
 /*
@@ -209,5 +209,5 @@ export function lohnabrechnungPdfData(d: LohnabrechnungDocument) {
 }
 
 export function buildLohnabrechnungPdf(d: LohnabrechnungDocument): Uint8Array {
-  return renderLohnPdf("lohnabrechnung.typ", lohnabrechnungPdfData(d), d.ausgestellt, "Entgeltabrechnung", d);
+  return renderBlattPdf("lohnabrechnung.typ", lohnabrechnungPdfData(d), d.ausgestellt, "Entgeltabrechnung", d);
 }

@@ -37,6 +37,8 @@ const GRUPPE_JE_QUELLE: Record<LiquiditaetsQuelle, RueckblickGruppe> = {
   sozialversicherung: "lohn",
   darlehen: "darlehen",
   planposten: "andere",
+  planeinnahme: "rechnungen",
+  planausgabe: "belege",
 };
 
 /** Was an einem Tag auf den Konten der Aufnahme tatsächlich floss, Eingänge positiv */

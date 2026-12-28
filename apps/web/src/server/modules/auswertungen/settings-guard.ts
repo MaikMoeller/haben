@@ -181,12 +181,14 @@ export function lockedChange(
  * zusätzlich die Datenbank (drizzle/0065), auch für Änderungen an Haben vorbei.
  */
 /**
- * Automatischer Abruf des Basiszinssatzes: ohne Angabe bleibt der Haken, wie er war. Wer den Satz von Hand ändert, hebt
- * die Bestätigung durch die Bundesbank auf; der nächste Abruf prüft neu.
+ * Mahnwesen: Ohne Angabe bleiben der Haken für den Abruf des Basiszinssatzes und die Tage bis zur Zahlungserinnerung, wie sie
+ * waren. Wer den Satz von Hand ändert, hebt die Bestätigung durch die Bundesbank auf; der nächste Abruf prüft neu.
  */
-function keptBaseRateState(current: Company, input: CompanyInput): Company["dunning"] {
+function keptDunningState(current: Company, input: CompanyInput): Company["dunning"] {
+  const reminderAfterDays = input.dunning.reminderAfterDays ?? current.dunning.reminderAfterDays;
   return {
     ...input.dunning,
+    ...(reminderAfterDays === undefined ? {} : { reminderAfterDays }),
     autoBaseRate: input.dunning.autoBaseRate ?? current.dunning.autoBaseRate ?? false,
     baseRateSince: input.dunning.baseRate === current.dunning.baseRate ? (current.dunning.baseRateSince ?? null) : null,
   };
@@ -236,7 +238,7 @@ export async function saveCompanyIn(
       ...input,
       wirtschaftsjahrBeginn: wirtschaftsjahrBeginnNach(current!, input),
       regelbesteuerungAb,
-      dunning: keptBaseRateState(current!, input),
+      dunning: keptDunningState(current!, input),
       ...(bewusst ? { companySavedAt: sql`clock_timestamp()` } : {}),
       updatedAt: new Date(),
     })

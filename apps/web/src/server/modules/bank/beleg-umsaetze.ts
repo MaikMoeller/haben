@@ -1,4 +1,5 @@
 import {
+  aktiveBankverbindungen,
   type BelegUmsaetze,
   belegUmsaetze,
   documentOpen,
@@ -161,6 +162,7 @@ async function ohnePosten(umsaetze: Offene, own: OwnAccount[]): Promise<Set<stri
 async function ibansDesLieferanten(id: string, contactId: string | null): Promise<string[]> {
   const payee = (await documentPayees([id])).get(id);
   if (!payee) return [];
-  const [kontakt] = contactId ? await db.select({ iban: schema.contacts.iban }).from(schema.contacts).where(eq(schema.contacts.id, contactId)) : [];
-  return payeeIbans({ ...payee, contactIban: kontakt?.iban || null }, (await ibanDecisions([id])).get(id) ?? []);
+  const c = schema.contacts;
+  const [kontakt] = contactId ? await db.select({ iban: c.iban, bankverbindungen: c.bankverbindungen }).from(c).where(eq(c.id, contactId)) : [];
+  return payeeIbans({ ...payee, bankverbindungen: aktiveBankverbindungen(kontakt ?? {}) }, (await ibanDecisions([id])).get(id) ?? []);
 }

@@ -84,6 +84,10 @@ function quelleZiel({ art, id }: LiquiditaetsPosten["quelle"]) {
       return linkOptions({ to: "/darlehen" });
     case "vorauszahlung":
       return linkOptions({ to: "/bank", search: { umsatz: id, konto: "alle", filter: "alle" } });
+    case "planeinnahme":
+    case "planausgabe":
+      // „2027-erloese“: der Plan des Wirtschaftsjahres
+      return linkOptions({ to: "/auswertungen/planung", search: { jahr: kalenderjahr(id) } });
     case "planposten":
       // Dieselbe Seite mit derselben Ansicht, dazu der Dialog
       return linkOptions({ from: "/auswertungen/liquiditaet", to: ".", search: (s) => ({ ...s, planposten: id }), replace: true, resetScroll: false });

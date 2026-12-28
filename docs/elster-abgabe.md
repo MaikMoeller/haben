@@ -88,6 +88,7 @@ Eine echte Übermittlung lehnt Haben ab, solange kein ERiC eingerichtet ist; der
 Endet der Server oder ERiC beim echten Senden ohne Antwort von ELSTER, weiß Haben nicht, ob die Daten angekommen sind. Abfragen lässt sich das bei ELSTER nicht. An der Abgabe steht dann „Übermittlung vom … unklar“ mit dem Grund. Hat ELSTER die Daten angenommen und Haben konnte das nicht speichern, etwa weil die Datenbank kurz weg war, steht dort „Übermittlung vom … nicht gespeichert“. Bis du das klärst:
 
 - Echt senden und [vermerken](#abgabe-außerhalb-von-haben-vermerken) geht für diese Abgabe nicht, ebenso das Storno einer Ausschüttung.
+- Einen [Wechsel des Voranmeldungszeitraums](umsatzsteuer.md#wechsel-des-zeitraums) lehnt Haben ab, wenn die Voranmeldung oder Zusammenfassende Meldung danach nicht mehr zum Zeitraum passt.
 - Die Wege über Mein ELSTER (**XML für Mein ELSTER**, **Für ELSTER kopieren**, Ausfüllliste) fehlen, damit die Abgabe nicht doppelt ankommt.
 - **Nur prüfen** und die Testübermittlung gehen weiter.
 

@@ -25,6 +25,8 @@ export interface ArticleOption {
   requiredFields: string[];
   /** Nur dieser Teil (#3620), ein Betrag in der Preisart des Artikels; null = alles */
   arbeitsanteil: Arbeitsanteil | null;
+  /** SHA-256 vom Bild für Angebote (#3342); null = keins */
+  imageSha256?: string | null | undefined;
 }
 
 const articleFields = (a: ArticleOption) => [a.description, a.number];

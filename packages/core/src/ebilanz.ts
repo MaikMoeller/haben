@@ -110,6 +110,7 @@ const KAPITAL: Record<Kontenrahmen, Record<string, EbilanzZiel>> = {
     "0740": [GESELLSCHAFTER[1]!],
     "0750": [GESELLSCHAFTER[1]!],
     "0800": ["bs.eqLiab.equity.subscribed.corp"],
+    "0820": ["bs.eqLiab.equity.subscribed.unpaidCap"],
     // Einbehaltene Kapitalertragsteuer, Soli und Kirchensteuer auf offene Ausschüttungen (ausschuettung.ts)
     "1746": [EB_KAPEST_FORDERUNG, EB_KAPEST_SCHULD],
     "0846": ["bs.eqLiab.equity.revenueRes.legal"],
@@ -125,6 +126,7 @@ const KAPITAL: Record<Kontenrahmen, Record<string, EbilanzZiel>> = {
     "3511": GESELLSCHAFTER,
     "3514": [GESELLSCHAFTER[1]!],
     "2900": ["bs.eqLiab.equity.subscribed.corp"],
+    "2910": ["bs.eqLiab.equity.subscribed.unpaidCap"],
     "3760": [EB_KAPEST_FORDERUNG, EB_KAPEST_SCHULD],
     "2930": ["bs.eqLiab.equity.revenueRes.legal"],
   },

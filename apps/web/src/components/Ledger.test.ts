@@ -37,6 +37,10 @@ describe("Herkunft einer Buchung öffnet den Vorgang (Journal und Kontenblatt)",
     expect(vorgangZurHerkunft({ ...buchung, sourceType: "verrechnung", documentId: "b1" })).toEqual({ to: "/belege/$id", id: "b1" });
   });
 
+  it("Privatanteil führt ins Fahrtenbuch seines Fahrzeugs (#1092)", () => {
+    expect(vorgangZurHerkunft({ ...buchung, sourceType: "fahrtenbuch" })).toEqual({ to: "/fahrtenbuch", fahrzeug: "q1" });
+  });
+
   it("Bank, Kasse und Lohn haben keine eigene Detailseite", () => {
     for (const sourceType of ["allocation", "kasse", "lohn", "pauschale", "manuell"]) expect(vorgangZurHerkunft({ ...buchung, sourceType })).toBeNull();
   });

@@ -20,7 +20,7 @@ Ein Webhook meldet Ereignisse an eine Adresse, sobald sie in Haben passieren, et
 | `beleg.hochgeladen` | ein Beleg ist hochgeladen, per E-Mail-Postfach oder über die API angekommen oder dupliziert; eine doppelte Datei und ein Beleg aus einem Dauerbeleg nicht | `belege:lesen` |
 | `beleg.gebucht` | ein Beleg ist gebucht, auch ein Beleg aus einem Dauerbeleg | `belege:lesen` |
 | `beleg.bezahlt` | ein gebuchter Beleg ist ganz bezahlt: über das Geschäftskonto, sobald nichts mehr offen ist, bar oder privat mit dem Buchen; einmal je Beleg, bis zu etwa 15 Sekunden später; es geht an die Webhooks, die dann aktiv sind | `belege:lesen` |
-| `kontakt.angelegt`, `kontakt.geaendert` | ein Kontakt ist in Haben oder über die API angelegt oder geändert, auch archiviert, mit geänderter Lieferanschrift oder mit der IBAN aus der ersten Zahlung | `kontakte:lesen` |
+| `kontakt.angelegt`, `kontakt.geaendert` | ein Kontakt ist in Haben oder über die API angelegt oder geändert, auch archiviert, mit geänderter Lieferanschrift oder Bankverbindung oder mit der IBAN aus der ersten Zahlung | `kontakte:lesen` |
 
 Keine Ereignisse melden: Rechnungen und Belege aus einem Import oder Umzug, übernommene Ausgangsrechnungen aus einem Fremdsystem, Kontakte aus einem CSV-Import oder Umzug und Rechnungen und Belege, die schon bezahlt waren, und Zahlungen, die schon zugeordnet waren, bevor es einen Webhook gab. Wird eine übernommene Rechnung später in Haben bezahlt, meldet Haben `rechnung.zahlung` und `rechnung.bezahlt`, bei einem übernommenen offenen Beleg `beleg.bezahlt`.
 

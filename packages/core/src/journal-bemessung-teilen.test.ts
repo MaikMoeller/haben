@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { bemessungNachSteuerteilen, kennzahlenAusJournal, kennzahlenAusJournalJeGruppe, type JournalZeile } from "./journal-kennzahlen.ts";
+import { totalsFromTaxes } from "./invoice.ts";
 import { ACCOUNTS, invoiceWriteOffPosting, type Kontenrahmen } from "./posting.ts";
 
 /*
@@ -158,7 +159,7 @@ describe.each(["SKR03", "SKR04"] as Kontenrahmen[])("bemessungNachSteuerteilen m
     ]);
     const zeilen: JournalZeile[] = invoiceWriteOffPosting(
       "forderungsausfall",
-      undefined as never,
+      totalsFromTaxes([{ rate: 1900, base: 8_000, tax: 1_520 }]),
       9_520,
       kr,
       "soll",

@@ -1,7 +1,7 @@
 import { formatDuration, formatTimeRange, minutesToMillis, type Cents, type Millis } from "@haben/core";
 import { fileSafe } from "./dateiname.ts";
 import { texts, type Language } from "./i18n.ts";
-import { asDraft, draftFilename, footerData, renderStundennachweisPdf, templateLabels, type DraftPdf } from "./pdf.ts";
+import { asDraft, draftFilename, footerData, renderBlattPdf, templateLabels, type DraftPdf } from "./pdf.ts";
 import type { Buyer, Letterhead, Seller } from "./types.ts";
 
 /*
@@ -179,7 +179,7 @@ export function timesheetPdf(doc: TimesheetDocument): { filename: string; pdf: U
   const l = LABELS[doc.language ?? "de"];
   return {
     filename: `${fileSafe(l.title)}-${fileSafe(doc.number)}.pdf`,
-    pdf: renderStundennachweisPdf(timesheetPdfData(doc), doc.issueDate, doc),
+    pdf: renderBlattPdf("stundennachweis.typ", timesheetPdfData(doc), doc.issueDate, "Stundennachweis", doc),
   };
 }
 
@@ -193,7 +193,7 @@ export function buildTimesheetDraftPdf(doc: Omit<TimesheetDocument, "number">): 
   const t = texts(doc.language, doc.currency);
   const l = LABELS[doc.language ?? "de"];
   return {
-    pdf: renderStundennachweisPdf(asDraft(timesheetPdfData({ ...doc, number: null }), t), doc.issueDate, doc),
+    pdf: renderBlattPdf("stundennachweis.typ", asDraft(timesheetPdfData({ ...doc, number: null }), t), doc.issueDate, "Stundennachweis", doc),
     filename: draftFilename(l.title, doc.issueDate, t),
   };
 }

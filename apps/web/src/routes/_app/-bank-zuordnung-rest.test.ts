@@ -104,15 +104,11 @@ describe("Jede Buchung aus dem Panel schickt den offenen Betrag mit, den es zeig
     expect(aufrufe.restFn).toHaveBeenCalledExactlyOnceWith({ data: expect.objectContaining({ ...ziel, transactionId: "t", offen: 9_000 }) });
   });
 
-  it("Skonto erhalten: Bei einem Ausgang sind Umsatz und Rest negativ, wie auf dem Server", async () => {
+  it.each(["skontoErhalten", "nachlassDritter"] as const)("%s: Bei einem Ausgang sind Umsatz und Rest negativ, wie auf dem Server", async (rest) => {
     const beleg = { type: "document", id: "b", number: "L-1", date: "2026-10-01", open: -11_900, partyName: "Codewerk" };
-    await panel({ suggestions: [{ item: beleg, amount: -9_000 }] }, undefined, { ...transaction, amount: -10_000, open: -9_000 }).rest.bookRest(
-      "skontoErhalten",
-    );
+    await panel({ suggestions: [{ item: beleg, amount: -9_000 }] }, undefined, { ...transaction, amount: -10_000, open: -9_000 }).rest.bookRest(rest);
     const target = { kind: "document", documentId: "b" };
-    expect(aufrufe.restFn).toHaveBeenCalledExactlyOnceWith({
-      data: expect.objectContaining({ target, rest: "skontoErhalten", offen: -9_000, restBetrag: -2_900 }),
-    });
+    expect(aufrufe.restFn).toHaveBeenCalledExactlyOnceWith({ data: expect.objectContaining({ target, rest, offen: -9_000, restBetrag: -2_900 }) });
   });
 });
 

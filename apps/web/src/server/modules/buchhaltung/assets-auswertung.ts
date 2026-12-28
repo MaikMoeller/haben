@@ -1,9 +1,18 @@
-import { iabAnlagenueberleitung, nutztHandelsplan, wirtschaftsjahrNummer, wirtschaftsjahrZu, type EuerDepreciation, type EuerWithdrawals } from "@haben/core";
+import {
+  costUntil,
+  iabAnlagenueberleitung,
+  nutztHandelsplan,
+  wirtschaftsjahrNummer,
+  wirtschaftsjahrZu,
+  type EuerDepreciation,
+  type EuerWithdrawals,
+} from "@haben/core";
 import { db, schema, type Db, type Tx } from "../../db/index.ts";
 import { type Company, loadCompany, wirtschaftsjahrEinstellung } from "../stammdaten/index.ts";
 import { withdrawalForYear } from "./asset-entnahme.ts";
 import { kleinunternehmerInYear } from "./asset-kleinunternehmer.ts";
 import { bookedPrivateUse, canBookYear, listAssets, privateUseAsBooked, privateUseForYear } from "./assets.ts";
+import { withAdditions } from "./asset-nachtrag.ts";
 import { afaPlanFehlerFeld, afaPlanFehlerListe, planDerAnlage, scheduleOf, zaehltImJahr } from "./asset-plan.ts";
 import { afaSperren } from "./asset-sperre.ts";
 import { iabHerabsetzungen } from "./iab.ts";
@@ -12,7 +21,7 @@ import { listLeasedVehicles, pendingLeasedVehicles, vehicleWithdrawalsForEuer } 
 
 /** Abschreibungen eines Jahres für die EÜR, aus dem Plan (gebucht oder nicht); mit `assetIds` nur die dieser Anlagen (EÜR je Betrieb, #484) */
 export async function depreciationForEuer(year: number, q: Db | Tx = db, assetIds?: ReadonlySet<string>): Promise<EuerDepreciation> {
-  const assets = (await q.select().from(schema.assets)).filter((asset) => !assetIds || assetIds.has(asset.id));
+  const assets = (await withAdditions(q, await q.select().from(schema.assets))).filter((asset) => !assetIds || assetIds.has(asset.id));
   const company = await loadCompany(q);
   const tax = !nutztHandelsplan(company.rechtsform);
   const beginnMonat = company.wirtschaftsjahrBeginn;
@@ -224,7 +233,7 @@ export async function afaNichtMehrBuchbar(year: number, q: Db | Tx = db): Promis
 
 /** Betroffene Anlagen mit Handelsplan, Steuerplan und der Abweichung im Wirtschaftsjahr. */
 export async function iabAnlagenUeberleitungen(year: number, q: Db | Tx = db) {
-  const assets = await q.select().from(schema.assets);
+  const assets = await withAdditions(q, await q.select().from(schema.assets));
   const beginnMonat = (await loadCompany(q)).wirtschaftsjahrBeginn;
   const minderungen = await iabHerabsetzungen(
     assets.map(({ id }) => id),
@@ -247,7 +256,7 @@ export async function iabAnlagenUeberleitungen(year: number, q: Db | Tx = db) {
         name: asset.name,
         afaPlanFehler: zaehltImJahr(asset, year, beginnMonat) ? fehler : null,
         sonderAfa: steuer?.specialDepreciation ?? 0,
-        steuerlicheAnschaffungskosten: asset.cost - minderung,
+        steuerlicheAnschaffungskosten: costUntil({ ...asset, beginnMonat }, year) - minderung,
         differenz: iabAnlagenueberleitung(handel ?? leer, steuer ?? leer),
       },
     ];

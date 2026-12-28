@@ -1,14 +1,6 @@
 import { type Arbeitsanteil, type Discount, parseEuro, parseQuantity } from "@haben/core";
 import type { ReactNode } from "react";
-import {
-  emptyLine,
-  type LineState,
-  nullPosition,
-  parseArbeitskosten,
-  type PositionsFeld,
-  type PositionsKostenstellen,
-  toLineState,
-} from "../lib/editor-lines.ts";
+import { emptyLine, type LineState, nullPosition, parseArbeitskosten, type PositionsFeld, type PositionsZuordnung, toLineState } from "../lib/editor-lines.ts";
 import type { RabattHinweis } from "../lib/serien-artikel.ts";
 import { ArbeitskostenZelle } from "./ArbeitskostenField.tsx";
 import type { ArticleOption } from "./ArticleCombobox.tsx";
@@ -27,7 +19,7 @@ export type { LineState } from "../lib/editor-lines.ts";
 // Serie und direkte Auftragsbestätigung teilen die Position. Einen Positionsrabatt gibt es nur im Auftrag.
 export type Rate = 1900 | 700 | 0;
 
-export type RecurringLine = PositionsKostenstellen & {
+export type RecurringLine = PositionsZuordnung & {
   description: string;
   detail: string;
   itemNumber?: string;

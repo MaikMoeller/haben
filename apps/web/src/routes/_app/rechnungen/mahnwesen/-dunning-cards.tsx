@@ -20,7 +20,7 @@ import { Select, type SelectOption } from "../../../../components/Select.tsx";
 import { TotalsTable } from "../../../../components/TotalsTable.tsx";
 import { formatDate } from "../../../../lib/format.ts";
 import type { DunningDraft, DunningForm } from "./-dunning-form.ts";
-import { tageText } from "./-mahnung-texte.ts";
+import { ratenWort, tageText } from "./-mahnung-texte.ts";
 
 /*
  * Karten des Mahnungseditors nach dem Muster der Beleg-Editoren (DESIGN.md, #355): Mahndaten mit Stufe und Frist, Forderung
@@ -59,12 +59,14 @@ export function interestOptions(baseRate: BasisPoints | null): SelectOption[] {
 export function DunningDataCard({ draft, form }: CardProps) {
   const { invoice } = draft;
   const { wort } = belegartWorte(invoice.documentType);
+  const { raten } = invoice;
   return (
     <section className="card stack dunning-card" aria-labelledby="mahndaten">
       <h2 id="mahndaten">Mahndaten</h2>
       <p className="small muted">
-        {wort} {invoice.number} an {invoice.customer} vom {formatDate(invoice.issueDate)}, fällig seit {formatDate(invoice.dueDate)}, offen{" "}
-        {formatEuro(invoice.open)}.
+        {wort} {invoice.number} an {invoice.customer} vom {formatDate(invoice.issueDate)}, {raten && `${ratenWort(raten)} `}fällig seit{" "}
+        {formatDate(invoice.dueDate)}, offen {formatEuro(invoice.open)}.
+        {raten && raten.at(-1)!.nr < raten.at(-1)!.von && " Spätere Raten mahnst du damit nicht."}
       </p>
       <EditorHeaderGrid>
         <Field className="ek-halb" label="Stufe">
@@ -94,7 +96,7 @@ export function ClaimCard({ draft, form }: CardProps) {
         {(control) => <FormattedTextarea {...control} value={form.intro} onChange={(e) => form.setIntro(e.target.value)} maxLength={2000} rows={5} />}
       </PlaceholderField>
       <SurchargeFields draft={draft} form={form} />
-      <ClaimTotals amounts={amounts} documentType={draft.invoice.documentType} />
+      <ClaimTotals amounts={amounts} documentType={draft.invoice.documentType} raten={draft.invoice.raten?.length} />
       <PlaceholderField label="Schluss" placeholders={placeholders} value={form.closing}>
         {(control) => <FormattedTextarea {...control} value={form.closing} onChange={(e) => form.setClosing(e.target.value)} maxLength={2000} rows={3} />}
       </PlaceholderField>
@@ -158,16 +160,31 @@ function SurchargeFields({ draft, form }: CardProps) {
 }
 
 /** Offener Betrag, was dazukommt, und was der Kunde damit zahlen soll */
-export function ClaimTotals({ amounts, documentType }: { amounts: DunningAmounts; documentType?: DunningDraft["invoice"]["documentType"] }) {
+export function ClaimTotals({
+  amounts,
+  documentType,
+  raten = 0,
+}: {
+  amounts: DunningAmounts;
+  documentType?: DunningDraft["invoice"]["documentType"];
+  /** Zahl der fehlenden Raten (#4065); jede verzinst sich ab ihrem eigenen Termin */
+  raten?: number;
+}) {
   const added = [
     // Mit Pauschale ist fee nur der Teil darüber (§ 288 Abs. 5 Satz 3 BGB), benannt wie auf dem Blatt
     { label: amounts.flatFee > 0 ? "Mahngebühr, soweit über der Pauschale" : "Mahngebühr", cents: amounts.fee },
     { label: "Verzugspauschale", cents: amounts.flatFee },
-    { label: `Zinsen ${percent(amounts.interestRate)} für ${tageText(amounts.interestDays)}`, cents: amounts.interest },
+    {
+      label: `Zinsen ${percent(amounts.interestRate)} ${raten > 1 ? "je Rate ab dem vereinbarten Termin" : `für ${tageText(amounts.interestDays)}`}`,
+      cents: amounts.interest,
+    },
   ].filter((row) => row.cents > 0);
   return (
     <TotalsTable
-      rows={[{ label: `Offener ${belegartWorte(documentType).betrag}`, cents: amounts.open }, ...added].map(({ label, cents }) => ({
+      rows={[
+        { label: raten === 0 ? `Offener ${belegartWorte(documentType).betrag}` : raten === 1 ? "Fehlende Rate" : "Fehlende Raten", cents: amounts.open },
+        ...added,
+      ].map(({ label, cents }) => ({
         label,
         amount: formatEuro(cents),
       }))}

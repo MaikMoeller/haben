@@ -8,6 +8,7 @@ import { draftSchema } from "./draft-schema.ts";
 import { assertCustomer, insertDraft } from "./invoice-drafts.ts";
 import { replacementProblem } from "./invoice-replacement.ts";
 import { getInvoice, type Invoice } from "./invoices.ts";
+import { ohneAlteErloeskonten } from "./rechnungs-erloeskonten.ts";
 import { uebernommeneBankverbindung } from "./beleg-bankverbindung.ts";
 import { uebernommenesMarkenprofil } from "./beleg-markenprofil.ts";
 import { ohneWertePflichtfelder } from "./pflichtfeld-pruefung.ts";
@@ -78,6 +79,7 @@ export async function copyInvoice(actor: string, id: string, today: string, { re
         if (line.kost2Id && !aktiv.has(line.kost2Id)) line.kost2Id = null;
       }
     }
+    if (!replacement) await ohneAlteErloeskonten(tx, input.lines);
     // Die Ersatzrechnung berechnet dieselben Positionen der Auftragsbestätigung (#2828), sonst rechnete die Bestätigung doppelt
     const draft = await insertDraft(tx, input, replacement ? { orderConfirmationId: invoice.orderConfirmationId } : {});
     if (replacement) {

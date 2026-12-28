@@ -179,9 +179,43 @@ Beim Buchen eines Belegs mit der Kategorie **Anlagegut** bucht Haben den Nettobe
 Die Anlage übernimmt Datum und Betrag vom Beleg, bei [mehreren Anlagegütern](#mehrere-anlagegüter-auf-einer-rechnung) den Betrag ihrer Positionen. Art und Anlagekonto stehen damit fest.
 
 - **Bis zur ersten gebuchten AfA** kannst du auf der Seite der Anlage noch Abschreibung (außer GWG und Sammelposten), Nutzungsdauer, degressiven Satz und Erinnerungswert ändern; bei degressiver AfA nimmt Haben zuerst den Höchstsatz.
-- **Verknüpft:** Von der Anlage führt ein Link zum Beleg und umgekehrt.
+- **Verknüpft:** Von der Anlage führt ein Link zum Beleg und umgekehrt, auch bei nachträglichen Kosten.
 
 Gutschriften zu Anlagen, etwa ein nachträglicher Rabatt, werden nicht unterstützt.
+
+### Nachträgliche Anschaffungskosten
+
+Kosten, die erst nach dem Kauf anfallen und zum selben Gerät gehören, erhöhen dessen Anschaffungskosten ([§ 255 Abs. 1 Satz 2 HGB](https://www.gesetze-im-internet.de/hgb/__255.html)). Buche die spätere Rechnung mit der Kategorie **Anlagegut** und wähle unter **Kosten gehören zu** die vorhandene Anlage statt **Neues Anlagegut**. Bei mehreren Anlagegütern auf der Rechnung geht das für jedes einzeln.
+
+Was es ist, entscheidest du, im Zweifel mit der Steuerberatung:
+
+| Die Rechnung ist für | Dann ist es | In Haben |
+| --- | --- | --- |
+| etwas, das für sich bewertet wird, etwa ein zweites Gerät, auch ein Drucker zum Computer ([BMF vom 30.09.2010](https://esth.bundesfinanzministerium.de/esth/2025/B-Anhaenge/Anhang-16/IX/anhang-16-IX.html), Rn. 11) | ein eigenes Wirtschaftsgut | **Neues Anlagegut** |
+| Kosten, um das vorhandene Gerät zu erwerben oder betriebsbereit zu machen, etwa Fracht oder Montage, oder ein Teil, das fest eingebaut wird | nachträgliche Anschaffungskosten | vorhandene Anlage wählen |
+| Reparatur, Wartung oder Ersatz eines Teils | Erhaltungsaufwand, sofort Ausgabe | eine Kategorie für die Reparatur, bei Ausstattung **Reparatur und Instandhaltung** |
+
+Haben bucht auf das Anlagekonto der Anlage und rechnet ab dem Wirtschaftsjahr des Buchungstags mit den höheren Kosten. Gebuchte AfA bleibt, wie sie ist.
+
+- **Lineare AfA:** Restbuchwert und neue Kosten verteilen sich auf die restliche Nutzungsdauer, als wären die Kosten am Jahresanfang angefallen (R 7.4 Abs. 9 Satz 3 EStR, [H 7.3 und H 7.4 EStH](https://esth.bundesfinanzministerium.de/esth/2025/A-Einkommensteuergesetz/II-Einkommen-2-24b/3-Gewinn-4-7i/Paragraf-7/inhalt.html)). Die Nutzungsdauer ändert sich nicht.
+- **Degressive AfA:** Der Satz gilt für Restbuchwert und neue Kosten zusammen (H 7.3 EStH).
+- **GWG:** Spätere Kosten sind im Jahr, in dem sie anfallen, voll Betriebsausgabe (R 6.13 Abs. 4 EStR). Im Jahr der Anschaffung zählt die Summe für die Grenze von 800 €.
+- **Sammelposten:** Spätere Kosten kommen in den Sammelposten ihres Jahres und laufen fünf Jahre (R 6.13 Abs. 5 EStR). Im Jahr der Anschaffung zählt die Summe für die Grenze von 1.000 €.
+
+Erweitert der Einbau das Gerät oder verbessert er es wesentlich, können es Herstellungskosten sein ([§ 255 Abs. 2 HGB](https://www.gesetze-im-internet.de/hgb/__255.html)). Dann ist die Restnutzungsdauer neu zu schätzen (R 7.4 Abs. 9 Satz 1 EStR). Das rechnet Haben nicht, klär es vor dem Buchen mit der Steuerberatung.
+
+Beispiel: Ein Automat für 3.000,00 € vom Juli 2025 läuft fünf Jahre, die AfA 2025 beträgt 300,00 €. Im November 2026 kommen 600,00 € dazu. Auf die restlichen 54 Monate verteilen sich 2.700,00 € + 600,00 € = 3.300,00 €, für 2026 also 733,33 €.
+
+Prüfe die Wahl vor dem Buchen: Der Beleg lässt sich nicht stornieren, die Kosten bleiben an der Anlage. Haben lehnt die Buchung ab, wenn
+
+- die AfA des Jahres schon gebucht ist (buche solche Rechnungen vorher),
+- der Buchungstag vor der Anschaffung oder vor dem ersten Tag in Haben liegt; vor diesem gehören die Kosten in den Restbuchwert der Übernahme,
+- die Nutzungsdauer abgelaufen oder die Anlage abgegangen ist; wie du solche Kosten erfasst, klärst du mit der Steuerberatung,
+- der Anlage ein Investitionsabzugsbetrag zugeordnet ist,
+- sie nach der Staffel für Elektrofahrzeuge, mit Sonder-AfA oder mit einem Jahr Nutzungsdauer abgeschrieben wird und die Kosten nach dem Jahr der Anschaffung anfallen oder du die Anlage übernommen hast,
+- die Positionen eine andere Kostenstelle haben als die Anlage oder die Anlage auf einem Konto eines früheren Kontenrahmens steht.
+
+Investitionsabzugsbetrag und nachträgliche Anschaffungskosten gehen an derselben Anlage nicht zusammen, egal in welcher Reihenfolge. Nach Kosten aus einem späteren Jahr nimmt die Anlage auch keine Sonder-AfA mehr an.
 
 ### Mehrere Anlagegüter auf einer Rechnung
 
@@ -323,7 +357,7 @@ In der **EÜR** steht der Entnahmewert als „Veräußerung oder Entnahme von An
 
 Fährt der Gesellschafter einen Wagen der GmbH oder UG privat, ist das Arbeitslohn (Sachbezug) in der Lohnabrechnung; in GmbH und UG fehlt das Feld deshalb.
 
-Nutzt du das Fahrzeug zu mehr als 50 % betrieblich und führst kein Fahrtenbuch, rechnet Haben die private Nutzung nach der Listenpreismethode ([§ 6 Abs. 1 Nr. 4 EStG](https://www.gesetze-im-internet.de/estg/__6.html)). Hake auf der Seite der Anlage **Auch privat genutzt** an. Sobald du den Bruttolistenpreis einträgst, siehst du die monatliche Entnahme und gegebenenfalls die Umsatzsteuer.
+Nutzt du das Fahrzeug zu mehr als 50 % betrieblich (nachweisen lässt es sich etwa mit dem [Fahrtenbuch](fahrtenbuch.md)) und setzt nicht die [tatsächlichen Kosten](fahrtenbuch.md#privatanteil-buchen) an, rechnet Haben die private Nutzung nach der Listenpreismethode ([§ 6 Abs. 1 Nr. 4 EStG](https://www.gesetze-im-internet.de/estg/__6.html)). Hake auf der Seite der Anlage **Auch privat genutzt** an. Sobald du den Bruttolistenpreis einträgst, siehst du die monatliche Entnahme und gegebenenfalls die Umsatzsteuer.
 
 | Feld | Bedeutung |
 |---|---|
@@ -451,7 +485,7 @@ Ein eigenes Programm liest das Anlagenverzeichnis über die [REST-API](api.md#an
 - Nur bewegliche Wirtschaftsgüter, keine Gebäude und keine immateriellen Wirtschaftsgüter außer Software.
 - Lineare und degressive AfA, die Staffel für Elektrofahrzeuge, GWG und Sammelposten. Leistungs-AfA und Absetzungen für außergewöhnliche Abnutzung sind nicht verfügbar.
 - Degressive AfA nur für Anschaffungen ab 2020 in den oben genannten Zeiträumen; ältere degressive Anlagen übernimmst du linear mit Restbuchwert.
-- Private Kfz-Nutzung nur nach der Listenpreismethode: kein Fahrtenbuch, keine Fahrten zwischen Wohnung und Betriebsstätte (0,03 %) und keine Kostendeckelung.
+- Private Kfz-Nutzung hier nur nach der Listenpreismethode, mit den tatsächlichen Kosten im [Fahrtenbuch](fahrtenbuch.md#privatanteil-buchen); keine Fahrten zwischen Wohnung und Betriebsstätte (0,03 %) und keine Kostendeckelung.
 - Privatnutzung nur für Fahrzeuge, auch gemietete oder geleaste, und für Fahrräder und E-Bikes im Anlagenverzeichnis, beim Fahrrad nur nach der 1-%-Regelung; für Anhänger, Boote und andere Transportmittel rechnet Haben keine. Ein gemietetes oder geleastes Fahrrad gehört nicht unter [Gemietete und geleaste Fahrzeuge](#gemietete-und-geleaste-fahrzeuge): Dort rechnet Haben eine Entnahme wie beim Firmenwagen, die es beim [Fahrrad](#private-nutzung-von-fahrrädern-und-e-bikes) nicht gibt.
 - Wechselst du im Monat das Fahrzeug, rechnet Haben den Monat für beide voll; anzusetzen ist nur der Listenpreis des Fahrzeugs, das du in dem Monat an mehr Tagen genutzt hast (BMF-Schreiben vom 18.11.2009, Rz. 9). Ist das Fahrzeug, das in dem Monat nicht zählt, gemietet oder geleast: Endet es, lass es im Monat davor enden; beginnt es, trag als **In Haben ab** den Ersten des folgenden Monats ein. Liegt der Monat davor in einem gebuchten Jahr oder sind beide Fahrzeuge eigene, klärst du den Monat mit der Steuerberatung.
 - Den [Batterieabschlag](#batterieabschlag) rechnet Haben nur für Fahrzeuge im Anlagenverzeichnis. Für Miete und Leasing gelten dieselben Voraussetzungen, wobei statt der Anschaffung der Vertragsbeginn zählt (BMF-Schreiben vom 05.11.2021, Rdnr. 7, 11 und 21). Klär die Entnahme dann mit deiner Steuerberatung. `anlagen/anlagenverzeichnis.csv` im Jahresexport nennt ihn nicht, nur die geminderte Entnahme.

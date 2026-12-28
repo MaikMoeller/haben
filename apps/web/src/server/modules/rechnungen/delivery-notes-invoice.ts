@@ -12,7 +12,7 @@ import {
 } from "@haben/core";
 import { type InvoiceFormat, texts } from "@haben/dokumente";
 import { and, eq, inArray, isNull, sql } from "drizzle-orm";
-import { articleDiscount } from "../../../lib/editor-lines.ts";
+import { articleDiscount } from "../../../lib/artikel-position.ts";
 import { BELEG_POSITIONEN_MAX } from "../../../lib/belegpositionsgrenze.ts";
 import { ohneEuKunde } from "../../../lib/eu-kunde.ts";
 import { vorgewaehlterAnsprechpartner } from "../../../lib/invoice.ts";

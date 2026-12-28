@@ -5,6 +5,7 @@ import { rechnungSuchbetraege } from "../../db/suchbetraege.ts";
 import { invoiceDocumentTotals } from "./invoice-taxes.ts";
 import { paperCancellationIds } from "./advance-payment-group.ts";
 import { cancelledIds, cancelledIdsUpTo } from "./cancelled-invoices.ts";
+import { mitRaten, ratenplaeneFor } from "./ratenzahlung.ts";
 import { invoiceLastSettledOn, invoiceLosses, invoicePayments } from "./zahlungsstand.ts";
 
 /* Rechnungen lesen: eine Rechnung mit Positionen und Bezügen, die Rechnungsliste mit Status und die Kennzahlen der Übersicht */
@@ -93,6 +94,11 @@ export function listInvoices(today: string, id?: string, q: Db | Tx = db, bis?: 
   return selectInvoiceList(today, id ? eq(schema.invoices.id, id) : undefined, q, bis);
 }
 
+/** Die Rechnungen eines Kunden, je Zeile wie in der Liste */
+export function listInvoicesOfContact(today: string, contactId: string, q: Db | Tx = db) {
+  return selectInvoiceList(today, eq(schema.invoices.contactId, contactId), q);
+}
+
 /** Spalten der Rechnungsliste; die Schnellsuche liest dieselben (search.ts) */
 export const invoiceListFields = {
   ...rechnungSuchbetraege,
@@ -102,6 +108,7 @@ export const invoiceListFields = {
   documentType: schema.invoices.documentType,
   status: schema.invoices.status,
   number: schema.invoices.number,
+  format: schema.invoices.format,
   issueDate: schema.invoices.issueDate,
   dueDate: schema.invoices.dueDate,
   gross: schema.invoices.gross,
@@ -182,6 +189,11 @@ export async function withListStatus(rows: Awaited<ReturnType<typeof invoiceList
     rows.filter((r) => r.status === "final").map((r) => r.id),
     q,
   );
+  const ratenplaene = await ratenplaeneFor(
+    rows.filter((r) => r.status === "final").map((r) => r.id),
+    q,
+    bis,
+  );
   return rows.map(({ cancelled, ...row }) => {
     const facts = {
       ...row,
@@ -191,12 +203,16 @@ export async function withListStatus(rows: Awaited<ReturnType<typeof invoiceList
       // Bei einem Storno bleibt offen, was auf die Rechnung gezahlt und noch nicht erstattet wurde
       paidOnOriginal: row.correctsId ? (paid.get(row.correctsId) ?? 0) : 0,
     };
+    const open = paperStornos.has(row.id) ? 0 : invoiceOpen(facts);
+    // Bei einer Ratenzahlung (#4065) zählt überall die Fälligkeit der ersten offenen Rate
+    const faelligkeit = mitRaten(row.dueDate, ratenplaene.get(row.id), open);
     return {
       ...row,
+      ...faelligkeit,
       customer: row.buyerName ?? row.contactName ?? "–",
-      listStatus: invoiceListStatus(facts, today),
+      listStatus: invoiceListStatus({ ...facts, dueDate: faelligkeit.dueDate }, today),
       paid: facts.paid,
-      open: paperStornos.has(row.id) ? 0 : invoiceOpen(facts),
+      open,
       /** Letzte Zahlung oder Ausbuchung, JJJJ-MM-TT */
       settledOn: settledOn.get(row.id) ?? null,
     };

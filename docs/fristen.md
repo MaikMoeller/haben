@@ -7,7 +7,7 @@ description: >-
 
 # Fristen und Erinnerungen
 
-Unter **Fristen** sammelt Haben alle steuerlichen Termine an einem Ort und erinnert per Kalender-Abo oder E-Mail daran.
+Unter **Fristen** sammelt Haben alle steuerlichen Termine an einem Ort und erinnert per Kalender-Abo oder E-Mail daran. Getrennt davon stehen dort die [Kündigungstage deiner Verträge](#vertragsfristen).
 
 ## Welche Fristen
 
@@ -15,13 +15,14 @@ Unter **Fristen** sammelt Haben alle steuerlichen Termine an einem Ort und erinn
 | --- | --- | --- |
 | Umsatzsteuer-Voranmeldung | 10. nach Ablauf des [Voranmeldungszeitraums](umsatzsteuer.md#voranmeldungszeitraum), mit [Dauerfristverlängerung](umsatzsteuer.md#dauerfristverlängerung) einen Monat später | echt übermittelt oder [außerhalb von Haben vermerkt](umsatzsteuer.md#abgabe-außerhalb-von-haben-vermerken); die Zahlung ist ein [offener Posten](umsatzsteuer.md#zahlung-an-das-finanzamt) |
 | Sondervorauszahlung | Termin der ersten monatlichen Voranmeldung ohne Verlängerung, ganz monatlich der 10. Februar (§ 48 Abs. 2 UStDV), [beim Wechsel auf monatlich im Jahr oder im Gründungsjahr](umsatzsteuer.md#dauerfristverlängerung) später; bei monatlicher Abgabe, auch in einem Teil des Jahres, mit Dauerfristverlängerung ab dem zweiten Jahr mit Buchungen oder ab dem [eingestellten Beginn](#beginn-nach-einem-umzug) | übermittelt oder eingetragen |
-| [Zusammenfassende Meldung](umsatzsteuer.md#zusammenfassende-meldung) | 25. nach Quartalsende (§ 18a Abs. 2 UStG), nur für Quartale mit Leistungen ins EU-Ausland (Reverse Charge) oder innergemeinschaftlichen Lieferungen | echt übermittelt oder [Abgabe vermerkt](umsatzsteuer.md#außerhalb-von-haben-abgegeben) |
+| [Zusammenfassende Meldung](umsatzsteuer.md#zusammenfassende-meldung) | 25. nach Quartalsende (§ 18a Abs. 2 UStG), [jährlich bei Befreiung](umsatzsteuer.md#jährlich-bei-befreiung) am 25. Januar des Folgejahres (§ 18a Abs. 9 UStG); nur für Zeiträume mit Leistungen ins EU-Ausland (Reverse Charge) oder innergemeinschaftlichen Lieferungen | echt übermittelt oder [Abgabe vermerkt](umsatzsteuer.md#außerhalb-von-haben-abgegeben) |
 | Umsatzsteuererklärung, Anlage EÜR | ohne Steuerberater 31. Juli des Folgejahres (§ 149 Abs. 2 AO) | echt übermittelt oder [außerhalb von Haben vermerkt](jahreserklaerung.md#abgabe-außerhalb-von-haben-vermerken); die Anlage EÜR mit [mehreren Betrieben](jahreserklaerung.md#mehrere-betriebe) für jeden Betrieb, der für das Jahr zählt |
 | Lohnsteuer-Anmeldung | 10. nach Ablauf des [Anmeldungszeitraums](lohn.md#anmeldungszeitraum) (§ 41a Abs. 1 EStG) | echt übermittelt und passend zu den Abrechnungen |
 | [Lohnsteuerbescheinigung](lohn.md#lohnsteuerbescheinigung) | letzter Tag im Februar des Folgejahres (§ 93c Abs. 1 Nr. 1 AO) | für jeden Arbeitnehmer übermittelt, vermerkt oder storniert |
 | Einkommensteuer-Vorauszahlung | 10. März, Juni, September und Dezember (§ 37 Abs. 1 EStG) | nur Hinweis, der Betrag steht im Vorauszahlungsbescheid |
 | Einspruchsfrist | ein Monat nach Bekanntgabe eines Bescheids aus dem [ELSTER-Postfach](finanzamt.md#bescheide-aus-dem-elster-postfach) | der Bescheid [als geprüft abgehakt](finanzamt.md#als-geprüft-abhaken) ist; die Frist selbst läuft weiter |
 | ELSTER-Zertifikat | „Gültig bis“ des hochgeladenen Zertifikats | ein neues Zertifikat hochgeladen ist |
+| Freigabe zum [Kontoabruf](bank.md#automatischer-abruf) | Ablauf der Freigabe bei der Bank (Enable Banking) oder beim Zahlungsdienstleister, wenn er einen nennt | neu angemeldet |
 | [Beitragsnachweis](lohn.md#beitragsnachweis) für Minijobs je Monat | Tag vor dem fünftletzten Bankarbeitstag des Monats (§ 23 Abs. 1 und § 28f Abs. 3 SGB IV) | im Portal vermerkt |
 | [An-, Ab- und Jahresmeldung](lohn.md#meldungen) für Minijobs | Zahltag der nächsten Abrechnung, spätestens sechs Wochen nach Beginn oder Ende bzw. am 15. Februar (§§ 6, 8 und 10 DEÜV) | im Portal vermerkt |
 
@@ -62,11 +63,34 @@ Mit übernommenen Buchungen aus früheren Jahren stünden auch die Voranmeldunge
 - **Nicht als abgegeben vermerkt:** Frühere Zeiträume gelten nur als nicht fällig. Haben hat keinen Nachweis; vermerken und berichtigen kannst du sie weiter. Gibst du die Umsatzsteuererklärung des Jahres aus Haben ab, vermerke seine früheren Voranmeldungen, sonst fehlen sie im [Vorauszahlungssoll](jahreserklaerung.md#umsatzsteuererklärung). Hat sie niemand abgegeben, sind sie beim Finanzamt trotzdem offen (§ 18 Abs. 1 und 3 UStG).
 - **Leer** zählt wieder alles ab der ersten Buchung.
 
+## Vertragsfristen
+
+Ein Beispiel: Software für 588 € im Jahr verlängert sich jeden Mai um 12 Monate, die Kündigungsfrist beträgt drei Monate. Die Kündigung muss also bis zum 31. Januar beim Anbieter sein.
+
+Damit Haben daran erinnert, trägst du am [Dauerbeleg](belege.md#dauerbelege) oder an der [wiederkehrenden Rechnung](rechnungen.md#wiederkehrende-rechnungen) unter **Laufzeit und Kündigung** ein, was im Vertrag steht:
+
+| Feld | Beispiel | Bedeutung |
+| --- | --- | --- |
+| Mindestlaufzeit bis | 30.04.2027 | letzter Tag der Laufzeit |
+| Verlängert sich um Monate | 12 | 1 bis 120; leer, wenn der Vertrag danach ohne festes Ende weiterläuft |
+| Kündigungsfrist | 3 Monate | 1 bis 99 Wochen oder Monate zum Ende der Laufzeit |
+
+Die Angaben sind freiwillig; Mindestlaufzeit und Kündigungsfrist gehören zusammen. Buchungen, Belege und Rechnungen ändern sie nicht.
+
+- **Wo er steht:** Der letzte Kündigungstag steht unter **Fristen** in der Karte **Vertragsfristen**, unter [Auswertungen › Verträge](auswertungen.md#verträge), in den [Erinnerungen per E-Mail](#erinnerungen-per-e-mail) und im [Kalender-Abo](#kalender-abo), 30 Tage vorher auch auf der [Übersicht](einrichtung.md#die-übersicht).
+- **Gerechnet:** Der Tag des Zugangs zählt nicht mit (§ 187 Abs. 1 BGB), und fehlt der Tag im Monat, gilt der letzte (§ 188 Abs. 3 BGB): drei Monate zum 31. Mai heißt Ende Februar. Auf einen Werktag verschiebt sich der Kündigungstag nicht (BGH, Urteil vom 17.02.2005, III ZR 172/04). Fällt er auf ein Wochenende, kündige früher.
+- **Nach dem Kündigungstag** steht von selbst der nächste da. Ohne Verlängerung entfällt die Frist, denn dann gilt die Kündigungsfrist für die Zeit nach der Mindestlaufzeit, und die kennt Haben nicht.
+- **Abhaken** kannst du an der Vorlage unter **Kündigung**, ob du gekündigt hast oder der Vertrag weiterlaufen soll. Haben erinnert dann bis zur nächsten Laufzeit nicht mehr; unter **Fristen** steht der Vertrag bis zum Kündigungstag als „Abgehakt“. **Wieder öffnen** nimmt den Haken zurück.
+- **Gekündigt?** Dann setze beim Abhaken auch das Häkchen: Das Vertragsende wird zugleich das Ende des Dauerbelegs bzw. „Letzte Rechnung bis“, und die Frist entfällt. Dieses Ende änderst du danach nur an der Vorlage selbst, nicht mit **Wieder öffnen**.
+- **Welche Verträge:** auch pausierte Dauerbelege, denn ihr Vertrag läuft weiter; nur unter **Verträge** fehlen sie. Beendete und inaktive Vorlagen fehlen, ebenso solche, die spätestens mit der Laufzeit enden.
+
+Ob eine Klausel wirksam ist und in welcher Form du kündigen musst, prüft Haben nicht.
+
 ## Kalender-Abo
 
-**Kalender-Abo einrichten** erzeugt einen geheimen Link, den du in deinem Kalender abonnierst (iPhone: Einstellungen › Kalender › Accounts › Kalenderabo; Android über Google Kalender im Browser › Weitere Kalender › Per URL; Thunderbird, Outlook). Jede offene Frist ist ein ganztägiger Termin mit Erinnerung drei Tage vorher und am Morgen des Tages; Erledigtes verschwindet beim nächsten Abgleich.
+**Kalender-Abo einrichten** erzeugt einen geheimen Link, den du in deinem Kalender abonnierst (iPhone: Einstellungen › Kalender › Accounts › Kalenderabo; Android über Google Kalender im Browser › Weitere Kalender › Per URL; Thunderbird, Outlook). Jede offene Frist ist ein ganztägiger Termin mit Erinnerung drei Tage vorher und am Morgen des Tages; Erledigtes verschwindet beim nächsten Abgleich. [Vertragsfristen](#vertragsfristen) tragen die Kategorie „Vertragsfrist“.
 
-- Den Link zeigt Haben nur beim Erzeugen; gespeichert ist nur sein SHA-256-Hash. Wer den Link kennt, sieht deine Fristen, sonst nichts.
+- Den Link zeigt Haben nur beim Erzeugen; gespeichert ist nur sein SHA-256-Hash. Wer den Link kennt, sieht deine Fristen, auch die Namen in ihnen, etwa von Verträgen, Lieferanten, Kunden und Banken, sonst nichts.
 - Einen Link erzeugst du nur in den ersten fünf Minuten nach der Anmeldung; danach meldest du dich ab und wieder an.
 - **Neuen Link erzeugen** macht den alten ungültig, **Abo beenden** schaltet das Abo ab. Beides fragt vorher nach, denn jeder Kalender muss danach neu abonnieren.
 - Manche Kalender übernehmen Erinnerungen aus Abos nicht (etwa Google); dort stellst du sie für den abonnierten Kalender selbst ein.
@@ -77,9 +101,11 @@ Haben schickt Erinnerungen über deinen [E-Mail-Zugang](einrichtung-email.md) od
 
 - sieben Tage und einen Tag vor einer offenen Frist. Mit eigenem Zugang wählst du die Tage selbst (14, 7, 3 oder 1 Tag vorher oder am Fälligkeitstag),
 - einmal, wenn eine Frist überfällig ist, außer bei Einspruchsfristen und reinen Hinweisen wie den Einkommensteuer-Vorauszahlungen,
-- morgens nach 7 Uhr (Berliner Zeit) mit dem stündlichen Hintergrundjob, mehrere Fristen in einer Mail.
+- morgens nach 7 Uhr (Berliner Zeit) mit dem stündlichen Hintergrundjob, mehrere Fristen in einer Mail, [Vertragsfristen](#vertragsfristen) in einem eigenen Abschnitt.
 
 Nennt das BZSt die USt-IdNr. eines EU-Kunden nicht gültig ([monatliche Bestätigung](kontakte.md#ust-idnr-beim-bzst-bestätigen)), steht sie mit Link auf den Kontakt in der Mail, einmal je Antwort, auch wenn gerade keine Frist ansteht.
+
+Ebenso steht ein Kontoabruf über Enable Banking, FinTS oder Vivid in der Mail, der seit zwei Tagen fehlschlägt, und gleich einer, für den die Bank eine TAN verlangt. Die Mail nennt Bank und Status, den Grund das [Abrufprotokoll](bank.md#verbindungen) unter **Einstellungen › Bank**. Jede Störung meldet Haben einmal, und noch einmal, wenn es danach ohne dich nicht weitergeht, etwa weil die Bank eine TAN verlangt. Nach einem gelungenen Abruf zählt die nächste als neue.
 
 Fällt der erwartete Kontostand in den nächsten 13 Wochen unter den [Mindestbestand](liquiditaet.md#mindestbestand), nennt jede Erinnerung den ersten Tag mit Stand, Fehlbetrag und Link auf die Liquiditätsvorschau; eine eigene Mail schickt Haben dafür nicht.
 

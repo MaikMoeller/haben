@@ -5,17 +5,21 @@ import { menueGruppe } from "../../lib/menue-gruppe.ts";
 import { tabTitel } from "../../lib/tab-titel.ts";
 import { getFristen } from "../../server/functions/fristen.ts";
 import styles from "../../styles/auswertungen.css?url";
+import vertraegeStyles from "../../styles/vertraege.css?url";
 import { ErledigteFristen, OffeneFristen } from "./-fristen-tabelle.tsx";
+import { Vertragsfristen } from "./-vertragsfristen.tsx";
 import { KalenderAboDialog, KalenderAboHinweis, KalenderAboKnopf, useKalenderAbo } from "./-kalender-abo.tsx";
 
 export const Route = createFileRoute("/_app/fristen")({
   loader: () => getFristen(),
-  head: () => ({ meta: [{ title: tabTitel("Fristen") }], links: [{ rel: "stylesheet", href: styles }] }),
+  head: () => ({ meta: [{ title: tabTitel("Fristen") }], links: [styles, vertraegeStyles].map((href) => ({ rel: "stylesheet", href })) }),
   component: FristenPage,
 });
 
 function FristenPage() {
   const { today, fristen, abo, aboStatus, beginn } = Route.useLoaderData();
+  // Vertragsfristen (#4050) stehen für sich, damit sie nicht als Steuerfristen gelten
+  const steuerlich = fristen.filter((f) => f.art !== "vertrag");
   const kalender = useKalenderAbo({ abo, aboStatus });
   return (
     <>
@@ -32,8 +36,9 @@ function FristenPage() {
       <div className="stack" style={{ gap: 12 }}>
         <KalenderAboHinweis kalender={kalender} />
         <FristenBeginn {...beginn} />
-        <OffeneFristen fristen={fristen} today={today} />
-        <ErledigteFristen fristen={fristen} today={today} />
+        <OffeneFristen fristen={steuerlich} today={today} />
+        <ErledigteFristen fristen={steuerlich} today={today} />
+        <Vertragsfristen fristen={fristen.filter((f) => f.art === "vertrag")} today={today} />
       </div>
       <KalenderAboDialog kalender={kalender} />
     </>
@@ -69,10 +74,12 @@ function FristenHilfe() {
         <li>
           Beitragsnachweise und Meldungen im <Link to="/sv-meldeportal">SV-Meldeportal</Link>
         </li>
+        <li>Ablauf der Freigaben zum Kontoabruf bei Banken und Zahlungsdienstleistern</li>
+        <li>Letzte Kündigungstage von Verträgen, an deren Dauerbeleg oder wiederkehrender Rechnung eine Laufzeit steht</li>
       </ul>
       <p className="muted">
-        Fällt eine Steuerfrist auf ein Wochenende oder einen Feiertag, gilt der nächste Werktag. Erledigt ist, was echt übermittelt oder als im Portal abgegeben
-        vermerkt ist.
+        Fällt eine Steuerfrist auf ein Wochenende oder einen Feiertag, gilt der nächste Werktag; ein Kündigungstag verschiebt sich nicht. Erledigt ist, was echt
+        übermittelt oder als im Portal abgegeben vermerkt ist.
       </p>
     </HilfeTipp>
   );

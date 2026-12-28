@@ -3,22 +3,27 @@ import { Link, createFileRoute, useRouter } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { useState } from "react";
 import { belegartWorte } from "@haben/core";
+import { ErinnerungenHinweis } from "../../../../components/ErinnerungenTeile.tsx";
 import { InvoiceTabs } from "../../../../components/InvoiceTabs.tsx";
 import { NoticeBanner } from "../../../../components/NoticeBanner.tsx";
 import { useAction } from "../../../../lib/use-action.ts";
 import { MahnsperreDialog } from "../../../../components/MahnsperreDialog.tsx";
 import { useBereichAktiv } from "../../../../lib/use-bereich.ts";
 import { getOverdue, liftDunningHoldFn } from "../../../../server/functions/dunning.ts";
+import { getErinnerungenAnzahl } from "../../../../server/functions/zahlungserinnerung.ts";
 import { AusgenommenListe, MahnListe, type OverdueItem } from "./-mahnwesen-liste.tsx";
 
 export const Route = createFileRoute("/_app/rechnungen/mahnwesen/")({
-  loader: () => getOverdue(),
+  loader: async () => {
+    const [overdue, erinnerungen] = await Promise.all([getOverdue(), getErinnerungenAnzahl()]);
+    return { ...overdue, erinnerungen };
+  },
   head: () => ({ meta: [{ title: tabTitel("Mahnwesen") }] }),
   component: DunningPage,
 });
 
 function DunningPage() {
-  const { items, today } = Route.useLoaderData();
+  const { items, today, erinnerungen } = Route.useLoaderData();
   const mahnwesen = useBereichAktiv("mahnwesen");
   const [holding, setHolding] = useState<OverdueItem | null>(null);
   const offen = items.filter((invoice) => !invoice.hold);
@@ -47,6 +52,7 @@ function DunningPage() {
         </div>
       </div>
       <InvoiceTabs />
+      {mahnwesen && <ErinnerungenHinweis anzahl={erinnerungen} />}
       <NoticeBanner notice={notice} />
       <section className="card" aria-label="Überfällige Rechnungen">
         {offen.length === 0 ? (
@@ -69,6 +75,12 @@ function DunningPage() {
           Einstellungen
         </Link>{" "}
         ein.
+        {mahnwesen && (
+          <>
+            {" "}
+            Für Kunden, bei denen das eingeschaltet ist, bereitet Haben <Link to="/rechnungen/mahnwesen/freigeben">Zahlungserinnerungen zur Freigabe</Link> vor.
+          </>
+        )}
       </p>
     </>
   );

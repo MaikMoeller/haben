@@ -100,7 +100,9 @@ function archivQuoteLines(order: Pick<Order, "raw" | "currency" | "net" | "tax" 
   if (!lines.success || lines.data.length === 0 || !lines.data.every((line) => line.description.trim())) return null;
   if (kleinunternehmer && lines.data.some((line) => line.taxRate !== 0)) return null;
   const { totals } = computeInvoice(lines.data.filter(countsInTotal), "netto");
-  return totals.net === order.net && totals.tax === order.tax && totals.gross === order.gross ? lines.data : null;
+  if (totals.net !== order.net || totals.tax !== order.tax || totals.gross !== order.gross) return null;
+  // Artikelbilder (#3342) gibt es nur in Angeboten aus Haben; das Schema der Auftragsbestätigung ist streng und lehnt die Felder ab
+  return lines.data.map(({ imageSha256: _bild, hideImage: _ohneBild, ...line }) => line);
 }
 
 export async function archivQuoteWork(id: string) {

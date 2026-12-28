@@ -1,8 +1,8 @@
 import { and, asc, eq, inArray } from "drizzle-orm";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
-import { removeFiles } from "../../datei-entfernen.ts";
+import { lockFilesFirst, removeFiles, unusedFiles } from "../../datei-entfernen.ts";
 import { withActor } from "../../db/actor.ts";
-import { fileInUse, lockFileUse } from "../../db/file-in-use.ts";
+import { lockFileUse } from "../../db/file-in-use.ts";
 import { db, type schema, type Db, type Tx } from "../../db/index.ts";
 import { attachmentFileProblem, storeAttachmentFile, type AttachmentFile } from "../../pdf-anhang.ts";
 import { loadFile } from "../../storage.ts";
@@ -16,7 +16,7 @@ import { draftVersion } from "./draft-version.ts";
  * liegt in der Datenbank (invoice_attachments_locked in 0125, quote_attachments_locked in 0164).
  */
 
-export { removeFiles };
+export { lockFilesFirst, removeFiles, unusedFiles };
 export { attachmentFileIssue, attachmentFileProblem, attachmentFilename, storeAttachmentFile, type AttachmentFile } from "../../pdf-anhang.ts";
 export type Attachment = { id: string; filename: string; size: number; sha256: string; createdAt: Date };
 export type MailAttachment = { filename: string; content: Buffer; contentType: string };
@@ -38,21 +38,6 @@ export interface AttachmentOwner {
   perOwner: string;
   /** „zu dieser Rechnung“, „zu diesem Angebot“ */
   ofOwner: string;
-}
-
-/** Welche der Dateien nach dem Löschen niemand mehr nutzt; in derselben Transaktion fragen */
-export async function unusedFiles(tx: Tx, hashes: string[]): Promise<string[]> {
-  const unused: string[] = [];
-  for (const sha256 of new Set(hashes)) if (!(await fileInUse(tx, sha256))) unused.push(sha256);
-  return unused;
-}
-
-/**
- * Sperrt Dateien, bevor die Transaktion etwas schreibt, das ins Audit-Log geht. Hochladen sperrt auch erst die Datei und dann
- * die Kette des Audit-Logs; andersherum verklemmten sich beide. Sortiert, damit zwei solche Transaktionen aufeinander warten.
- */
-export async function lockFilesFirst(tx: Tx, files: { sha256: string }[]): Promise<void> {
-  for (const sha256 of files.map((file) => file.sha256).sort()) await lockFileUse(tx, sha256);
 }
 
 /** Stand des Entwurfs, wenn der Editor ihn mit `basis` mitführt; eine Vorlage hat keinen */

@@ -1,31 +1,33 @@
-import { randomBytes } from "node:crypto";
 import {
+  compactIban,
   documentOpen,
   formatDecimal,
+  type GeltendeIban,
   geltendeIban,
   type IbanEntscheidung,
   isEwrIban,
   isValidIban,
-  pain001,
+  type KontaktBankverbindung,
   parseSkontoTerms,
   skontoOffer,
   type Cents,
   type SepaTransaction,
   type SkontoTerm,
 } from "@haben/core";
-import { and, desc, eq, inArray } from "drizzle-orm";
+import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
-import { withActor } from "../../db/actor.ts";
 import { documentNotCancelled } from "../../db/document-cancelled.ts";
-import { db, schema } from "../../db/index.ts";
-import { today } from "../../today.ts";
-import { loadCompany } from "../stammdaten/index.ts";
+import { db, schema, type Tx } from "../../db/index.ts";
+import { lockContacts } from "../stammdaten/index.ts";
 import { BankError } from "./bank-error.ts";
+import { auftraggeber, newId, schreibeUeberweisungsdatei } from "./sepa-datei.ts";
 import { documentPayments } from "./settled-amounts.ts";
-import { documentPayees, ibanDecisions, type DocumentPayee } from "./document-payees.ts";
+import { documentPayees, ibanDecisions, ibanQuellen, type DocumentPayee } from "./document-payees.ts";
 import { documentsMitEntnahme } from "../umsatzsteuer/index.ts";
 import { skontoMoeglich } from "./skonto-moeglich.ts";
 import { belegKategorieSql } from "../../db/beleg-kategorie.ts";
+
+export { auftraggeber, newId, schreibeUeberweisungsdatei };
 
 /** Ein offener Beleg, der sich überweisen lässt, oder warum nicht */
 export interface TransferCandidate {
@@ -38,6 +40,10 @@ export interface TransferCandidate {
   open: Cents;
   iban: string | null;
   ibanSource: "kontakt" | "e-rechnung" | null;
+  /** Empfänger der Überweisung: der Kontoinhaber der Bankverbindung (#915), sonst der Lieferant vom Beleg; die Bank vergleicht ihn mit der IBAN */
+  empfaenger: string;
+  /** BIC der Bankverbindung, wenn der Kontakt sie nennt */
+  bic: string | null;
   /** Warum der Beleg nicht in die Datei kann: IBAN fehlt oder ist ungültig, Fremdwährung */
   problem: string | null;
   /** Hinweis, der die Überweisung nicht verhindert */
@@ -46,25 +52,37 @@ export interface TransferCandidate {
   ibanDecisionNeeded: boolean;
   /** Das Problem behebt man im Kontakt des Lieferanten: IBAN fehlt oder ist dort ungültig (Link am Beleg, #1967) */
   problemImKontakt: boolean;
+  /** Das Problem liegt am Konto selbst: Mit einer anderen Bankverbindung des Lieferanten kann es gehen (#915) */
+  problemAmKonto: boolean;
+  /** Aktive Bankverbindungen im Kontakt des Lieferanten, die bevorzugte zuerst (#915) */
+  bankverbindungen: readonly KontaktBankverbindung[];
   /** Skonto aus der E-Rechnung, nur wenn es sich später als erhaltenes Skonto buchen lässt */
   skontoTerms: SkontoTerm[];
   /** Früher erzeugte Überweisungen für diesen Beleg */
   transfers: { createdAt: Date; executionDate: string; amount: Cents }[];
 }
 
+/** Dass am Beleg jemand entschieden hat, wohin das Geld geht */
+function entscheidungsHinweis({ entschieden, entfallen, herkunft }: GeltendeIban & { iban: string }, konto: KontaktBankverbindung | undefined): string | null {
+  if (!entschieden) return null;
+  if (entfallen) return "Die am Beleg gewählte Bankverbindung gilt nicht mehr, es gilt die bevorzugte des Kontakts";
+  return `Am Beleg entschieden: ${herkunft === "e-rechnung" ? "IBAN der E-Rechnung nur für diesen Beleg" : konto?.bezeichnung || "IBAN des Kontakts"}`;
+}
+
 /**
- * Konto des Lieferanten: Kontakt, sonst die E-Rechnung. Nennt die E-Rechnung eine andere IBAN als der Kontakt, ist das
+ * Konto des Lieferanten: Kontakt, sonst die E-Rechnung. Nennt die E-Rechnung eine IBAN, die der Kontakt nicht kennt, ist das
  * ein bekanntes Muster für Betrug (ausgetauschte Bankverbindung); dann gilt erst die am Beleg entschiedene (#410).
  */
 function payeeAccount(
   payee: DocumentPayee | undefined,
   decisions: IbanEntscheidung[],
-): Pick<TransferCandidate, "iban" | "ibanSource" | "problem" | "warning" | "ibanDecisionNeeded" | "problemImKontakt"> {
-  const geltend = geltendeIban({ kontaktIban: payee?.contactIban ?? null, rechnungsIban: payee?.einvoiceIban ?? null }, decisions);
+): Pick<TransferCandidate, "iban" | "ibanSource" | "problem" | "warning" | "ibanDecisionNeeded" | "problemImKontakt"> & { konto?: KontaktBankverbindung } {
+  const quellen = ibanQuellen(payee);
+  const geltend = geltendeIban(quellen, decisions);
   if (geltend.iban === null) {
     const problem = !geltend.offen
       ? "IBAN fehlt: im Kontakt des Lieferanten eintragen"
-      : payee?.contactIban
+      : quellen.kontaktIban
         ? "Die E-Rechnung nennt eine andere IBAN als der Kontakt: am Beleg entscheiden, welche gilt"
         : "Die IBAN aus der E-Rechnung ist noch nicht bestätigt: am Beleg übernehmen";
     return { iban: null, ibanSource: null, problem, warning: null, ibanDecisionNeeded: geltend.offen === true, problemImKontakt: !geltend.offen };
@@ -75,10 +93,16 @@ function payeeAccount(
     : !isEwrIban(iban)
       ? `IBAN ${iban} liegt außerhalb des EWR: bitte direkt im Online-Banking überweisen`
       : null;
-  const warning = geltend.entschieden
-    ? `Am Beleg entschieden: ${ibanSource === "kontakt" ? "IBAN des Kontakts" : "IBAN der E-Rechnung nur für diesen Beleg"}`
-    : null;
-  return { iban, ibanSource, problem, warning, ibanDecisionNeeded: false, problemImKontakt: ibanSource === "kontakt" && !isValidIban(iban) };
+  const konto = ibanSource === "kontakt" ? payee?.bankverbindungen.find((b) => compactIban(b.iban) === iban) : undefined;
+  return {
+    iban,
+    ibanSource,
+    problem,
+    warning: entscheidungsHinweis(geltend, konto),
+    ibanDecisionNeeded: false,
+    problemImKontakt: ibanSource === "kontakt" && !isValidIban(iban),
+    ...(konto ? { konto } : {}),
+  };
 }
 
 /** Offene Belege, die per Bank bezahlt werden, mit Konto des Lieferanten; älteste Fälligkeit zuerst. Mit ids nur diese Belege (GiroCode am Beleg, #1967) */
@@ -118,7 +142,7 @@ export async function transferCandidates(ids?: string[]): Promise<TransferCandid
       const paidSoFar = paid.get(doc.id) ?? 0;
       const open = -documentOpen(doc.gross, paidSoFar);
       const payee = payees.get(doc.id);
-      const account = payeeAccount(payee, decisions.get(doc.id) ?? []);
+      const { konto, ...account } = payeeAccount(payee, decisions.get(doc.id) ?? []);
       const problem =
         doc.currency !== "EUR"
           ? `Rechnung in ${doc.currency}: SEPA überweist nur Euro`
@@ -143,9 +167,13 @@ export async function transferCandidates(ids?: string[]): Promise<TransferCandid
         dueDate: doc.dueDate,
         open,
         ...account,
+        empfaenger: konto?.kontoinhaber || doc.supplierName,
+        bic: konto?.bic || null,
+        bankverbindungen: payee?.bankverbindungen ?? [],
         problem,
         // Nur wenn genau dieses Problem gemeldet ist; bei Fremdwährung hilft der Kontakt nicht
         problemImKontakt: account.problemImKontakt && problem === account.problem,
+        problemAmKonto: account.iban !== null && account.problem !== null && problem === account.problem,
         skontoTerms: skontoAllowed && payee?.paymentTerms ? parseSkontoTerms(payee.paymentTerms) : [],
         transfers: transfers.get(doc.id) ?? [],
       };
@@ -184,19 +212,6 @@ export const sepaTransferSchema = z.object({
 
 export type SepaTransferInput = z.infer<typeof sepaTransferSchema>;
 
-/** Kennung der Datei und der Überweisungen: HABEN- und 16 Hex-Ziffern, im Zeichensatz des Schemas und eindeutig */
-const newId = () => `HABEN-${randomBytes(8).toString("hex").toUpperCase()}`;
-
-const berlinTime = new Intl.DateTimeFormat("sv-SE", {
-  timeZone: "Europe/Berlin",
-  year: "numeric",
-  month: "2-digit",
-  day: "2-digit",
-  hour: "2-digit",
-  minute: "2-digit",
-  second: "2-digit",
-});
-
 /** Verwendungszweck: Rechnungsnummer des Lieferanten, sonst das Datum; mit Skonto der Abzug, damit der Lieferant ihn sieht */
 function remittanceFor(c: TransferCandidate, skonto: { percent: number; amount: Cents } | null): string {
   const [year, month, day] = (c.documentDate ?? "").split("-");
@@ -212,20 +227,33 @@ export function ueberweisung(c: TransferCandidate, skonto: { percent: number; am
 }
 
 /**
+ * Sperrt die Belege, dann ihre Kontakte (die Reihenfolge wie beim Storno) und prüft, dass jede Überweisung noch dorthin geht: Wer eine Bankverbindung deaktiviert oder
+ * löscht, während die Datei entsteht, soll sich darauf verlassen können (#915).
+ */
+async function assertZieleGelten(tx: Tx, geplant: { documentId: string; supplierName: string; transaction: SepaTransaction }[]): Promise<void> {
+  const { documents } = schema;
+  const ids = geplant.map((p) => p.documentId);
+  const belege = await tx
+    .select({ lieferant: documents.supplierContactId })
+    .from(documents)
+    .where(inArray(documents.id, ids))
+    .orderBy(documents.id)
+    .for("share");
+  await lockContacts(
+    tx,
+    belege.flatMap((b) => b.lieferant ?? []),
+  );
+  const [payees, decisions] = await Promise.all([documentPayees(ids, tx), ibanDecisions(ids, tx)]);
+  const anders = geplant.find((p) => payeeAccount(payees.get(p.documentId), decisions.get(p.documentId) ?? []).iban !== p.transaction.creditor.iban);
+  if (anders) throw new BankError(`${anders.supplierName}: Die Bankverbindung hat sich gerade geändert. Lade die Seite neu.`);
+}
+
+/**
  * Erzeugt die pain.001-Datei für die gewählten Belege und hält sie fest (sepa_transfers, sepa_transfer_items). Gebucht
  * wird nichts: Die Belege bleiben offen, bis der Bankabgleich die Abbuchung zuordnet; die EndToEndId hilft ihm dabei.
  */
 export async function createSepaTransfer(actor: string, input: SepaTransferInput, now = new Date()): Promise<{ id: string; filename: string }> {
-  if (input.executionDate < today(now)) throw new BankError("Das Ausführungsdatum liegt in der Vergangenheit.");
-  const [account] = await db.select().from(schema.bankAccounts).where(eq(schema.bankAccounts.id, input.bankAccountId));
-  if (!account?.iban || account.purpose === "zahlungsdienstleister" || account.purpose === "kreditkarte")
-    throw new BankError("Bitte ein Bankkonto mit IBAN als Auftraggeberkonto wählen.");
-  if (account.excludedAt) throw new BankError(`${account.name} ist ausgeschlossen und kann nicht Auftraggeberkonto sein.`);
-  if (account.closedOn) throw new BankError(`${account.name} ist stillgelegt und kann nicht Auftraggeberkonto sein.`);
-  const company = await loadCompany();
-  const debtorName = (company.kontoinhaber || company.name).trim();
-  if (debtorName === "") throw new BankError("Der Firmenname fehlt in den Einstellungen; er steht als Auftraggeber in der Datei.");
-
+  const auftrag = await auftraggeber(input.bankAccountId, input.executionDate, now);
   const candidates = new Map((await transferCandidates()).map((c) => [c.documentId, c]));
   const problems: string[] = [];
   const planned = input.items.flatMap((item) => {
@@ -241,50 +269,35 @@ export async function createSepaTransfer(actor: string, input: SepaTransferInput
     const offer = item.skonto && c.documentDate ? skontoOffer(c.skontoTerms, c.documentDate, input.executionDate, c.open) : null;
     if (item.skonto && !offer) problems.push(`${c.supplierName || "Beleg"}: Skonto ist zum Ausführungsdatum nicht mehr möglich`);
     const skonto = offer ? { percent: offer.term.percent, amount: offer.amount } : null;
-    const transaction: SepaTransaction = { endToEndId: newId(), creditor: { name: c.supplierName, iban: c.iban }, ...ueberweisung(c, skonto) };
-    return [{ documentId: c.documentId, skonto: skonto?.amount ?? 0, transaction }];
+    const transaction: SepaTransaction = {
+      endToEndId: newId(),
+      creditor: { name: c.empfaenger, iban: c.iban, ...(c.bic ? { bic: c.bic } : {}) },
+      ...ueberweisung(c, skonto),
+    };
+    return [{ documentId: c.documentId, supplierName: c.supplierName, skonto: skonto?.amount ?? 0, transaction }];
   });
   if (problems.length > 0) throw new BankError(problems.join(" "));
 
-  const messageId = newId();
-  const result = pain001({
-    messageId,
-    paymentInfoId: `${messageId}-1`,
-    createdAt: berlinTime.format(now).replace(" ", "T"),
-    executionDate: input.executionDate,
-    // BIC nur, wenn sie in den Firmendaten zu genau diesem Konto steht; sonst NOTPROVIDED
-    debtor: { name: debtorName, iban: account.iban, bic: company.iban.replace(/\s+/g, "").toUpperCase() === account.iban ? company.bic : undefined },
-    transactions: planned.map((p) => p.transaction),
-  });
-  if (!result.ok) throw new BankError(result.problems.join("; "));
-
-  const id = await withActor(actor, async (tx) => {
-    const [transfer] = await tx
-      .insert(schema.sepaTransfers)
-      .values({
-        bankAccountId: account.id,
-        messageId,
-        executionDate: input.executionDate,
-        numberOfTransactions: result.numberOfTransactions,
-        controlSum: result.controlSum,
-        xml: result.xml,
-      })
-      .returning({ id: schema.sepaTransfers.id });
-    await tx.insert(schema.sepaTransferItems).values(
-      planned.map((p) => ({
-        transferId: transfer!.id,
-        documentId: p.documentId,
-        endToEndId: p.transaction.endToEndId,
-        amount: p.transaction.amount,
-        skonto: p.skonto,
-        creditorName: p.transaction.creditor.name,
-        creditorIban: p.transaction.creditor.iban,
-        remittance: p.transaction.remittance,
-      })),
-    );
-    return transfer!.id;
-  });
-  return { id, filename: `${messageId}.xml` };
+  return schreibeUeberweisungsdatei(
+    actor,
+    auftrag,
+    planned.map((p) => p.transaction),
+    now,
+    (tx, transferId) =>
+      tx.insert(schema.sepaTransferItems).values(
+        planned.map((p) => ({
+          transferId,
+          documentId: p.documentId,
+          endToEndId: p.transaction.endToEndId,
+          amount: p.transaction.amount,
+          skonto: p.skonto,
+          creditorName: p.transaction.creditor.name,
+          creditorIban: p.transaction.creditor.iban,
+          remittance: p.transaction.remittance,
+        })),
+      ),
+    (tx) => assertZieleGelten(tx, planned),
+  );
 }
 
 /** Erzeugte Dateien, neueste zuerst */
@@ -298,6 +311,8 @@ export async function listSepaTransfers(limit = 50) {
       controlSum: schema.sepaTransfers.controlSum,
       createdAt: schema.sepaTransfers.createdAt,
       accountName: schema.bankAccounts.name,
+      /** Datei mit Lohnzahlungen (#2889) statt Belegen */
+      lohn: sql<boolean>`exists (select 1 from ${schema.sepaPayslipItems} where ${schema.sepaPayslipItems.transferId} = ${schema.sepaTransfers.id})`,
     })
     .from(schema.sepaTransfers)
     .innerJoin(schema.bankAccounts, eq(schema.bankAccounts.id, schema.sepaTransfers.bankAccountId))

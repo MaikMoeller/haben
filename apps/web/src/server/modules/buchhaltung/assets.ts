@@ -1,3 +1,4 @@
+import { withAdditions } from "./asset-nachtrag.ts";
 import { planDerAnlage, scheduleInput, scheduleOf, zaehltImJahr } from "./asset-plan.ts";
 import { UserError } from "../../errors.ts";
 import {
@@ -7,6 +8,7 @@ import {
   wirtschaftsjahrZu,
   assetAccount,
   assetIssues,
+  costUntil,
   privateUseMonth,
   privateUseMonths,
   type Cents,
@@ -19,6 +21,7 @@ import type { z } from "zod";
 import { loadCompany, type Company } from "../stammdaten/index.ts";
 import { kleinunternehmerInYear, kleinunternehmerLastUseMonth, type KleinunternehmerInMonth } from "./asset-kleinunternehmer.ts";
 import { loadCostCenterCodes } from "../kostenstellen/index.ts";
+import { assertNoTripLogPosting } from "./trip-log-postings.ts";
 import { iabHerabsetzungen } from "./iab.ts";
 import { withActor } from "../../db/actor.ts";
 // Für Aufrufer, die das Buchen hier suchen (Tests); gebucht wird in assets-buchen.ts
@@ -34,7 +37,9 @@ import type { AssetInput, assetUpdateSchema } from "./asset-schema.ts";
 import { applyDisposal, privateUseAcquisitionDate, updatedCostCenters, validateUpdatedAsset } from "./asset-aenderung.ts";
 export { assetInputSchema, assetUpdateSchema, type AssetInput } from "./asset-schema.ts";
 
-export type Asset = typeof schema.assets.$inferSelect;
+export type AssetRow = typeof schema.assets.$inferSelect;
+/** Eine Anlage mit ihren nachträglichen Anschaffungskosten (#3938), geladen mit withAdditions; `cost` ist der ursprüngliche Betrag */
+export type Asset = AssetRow & { additions: Pick<typeof schema.assetAdditions.$inferSelect, "date" | "amount" | "documentId" | "documentAssetNumber">[] };
 
 export class AssetUserError extends UserError {}
 
@@ -130,7 +135,8 @@ export async function bookedYears(ids: string[], q: Db | Tx = db): Promise<Map<s
 /** Anlagenverzeichnis zum Jahr: Plan des Jahres und ob die AfA schon gebucht ist */
 export async function listAssets(year: number, q: Db | Tx = db, ansatz: "standard" | "steuerlich" = "standard") {
   // Zuletzt die ID: feste Reihenfolge bei gleichem Datum und Namen, sonst springen Seiten der REST-API (#3467)
-  const assets = await q.select().from(schema.assets).orderBy(asc(schema.assets.acquisitionDate), asc(schema.assets.name), asc(schema.assets.id));
+  const rows = await q.select().from(schema.assets).orderBy(asc(schema.assets.acquisitionDate), asc(schema.assets.name), asc(schema.assets.id));
+  const assets = await withAdditions(q, rows);
   const booked = await bookedYears(
     assets.map((a) => a.id),
     q,
@@ -156,7 +162,9 @@ export async function listAssets(year: number, q: Db | Tx = db, ansatz: "standar
     const years = booked.get(asset.id) ?? [];
     return {
       ...asset,
-      steuerlicheAnschaffungskosten: asset.cost - minderung,
+      // Mit den nachträglichen Kosten bis zum Ende des Jahres
+      anschaffungskosten: costUntil({ ...asset, beginnMonat }, year),
+      steuerlicheAnschaffungskosten: costUntil({ ...asset, beginnMonat }, year) - minderung,
       schedule,
       year: row,
       privateUseYear: privateUseAsBooked(plan.privateUse, gebucht.get(asset.id)),
@@ -170,7 +178,7 @@ export async function listAssets(year: number, q: Db | Tx = db, ansatz: "standar
 }
 
 export async function getAsset(id: string) {
-  const [asset] = await db.select().from(schema.assets).where(eq(schema.assets.id, id));
+  const [asset] = await withAdditions(db, await db.select().from(schema.assets).where(eq(schema.assets.id, id)));
   if (!asset) return null;
   const booked = (await bookedYears([id])).get(id) ?? [];
   const company = await loadCompany();
@@ -189,10 +197,17 @@ export async function getAsset(id: string) {
   };
 }
 
-/** Die Anlagen, die beim Buchen aus dem Beleg entstanden sind (#1469), in der Reihenfolge ihrer Nummern am Beleg; leer ohne */
+/** Die Anlagen, die beim Buchen aus dem Beleg entstanden sind (#1469) oder höhere Kosten bekamen (#3938), in der Reihenfolge ihrer Nummern am Beleg; leer ohne */
 export async function assetsOfDocument(documentId: string): Promise<{ id: string; name: string }[]> {
   const a = schema.assets;
-  return db.select({ id: a.id, name: a.name }).from(a).where(eq(a.documentId, documentId)).orderBy(asc(a.documentAssetNumber));
+  const n = schema.assetAdditions;
+  const neue = await db.select({ id: a.id, name: a.name, nummer: a.documentAssetNumber }).from(a).where(eq(a.documentId, documentId));
+  const ergaenzte = await db
+    .select({ id: a.id, name: a.name, nummer: n.documentAssetNumber })
+    .from(n)
+    .innerJoin(a, eq(a.id, n.assetId))
+    .where(eq(n.documentId, documentId));
+  return [...neue, ...ergaenzte].sort((x, y) => (x.nummer ?? 1) - (y.nummer ?? 1)).map(({ id, name }) => ({ id, name }));
 }
 
 /** Übernimmt eine Anlage mit Restbuchwert zum Vortag des ersten Tages in Haben. */
@@ -216,12 +231,12 @@ export async function insertAsset(tx: Tx, input: AssetInput): Promise<Asset> {
   if (withdrawal) throw new AssetUserError(withdrawal);
   const openingIssue = assetOpeningIssue(values.openingDate, values.acquisitionDate);
   if (openingIssue) throw new AssetUserError(openingIssue);
-  const plan = scheduleInput({ ...values, openingEntryId: null } as Asset, { beginnMonat: company.wirtschaftsjahrBeginn });
+  const plan = scheduleInput({ ...values, openingEntryId: null, additions: [] as Asset["additions"] } as Asset, { beginnMonat: company.wirtschaftsjahrBeginn });
   const grenzen = await wertgrenzenDerAnlage(tx, company, values, values.cost);
   const issues = [...assetIssues(plan), ...grenzen, ...elektroIssues(values, company.rechtsform), ...privateUseIssues(values)];
   if (issues.length > 0) throw new AssetUserError(issuesMessage(issues));
   const [created] = await tx.insert(schema.assets).values(values).returning();
-  return created!;
+  return { ...created!, additions: [] };
 }
 
 /**
@@ -230,7 +245,7 @@ export async function insertAsset(tx: Tx, input: AssetInput): Promise<Asset> {
  */
 export async function updateAsset(actor: string, id: string, input: z.infer<typeof assetUpdateSchema>): Promise<Asset> {
   return withActor(actor, async (tx) => {
-    const [asset] = await tx.select().from(schema.assets).where(eq(schema.assets.id, id)).for("update");
+    const [asset] = await withAdditions(tx, await tx.select().from(schema.assets).where(eq(schema.assets.id, id)).for("update"));
     if (!asset) throw new AssetUserError("Anlage nicht gefunden.");
     const company = await loadCompany(tx);
     const years = (await bookedYears([id], tx)).get(id) ?? [];
@@ -248,8 +263,8 @@ export async function updateAsset(actor: string, id: string, input: z.infer<type
     if (withdrawal) throw new AssetUserError(withdrawal);
 
     if (!booked) {
-      // Grundlagen: bei Belegen stehen Art, Methode, Datum und Kosten durch die Belegbuchung fest
-      const fromDocument = asset.documentId !== null;
+      // Grundlagen: bei Belegen, auch über nachträgliche Kosten, stehen Art, Methode, Datum und Kosten durch die Belegbuchung fest
+      const fromDocument = asset.documentId !== null || asset.additions.length > 0;
       if (input.usefulLifeMonths !== undefined) next.usefulLifeMonths = input.usefulLifeMonths;
       if (!fromDocument) {
         for (const key of ["kind", "method", "acquisitionDate", "cost", "openingDate", "openingBookValue"] as const) {
@@ -269,6 +284,7 @@ export async function updateAsset(actor: string, id: string, input: z.infer<type
         const value = input.privateUse === undefined ? asset.privateUse : input.privateUse;
         next.privateUse = privateUseValue(next.kind, value, company);
       }
+      if (next.privateUse) await assertNoTripLogPosting(tx, { assetId: id }, "die 1-%-Regel gilt");
     } else {
       if (input.privateUse !== undefined && !samePrivateUse(input.privateUse, asset.privateUse)) {
         throw new AssetUserError("Für die Anlage ist schon gebucht; die Privatnutzung lässt sich nicht mehr ändern.");
@@ -296,13 +312,13 @@ export async function updateAsset(actor: string, id: string, input: z.infer<type
       throw new AssetUserError("Anschaffungskosten, Anschaffungsdatum und Eröffnungswert sind durch die IAB-Zuordnung gebunden.");
     }
     await validateUpdatedAsset(tx, asset, next, company, booked, iab);
-    const { id: _id, createdAt: _createdAt, ...values } = next;
+    const { id: _id, createdAt: _createdAt, additions, ...values } = next;
     const [updated] = await tx
       .update(schema.assets)
       .set({ ...values, updatedAt: new Date() })
       .where(eq(schema.assets.id, id))
       .returning();
-    return updated!;
+    return { ...updated!, additions };
   });
 }
 
@@ -319,7 +335,9 @@ export async function deleteAsset(actor: string, id: string): Promise<void> {
   await withActor(actor, async (tx) => {
     const [asset] = await tx.select().from(schema.assets).where(eq(schema.assets.id, id)).for("update");
     if (!asset) throw new AssetUserError("Anlage nicht gefunden.");
-    if (asset.documentId) throw new AssetUserError("Die Anlage gehört zu einem gebuchten Beleg und bleibt im Verzeichnis.");
+    const n = schema.assetAdditions;
+    const [nachtrag] = await tx.select({ id: n.id }).from(n).where(eq(n.assetId, id)).limit(1);
+    if (asset.documentId || nachtrag) throw new AssetUserError("Die Anlage gehört zu einem gebuchten Beleg und bleibt im Verzeichnis.");
     const [booked] = await tx
       .select({ id: schema.assetDepreciations.id })
       .from(schema.assetDepreciations)
@@ -329,6 +347,7 @@ export async function deleteAsset(actor: string, id: string): Promise<void> {
     if ((await iabHerabsetzungen([id], tx)).has(id)) {
       throw new AssetUserError("Nimm zuerst die IAB-Zuordnung zurück.");
     }
+    await assertNoTripLogPosting(tx, { assetId: id }, "du die Anlage löschst");
     await tx.delete(schema.assets).where(eq(schema.assets.id, id));
   });
 }

@@ -1,5 +1,5 @@
 import { useVertrieb } from "../lib/use-rolle.tsx";
-import { formatEuro, skontoFristen } from "@haben/core";
+import { formatEuro, KUNDENARTEN, skontoFristen } from "@haben/core";
 import { formatDate } from "../lib/format.ts";
 import { BankverbindungField, standardIbanFuer } from "./BankverbindungField.tsx";
 import { ContactCombobox } from "./ContactCombobox.tsx";
@@ -12,9 +12,13 @@ import { OutgoingTaxFields } from "./OutgoingTaxFields.tsx";
 import { OHNE_RECHNUNGSDATUM, PaymentMethodFields, PaymentTermField } from "./PaymentMethodFields.tsx";
 import { Select } from "./Select.tsx";
 import { SkontoFields } from "./SkontoFields.tsx";
+import type { ContactOption } from "./invoice-editor-types.ts";
 import type { InvoiceEditorModel } from "./use-invoice-editor.ts";
 
 // Felder der Karte „Rechnungsdaten“ bzw. „Angebotsdaten“ (InvoiceEditorDetails): Kunde, Daten und Zahlung, Steuer und Preise
+
+/** Kundenart (#781) unter „Kunde“ im Angebot: nur zu sehen, geändert wird sie am Kontakt */
+const kundenartHinweis = ({ kundenart }: Pick<ContactOption, "kundenart">) => `Kundenart laut Kontakt: ${KUNDENARTEN[kundenart]}.`;
 
 /** Kunde, Ansprechpartner und bei Abschlag oder Schlussrechnung das Angebot */
 export function InvoiceCustomerFields({ editor, territoryDescription }: { editor: InvoiceEditorModel; territoryDescription: string | undefined }) {
@@ -49,7 +53,7 @@ export function InvoiceCustomerFields({ editor, territoryDescription }: { editor
         label="Kunde"
         error={error("contact")}
         describedBy={territoryDescription}
-        hint={[vorgabeHinweis, kleinbetrag && KLEINBETRAG_ANSCHRIFT_HINT].filter(Boolean).join(" ")}
+        hint={[kind === "angebot" && contact && kundenartHinweis(contact), vorgabeHinweis, kleinbetrag && KLEINBETRAG_ANSCHRIFT_HINT].filter(Boolean).join(" ")}
         announceHint={editable}
         className="ek-kunde"
       >

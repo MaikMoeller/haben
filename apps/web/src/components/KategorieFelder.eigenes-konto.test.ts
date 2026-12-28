@@ -49,7 +49,33 @@ describe("KategorieFelder mit eigenem Aufwandskonto (#270)", () => {
     expect(ohneListe).not.toContain("Eigenes Konto");
   });
 
-  it("zeigt bei einer Einnahme kein eigenes Konto", () => {
+  it("bietet bei einer Einnahme die Erlöskonten des Steuersatzes an (#1281)", () => {
+    const erloeskonten: OwnAccountChoice[] = [
+      { id: "e19", account: "8410", name: "Workshops", parentCategory: "erloese19", archived: false },
+      { id: "e7", account: "8302", name: "Bücher", parentCategory: "erloese7", archived: false },
+      { id: "frei", account: "8110", name: "Unterricht", parentCategory: "erloeseSteuerfrei", archived: false },
+    ];
+    const einnahme = (value: KategorieWahl) =>
+      renderToStaticMarkup(
+        createElement(() => KategorieFelder({ options: { ...optionen, ownAccounts: erloeskonten }, value, amount: 119_00, onChange: () => undefined })),
+      );
+    const mit19 = einnahme({ kategorie: "erloese", steuersatz: 1900 });
+    expect(mit19).toContain("8410 Workshops");
+    expect(mit19).not.toContain("8302");
+    expect(einnahme({ kategorie: "erloese", steuersatz: 700 })).toContain("8302 Bücher");
+    expect(einnahme({ kategorie: "nichtSteuerbar", steuersatz: 0 })).not.toContain("Eigenes Konto");
+    const exemption = { number: "21", letter: "a" };
+    expect(kategorieAngabe({ kategorie: "steuerfrei", steuersatz: 0, exemption, serviceDate: "2026-09-01", ownAccountId: "frei" }, erloeskonten)).toMatchObject(
+      {
+        exemption,
+        serviceDate: "2026-09-01",
+        ownAccount: { account: "8110" },
+      },
+    );
+    expect(kategorieAngabe({ kategorie: "erloese", steuersatz: 700, ownAccountId: "e19" }, erloeskonten)).toEqual({ kategorie: "erloese", steuersatz: 700 });
+  });
+
+  it("zeigt ohne passendes Erlöskonto kein Feld", () => {
     expect(render({ kategorie: "erloese", steuersatz: 1900 })).not.toContain("Eigenes Konto");
   });
 

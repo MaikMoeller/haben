@@ -1,4 +1,5 @@
 import { ELEKTRO_STAFFEL, elektroCumulative, MEMO_VALUE } from "./afa-methoden.ts";
+import { additionsIn } from "./afa-nachtrag.ts";
 import { AssetError } from "./afa-sonder.ts";
 import type { ScheduleAsset, ScheduleYear } from "./afa.ts";
 import type { Cents } from "./money.ts";
@@ -33,7 +34,8 @@ export function planEnds(closing: Cents, memo: Cents, year: number, disposalYear
  * Degressive und Elektro-AfA, Jahr für Jahr vom Buchwert aus.
  * - Degressiv: Satz × Buchwert am Jahresanfang × Monate / 12, im Anschaffungs- und im Abgangsjahr zeitanteilig
  *   (§ 7 Abs. 2 Satz 3 i. V. m. Abs. 1 Satz 4 EStG; R 7.4 Abs. 8 EStR). Linear (Buchwert / Restnutzungsdauer) ab dem
- *   Jahr, in dem das mindestens so viel ist, oder ab linearFromYear, danach nie zurück (§ 7 Abs. 3 EStG).
+ *   Jahr, in dem das mindestens so viel ist, oder ab linearFromYear, danach nie zurück (§ 7 Abs. 3 EStG). Nachträgliche
+ *   Anschaffungskosten erhöhen den Buchwert am Beginn ihres Jahres (afa-nachtrag.ts).
  * - Elektro: Staffel nach § 7 Abs. 2a EStG ohne Zwölftelung im Anschaffungsjahr (Satz 3); im Abgangsjahr zeitanteilig
  *   bis zum Abgangsmonat (R 7.4 Abs. 8 EStR, konservativ wie bei der linearen AfA).
  */
@@ -95,7 +97,7 @@ export function stepSchedule(
       );
       break;
     }
-    const addition = !asset.opening && year === firstYear ? asset.cost : 0;
+    const addition = (!asset.opening && year === firstYear ? asset.cost : 0) + additionsIn(asset, year);
     const opening = bookValue;
     const available = opening + addition;
     const depreciation = Math.max(0, Math.min(amount(year, available), available - memo));

@@ -1,4 +1,15 @@
-import { EXPENSE_CATEGORIES, ownAccountNameProblem, ownAccountParents, ownAccountProblem, type ExpenseCategory, type Kontenrahmen } from "@haben/core";
+import {
+  ERTRAG_ELTERN,
+  type ErtragEltern,
+  ertragNummernText,
+  EXPENSE_CATEGORIES,
+  type Kontenrahmen,
+  ownAccountNameProblem,
+  type OwnAccountParent,
+  ownAccountParentInfo,
+  ownAccountParents,
+  ownAccountProblem,
+} from "@haben/core";
 import { and, asc, eq, sql } from "drizzle-orm";
 import { withActor } from "../../db/actor.ts";
 import { db, schema, type Db, type Tx } from "../../db/index.ts";
@@ -7,8 +18,8 @@ import { UserError } from "../../errors.ts";
 import { loadCompany } from "../stammdaten/index.ts";
 
 /**
- * Eigene Sachkonten (#270, Stufe 1): ein Aufwandskonto mit eigener Nummer und eigenem Namen, das für Steuer, EÜR und
- * E-Bilanz wie seine Elternkategorie zählt. Angelegt wird im Kontenrahmen der Firma. Nummer und Elternkategorie sind danach
+ * Eigene Sachkonten (#270, #1281): ein Aufwands- oder Erlöskonto mit eigener Nummer und eigenem Namen, das für Steuer, EÜR und
+ * E-Bilanz wie seine Elternkategorie zählt, bei Erlösen eines der eingebauten Ertragskonten (ERTRAG_ELTERN). Angelegt wird im Kontenrahmen der Firma. Nummer und Elternkategorie sind danach
  * fest (Trigger, drizzle/0211); archivierte Konten bleiben für bestehende Buchungen auflösbar.
  */
 
@@ -19,14 +30,14 @@ export interface OwnAccount {
   kontenrahmen: Kontenrahmen;
   account: string;
   name: string;
-  parentCategory: ExpenseCategory;
+  parentCategory: OwnAccountParent;
   archivedAt: Date | null;
 }
 
 export interface OwnAccountInput {
   account: string;
   name: string;
-  parentCategory: ExpenseCategory;
+  parentCategory: OwnAccountParent;
 }
 
 const columns = {
@@ -48,12 +59,12 @@ export async function listOwnAccounts(): Promise<OwnAccount[]> {
 }
 
 /** Nummer → Elternkategorie für den Kontenrahmen, auch archivierte: Buchungen darauf bleiben auswertbar */
-export async function loadOwnAccountParents(kontenrahmen: Kontenrahmen, q: Db | Tx = db): Promise<Map<string, ExpenseCategory>> {
+export async function loadOwnAccountParents(kontenrahmen: Kontenrahmen, q: Db | Tx = db): Promise<Map<string, OwnAccountParent>> {
   const rows = await q
     .select({ account: schema.ownAccounts.account, parentCategory: schema.ownAccounts.parentCategory })
     .from(schema.ownAccounts)
     .where(eq(schema.ownAccounts.kontenrahmen, kontenrahmen));
-  return new Map(rows.map((r) => [r.account, r.parentCategory as ExpenseCategory]));
+  return new Map(rows.map((r) => [r.account, r.parentCategory as OwnAccountParent]));
 }
 
 /**
@@ -244,6 +255,8 @@ export async function deleteOwnAccount(actor: string, id: string): Promise<void>
     if (zuordnung) {
       throw new OwnAccountError(`Das Konto ${konto.account} ist einem Bankumsatz zugeordnet; es lässt sich nur archivieren.`);
     }
+    const [position] = await tx.select({ id: schema.invoiceLines.id }).from(schema.invoiceLines).where(eq(schema.invoiceLines.ownAccountId, id)).limit(1);
+    if (position) throw new OwnAccountError(`Das Konto ${konto.account} steht an einer Rechnungsposition; es lässt sich nur archivieren.`);
     if (await imJournalGebucht(tx, konto.kontenrahmen, konto.account)) {
       throw new OwnAccountError(`Auf ${konto.account} ist im Journal schon gebucht; das Konto lässt sich nur archivieren.`);
     }
@@ -262,14 +275,23 @@ export async function ownAccountsOverview() {
       account: a.account,
       name: a.name,
       parentCategory: a.parentCategory,
-      parentLabel: EXPENSE_CATEGORIES[a.parentCategory]?.label ?? a.parentCategory,
+      parentLabel: ownAccountParentInfo(a.parentCategory)?.label ?? a.parentCategory,
       archived: a.archivedAt !== null,
     }));
-  const parents = ownAccountParents(company.kontenrahmen).map((value) => ({
-    value,
-    label: EXPENSE_CATEGORIES[value].label,
-    /** Nummer des Kontos der Kategorie; das eigene Konto liegt im selben Bereich */
-    account: EXPENSE_CATEGORIES[value][company.kontenrahmen],
-  }));
-  return { kontenrahmen: company.kontenrahmen, accounts, parents };
+  const { kontenrahmen } = company;
+  const parents: { value: OwnAccountParent; label: string; ertrag: boolean; nummern: string }[] = [
+    ...ownAccountParents(kontenrahmen).map((value) => ({
+      value,
+      label: EXPENSE_CATEGORIES[value].label,
+      ertrag: false,
+      nummern: `Die Nummer liegt im Bereich von ${EXPENSE_CATEGORIES[value][kontenrahmen]}.`,
+    })),
+    ...(Object.keys(ERTRAG_ELTERN) as ErtragEltern[]).map((value) => ({
+      value,
+      label: ERTRAG_ELTERN[value].label,
+      ertrag: true,
+      nummern: `Es passen ${ertragNummernText(kontenrahmen, value)}.`,
+    })),
+  ];
+  return { kontenrahmen, accounts, parents };
 }

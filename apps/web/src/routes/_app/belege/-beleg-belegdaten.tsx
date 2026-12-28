@@ -109,6 +109,7 @@ const SOURCE_ID = "beleg-ausgelesen";
 
 /** Woher die Felder kommen: „mit KI ausgelesen am 05.11.“; von Hand erfasst und während der Auslesung nichts */
 function extractionSource(data: Detail, running: boolean): string | null {
+  if (data.selfBillingNumber) return "von Haben geschrieben";
   const { extractedBy } = data.document;
   if (!extractedBy || extractedBy === "manuell" || running) return null;
   const woher = extractedBy === "ki" ? "mit KI" : `aus ${extractedBy === "zugferd" ? "ZUGFeRD" : "XRechnung"}`;

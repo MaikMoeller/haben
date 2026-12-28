@@ -21,7 +21,7 @@ const MAX_FELDER = 10;
 
 let nextKey = 1;
 
-/** Ablage im Dokumentenarchiv: wohin Haben festgeschriebene Rechnungen schickt */
+/** Ablage im Dokumentenarchiv: wohin Haben festgeschriebene Rechnungen und auf Wunsch Eingangsdokumente schickt */
 export function ArchiveTargetCard({ data }: { data: Data }) {
   const router = useRouter();
   const save = useServerFn(saveArchiveTargetFn);
@@ -52,6 +52,7 @@ export function ArchiveTargetCard({ data }: { data: Data }) {
           file: form.get("file") === "pdf" ? "pdf" : "original",
           linkTemplate: text("linkTemplate"),
           enabled: form.get("enabled") === "on",
+          incoming: form.get("incoming") === "on",
         },
       });
       element.querySelector<HTMLInputElement>("input[name=headerValue]")!.value = "";
@@ -73,6 +74,7 @@ export function ArchiveTargetCard({ data }: { data: Data }) {
         <input type="checkbox" name="enabled" defaultChecked={t?.enabled ?? true} />
         Festgeschriebene Rechnungen übertragen
       </label>
+      <IncomingCheckbox checked={t?.incoming ?? false} />
       <TargetActions target={t} busy={busy} run={run} />
       <NoticeBanner notice={notice} />
       {t?.lastRunAt && (
@@ -82,6 +84,22 @@ export function ArchiveTargetCard({ data }: { data: Data }) {
       )}
       <FailedDeliveries failed={data.failed} />
     </form>
+  );
+}
+
+/** Zweiter Schalter (#1859): auch was in Haben ankommt; ruht wie die Rechnungen, solange oben nichts übertragen wird */
+function IncomingCheckbox({ checked }: { checked: boolean }) {
+  return (
+    <div className="checkbox-hinted">
+      <label className="checkbox">
+        <input type="checkbox" name="incoming" defaultChecked={checked} aria-describedby="ablage-eingang-hint" />
+        Auch Eingangsdokumente ablegen
+      </label>
+      <span id="ablage-eingang-hint" className="field-hint">
+        Belege, Bescheide aus dem Postfach, Verträge der Dauerbelege und Anhänge an festgeschriebenen Rechnungen und Angeboten, die ab dem Einschalten ankommen,
+        auch während einer Pause. Nur solange oben die Rechnungen übertragen werden. Ein Löschen in Haben löscht im Archiv nichts.
+      </span>
+    </div>
   );
 }
 
@@ -139,7 +157,7 @@ function TargetFileInputs({ target: t }: { target: Target }) {
 function ExtraFields({ fields, onChange, platzhalter }: { fields: Extra[]; onChange: (fields: Extra[]) => void; platzhalter: Data["platzhalter"] }) {
   const update = (key: number, patch: { name?: string; value?: string }) => onChange(fields.map((f) => (f.key === key ? { ...f, ...patch } : f)));
   // Der Server nennt die Platzhalter, die er beim Senden einsetzt (PLATZHALTER in ablage/senden.ts)
-  const placeholders: PlaceholderGroup[] = [{ label: "Rechnung", items: Object.entries(platzhalter).map(([key, label]) => ({ key, label })) }];
+  const placeholders: PlaceholderGroup[] = [{ label: "Dokument", items: Object.entries(platzhalter).map(([key, label]) => ({ key, label })) }];
   return (
     <fieldset className="stack" style={{ border: 0, padding: 0, margin: 0, gap: 8 }} aria-describedby="ablage-felder-hint">
       <legend style={{ padding: 0, marginBottom: 8, fontWeight: 600 }}>Zusatzfelder</legend>
@@ -185,15 +203,29 @@ function FailedDeliveries({ failed }: { failed: Data["failed"] }) {
   return (
     <ul className="small muted" style={{ margin: 0, paddingLeft: 20 }}>
       {failed.map((f) => (
-        <li key={f.invoiceId} style={{ overflowWrap: "anywhere" }}>
-          <Link to="/rechnungen/$id" params={{ id: f.invoiceId }}>
-            Rechnung {f.number}
-          </Link>
-          : {f.error} ({f.attempts} {f.attempts === 1 ? "Versuch" : "Versuche"}, zuletzt {formatDateTime(f.lastAttemptAt)})
+        <li key={f.invoiceId ?? f.documentId ?? `${f.label} ${f.lastAttemptAt.getTime()}`} style={{ overflowWrap: "anywhere" }}>
+          <FailedTarget failed={f} />: {f.error} ({f.attempts} {f.attempts === 1 ? "Versuch" : "Versuche"}, zuletzt {formatDateTime(f.lastAttemptAt)})
         </li>
       ))}
     </ul>
   );
+}
+
+/** Die Rechnung oder der Beleg; Bescheide und Anhänge haben nur ihren Dateinamen */
+function FailedTarget({ failed: { invoiceId, documentId, label } }: { failed: Data["failed"][number] }) {
+  if (invoiceId)
+    return (
+      <Link to="/rechnungen/$id" params={{ id: invoiceId }}>
+        {label}
+      </Link>
+    );
+  if (documentId)
+    return (
+      <Link to="/belege/$id" params={{ id: documentId }}>
+        {label}
+      </Link>
+    );
+  return label;
 }
 
 /** Entfernen, jetzt übertragen und speichern */
@@ -216,7 +248,10 @@ function TargetActions({ target: t, busy, run }: { target: Target; busy: boolean
         }
         onClose={() => setRemoving(false)}
       >
-        <p>Haben schickt keine Rechnungen mehr und vergisst Adresse und Kopfzeile. Was schon übertragen ist, bleibt im Archiv und an der Rechnung vermerkt.</p>
+        <p>
+          Haben schickt nichts mehr an das Archiv und vergisst Adresse und Kopfzeile. Was schon übertragen ist, bleibt im Archiv und an Rechnung und Beleg
+          vermerkt.
+        </p>
       </ConfirmDialog>
       <div className="actions" style={{ flexWrap: "wrap" }}>
         {t && (

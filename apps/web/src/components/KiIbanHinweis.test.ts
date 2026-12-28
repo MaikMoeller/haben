@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { KiIbanAnsage, KiIbanHinweis } from "./KiIbanHinweis.tsx";
 
 const abweichung = {
-  kontaktIban: "DE75512108001245126199",
+  kontaktIbans: ["DE75512108001245126199"],
   geleseneIban: "DE02120300000000202051",
   fundstelle: "Bankverbindung: IBAN DE02 1203 0000 0000 2020 51",
 };
@@ -42,6 +42,12 @@ describe("Hinweis auf eine abweichende, von der KI gelesene IBAN (#487)", () => 
     expect(stellen).not.toContain(-1);
     expect(stellen).toEqual(stellen.toSorted((a, b) => a - b));
     expect(hinweis).not.toMatch(/Rechnung|vor dem Bezahlen/);
+  });
+
+  it("nennt alle bekannten IBANs des Kontakts (#915)", () => {
+    const hinweis = html({ ...abweichung, kontaktIbans: ["DE75512108001245126199", "DE02100100100006820101"] });
+    expect(hinweis.indexOf("DE75 5121")).toBeLessThan(hinweis.indexOf("DE02 1001 0010 0006 8201 01"));
+    expect(hinweis).toContain("DE02 1001 0010 0006 8201 01");
   });
 
   it("lässt die IBANs von einer Übersetzung im Browser unberührt", () => {

@@ -11,7 +11,8 @@ import { ListeAlsZip } from "../../../components/ListeAlsZip.tsx";
 import { textInAdresse } from "../../../lib/text-in-adresse.ts";
 import { ZeitraumPicker } from "../../../components/ZeitraumPicker.tsx";
 import { isoDatum, zeitraumGesetzt } from "../../../lib/listen-zeitraum.ts";
-import { BELEG_FILTER, BELEG_SPALTEN, BELEG_SUCHE_HOECHSTENS, belegeZipAdresse, RICHTUNGEN, sucheBelege } from "../../../lib/belegliste.ts";
+import { BELEG_FILTER, BELEG_SPALTEN, RICHTUNGEN } from "../../../lib/belegliste-filter.ts";
+import { BELEG_SUCHE_HOECHSTENS, belegeZipAdresse, sucheBelege } from "../../../lib/belegliste.ts";
 import { formatDateTime } from "../../../lib/format.ts";
 import { menueGruppe } from "../../../lib/menue-gruppe.ts";
 import { useTextTreffer } from "../../../lib/use-text-treffer.ts";
@@ -209,6 +210,7 @@ function DocumentsPage() {
             keinBelegCount={anzahl.keinBeleg}
             inVorlageCount={anzahl.inVorlage}
             abgelegtCount={anzahl.abgelegt}
+            rechargeCount={anzahl.weiterberechnungOffen}
             filter={status}
           />
         </FilterLeiste>

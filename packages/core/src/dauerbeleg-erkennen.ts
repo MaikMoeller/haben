@@ -169,14 +169,15 @@ export interface BestehenderDauerbeleg {
   amount: Cents;
   /** Lieferant der Vorlage und Name seines Kontakts */
   namen: readonly string[];
-  iban: string | null;
+  /** Alle bekannten IBANs seines Kontakts (bekannteIbans) */
+  ibans: readonly string[];
   recurrence: Recurrence;
   nextDate: string;
   anchorDay: number;
 }
 
 /**
- * Ob es zu der Reihe schon einen Dauerbeleg gibt: gleicher Betrag und dieselbe IBAN, ein gemeinsames Wort im Namen oder
+ * Ob es zu der Reihe schon einen Dauerbeleg gibt: gleicher Betrag und eine IBAN des Lieferanten, ein gemeinsames Wort im Namen oder
  * derselbe Termin. Der Termin zählt, weil auf dem Kontoauszug oft der Zahlungsdienstleister steht und im Dauerbeleg der
  * Lieferant. Ein doppelter Dauerbeleg wäre schlimmer als ein fehlender Vorschlag.
  */
@@ -185,7 +186,7 @@ export function dauerbelegPasstZurReihe(
   vorlage: BestehenderDauerbeleg,
 ): boolean {
   if (vorlage.amount !== reihe.amount) return false;
-  if (reihe.counterpartyIban !== null && reihe.counterpartyIban === ibanKompakt(vorlage.iban)) return true;
+  if (reihe.counterpartyIban !== null && vorlage.ibans.some((iban) => ibanKompakt(iban) === reihe.counterpartyIban)) return true;
   return gleicherName(reihe.counterpartyName, vorlage.namen) || gleicherTermin(reihe, vorlage);
 }
 

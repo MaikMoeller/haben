@@ -5,8 +5,10 @@ import { useEffect, useRef, useState } from "react";
 import { z } from "zod/mini";
 import { DocumentCancellation } from "../../../components/DocumentCancellation.tsx";
 import { type DuplikatZiel, useBelegDuplizieren } from "../../../components/BelegDuplizieren.tsx";
+import { DocumentArchive } from "../../../components/ArchiveStatus.tsx";
 import { BelegVerrechnung } from "../../../components/BelegVerrechnung.tsx";
 import { BelegVorschau } from "../../../components/BelegVorschau.tsx";
+import { BelegWeiterberechnung, useWeiterberechnen } from "../../../components/BelegWeiterberechnung.tsx";
 import { PreviewLayout, useDocumentPreview } from "../../../components/DocumentPreview.tsx";
 import { FundFormular, FundstellenAnbieter } from "../../../components/Fundstellen.tsx";
 import { IbanCheck } from "../../../components/IbanCheck.tsx";
@@ -26,6 +28,7 @@ import { DocumentForm } from "./-beleg-formular.tsx";
 import { BelegActionBar, BelegHead, type BelegHeadState } from "./-beleg-head.tsx";
 import { BelegGirocode } from "./-beleg-girocode.tsx";
 import { BelegZahlungen } from "./-beleg-zahlungen.tsx";
+import { GirocodeVorschlag } from "./-girocode-vorschlag.tsx";
 import type { Detail } from "./-beleg-vorschau.tsx";
 import { BelegWortVorschau } from "./-beleg-wort-vorschau.tsx";
 
@@ -60,6 +63,7 @@ function DocumentPage() {
   const [busy, setBusy] = useState(false);
   // „So wird gebucht“ bleibt offen, solange derselbe Beleg offen ist, auch wenn das Formular nach dem Speichern neu aufsetzt
   const [buchungOffenBei, setBuchungOffenBei] = useState<string | null>(null);
+  const weiterberechnen = useWeiterberechnen(doc.id);
   const soWirdGebucht = { offen: buchungOffenBei === doc.id, setOffen: (offen: boolean) => setBuchungOffenBei(offen ? doc.id : null) };
 
   useEffect(() => {
@@ -87,7 +91,7 @@ function DocumentPage() {
   const api = useRef<BelegFormApi>(null);
   // Die Steuersätze des Formulars, für die Feldwahl der Vorschau (#2289)
   const [saetze, setSaetze] = useState<number[]>([]);
-  const headState: BelegHeadState = { inhaber, dirty, busy, api, duplizieren };
+  const headState: BelegHeadState = { inhaber, dirty, busy, api, duplizieren, weiterberechnen: weiterberechnen.oeffnen };
 
   return (
     <>
@@ -95,16 +99,7 @@ function DocumentPage() {
       <VerlassenNachfragen geaendert={dirty} />
       <BelegHead data={data} headState={headState} preview={preview} go={go} />
       {duplizieren.hinweise}
-      <ConfirmDialog
-        open={pendingId !== null}
-        title="Ohne Speichern wechseln?"
-        confirmLabel="Ohne Speichern wechseln"
-        danger
-        onConfirm={() => pendingId && leaveTo(pendingId)}
-        onClose={() => setPendingId(null)}
-      >
-        <p>Der Beleg hat ungespeicherte Änderungen. Beim Wechsel gehen sie verloren.</p>
-      </ConfirmDialog>
+      <WechselRueckfrage id={pendingId} wechseln={leaveTo} abbrechen={() => setPendingId(null)} />
       <BelegMeldungen data={data} inhaber={inhaber} geprueft={Boolean(geprueft)} />
       {/* Fundstellen der gespeicherten Werte im PDF (#2028); nach dem Speichern oder Auslesen neu gesucht */}
       <FundstellenAnbieter
@@ -123,7 +118,14 @@ function DocumentPage() {
         >
           <FundFormular className="stack">
             {/* Offener Beleg über die Bank: GiroCode zum Überweisen, oben, damit er auf dem Handy ohne Scrollen erreichbar ist (#1967) */}
-            {data.girocode && <BelegGirocode code={data.girocode} contactId={doc.supplierContactId} />}
+            {data.girocode && (
+              <BelegGirocode
+                code={data.girocode}
+                documentId={doc.id}
+                contactId={doc.supplierContactId}
+                rechnungsIban={data.ibanCheck.art === "keine" ? null : data.ibanCheck.rechnungsIban}
+              />
+            )}
             {/* key: nach dem Auslesen oder Speichern mit den neuen Werten aufsetzen, mit Millisekunden auch in derselben Sekunde (#1824).
               Kopf und Beleg bleiben stehen, sonst lüde das PDF bei jedem Speichern neu */}
             <DocumentForm
@@ -143,7 +145,9 @@ function DocumentPage() {
               rolle={rolle}
               zahlungVonHand={data.zahlungVonHand}
             />
+            <DocumentArchive ablage={data.ablage} />
             <BelegVerrechnung documentId={doc.id} supplier={doc.supplierName} readOnly={!inhaber} />
+            <BelegWeiterberechnung data={data} inhaber={inhaber} klick={weiterberechnen.klick} />
             {/* Außerhalb des Formulars: Enter im Feld „Grund“ speichert nicht */}
             {inhaber && <DocumentCancellation data={data} />}
           </FundFormular>
@@ -151,6 +155,22 @@ function DocumentPage() {
       </FundstellenAnbieter>
       <BelegActionBar data={data} headState={headState} preview={preview} />
     </>
+  );
+}
+
+/** Rückfrage vor dem Wechsel zu einem anderen Beleg oder zur Liste (`id`), solange Änderungen nicht gespeichert sind */
+function WechselRueckfrage({ id, wechseln, abbrechen }: { id: string | null; wechseln: (id: string) => void; abbrechen: () => void }) {
+  return (
+    <ConfirmDialog
+      open={id !== null}
+      title="Ohne Speichern wechseln?"
+      confirmLabel="Ohne Speichern wechseln"
+      danger
+      onConfirm={() => id && wechseln(id)}
+      onClose={abbrechen}
+    >
+      <p>Der Beleg hat ungespeicherte Änderungen. Beim Wechsel gehen sie verloren.</p>
+    </ConfirmDialog>
   );
 }
 
@@ -173,15 +193,18 @@ function BelegMeldungen({ data, inhaber, geprueft }: { data: Detail; inhaber: bo
           </span>
         </div>
       ))}
+      {/* key: Die Meldung nach „Im Kontakt speichern“ gehört nur zu diesem Beleg */}
       <IbanCheck
+        key={`iban-${doc.id}`}
         documentId={doc.id}
         check={data.ibanCheck}
-        canDecide={inhaber && doc.lockedAt !== null}
+        lieferant={data.lieferantBank}
+        inhaber={inhaber}
         booked={doc.lockedAt !== null}
-        hasContact={doc.supplierContactId !== null}
       />
       {/* key: Beim Wechsel zu einem anderen Beleg gilt der Hinweis als mitgeladen, die Seite springt nicht */}
       <KiIbanHinweis key={doc.id} abweichung={data.kiIbanAbweichung} />
+      <GirocodeVorschlag key={`girocode-${doc.id}`} code={data.girocodeVorschlag} bank={data.kiIbanAbweichung} />
       {geprueft && doc.status === "gebucht" && (
         <div className="banner banner-ok" role="status">
           <Icon name="check" />

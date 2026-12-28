@@ -24,6 +24,7 @@ import type { DocumentInput } from "./beleg-schema.ts";
 import { DocumentError } from "./document-error.ts";
 import { uploadDocument, type Document, type DocumentAmount } from "./documents.ts";
 import { hatGespeichertePositionen, loadPositionen, positionenAusBeleg, type Belegposition } from "./positionen.ts";
+import { ohneGeloeschteAnlagen } from "./vorhandene-anlagen.ts";
 
 /*
  * Beleg duplizieren (#1295): ein neuer Entwurf mit der Kontierung eines vorhandenen Belegs, für wiederkehrende Einkäufe
@@ -162,7 +163,7 @@ export async function duplicateDocument(actor: string, id: string, file: { bytes
   const amounts = await db.select().from(schema.documentAmounts).where(eq(schema.documentAmounts.documentId, id)).orderBy(desc(schema.documentAmounts.taxRate));
   // Was sich heute am Beleg nicht mehr wählen ließe, fällt weg, statt das Duplikat abzulehnen: ein archivierter Kontakt oder
   // einer, der kein Lieferant mehr ist (wie listContactChoices), ein archiviertes oder unpassendes eigenes Konto (dann
-  // gilt das Konto der Kategorie) oder eine archivierte Kostenstelle.
+  // gilt das Konto der Kategorie), eine archivierte Kostenstelle oder eine gelöschte Anlage.
   const lieferant = original.supplierContactId ? (await getContact(original.supplierContactId))?.contact : null;
   const kontakt = lieferant?.isSupplier && !lieferant.archivedAt ? lieferant.id : null;
   const konto = async (ownAccountId: string | null, category: string | null) =>
@@ -187,7 +188,7 @@ export async function duplicateDocument(actor: string, id: string, file: { bytes
   // einen Zeitraum tragen ihre eigene, und ihre Sätze sind die Differenz
   const mitSteuer = original.currency === "EUR" && !original.abrechnung ? mitSteuerJePosition(zeilen, amounts) : { positionen: zeilen, saetze: amounts };
   const fields = duplicateFields(
-    { ...original, supplierContactId: kontakt },
+    { ...original, supplierContactId: kontakt, ...(await ohneGeloeschteAnlagen(db, original)) },
     mitSteuer.saetze,
     mitSteuer.positionen,
     abziehbarerAnteil(firmaDesBetriebs(company, betriebe), null),

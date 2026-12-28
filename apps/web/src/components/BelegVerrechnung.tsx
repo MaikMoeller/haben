@@ -7,7 +7,7 @@ import { type Notice, useAction } from "../lib/use-action.ts";
 import { useErstesFeld } from "../lib/use-erstes-feld.ts";
 import { useFokusNachSperre } from "../lib/use-fokus-nach-sperre.ts";
 import { datumFehler, useSubmitCheck } from "../lib/use-submit-check.ts";
-import { getDocumentSettlements, reverseSettlementFn } from "../server/functions/documents.ts";
+import { getDocumentSettlements, reverseSettlementFn } from "../server/functions/beleg-verrechnung.ts";
 import { BelegVerrechnenFormular, tag, type Verrechnungen, worte } from "./BelegVerrechnenFormular.tsx";
 import { DatumFeld } from "./DatumFeld.tsx";
 import { Field } from "./Field.tsx";

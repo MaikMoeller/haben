@@ -1,7 +1,7 @@
 import { issueDateBeforeLastFinalized } from "@haben/core";
 import { and, asc, desc, eq, isNotNull, notInArray, sql } from "drizzle-orm";
 import { db, schema, type Tx } from "../../db/index.ts";
-import { reportInternalError, userMessage } from "../../errors.ts";
+import { einzeln } from "./einzeln.ts";
 import { loadCompany } from "../stammdaten/index.ts";
 import { listInvoiceAttachments } from "./attachments.ts";
 import { cancelledIds } from "./cancelled-invoices.ts";
@@ -152,15 +152,6 @@ async function versandProblem(invoice: Invoice): Promise<string | null> {
   const problem = await mailProblem(invoice);
   if (problem || invoice.attachmentsInEInvoice) return problem;
   return (await listInvoiceAttachments(invoice.id)).length > 0 ? MIT_ANHAENGEN : null;
-}
-
-/** Ein Fehler bei einer Rechnung hält die übrigen nicht auf; was am Fehler nicht für Menschen ist, geht nur ins Protokoll */
-async function einzeln<T>(wobei: string, arbeit: () => Promise<T>, gescheitert: (grund: string) => T): Promise<T> {
-  try {
-    return await arbeit();
-  } catch (error) {
-    return gescheitert(userMessage(error) ?? reportInternalError(wobei, error));
-  }
 }
 
 /** Ein geprüfter Entwurf: `grund` steht dem Festschreiben entgegen, `mailGrund` nur dem Versand */

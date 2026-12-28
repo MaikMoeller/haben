@@ -383,12 +383,13 @@ export async function withCustomLayout<T>(type: LayoutDocumentType, letterhead: 
   } catch (error) {
     if (error !== abgefangen || !request) throw error;
   }
+  const { data, date, bilder } = request;
   let pdf: Uint8Array;
   try {
     const renderer = await rendererFor(layout);
     pdf = await renderer.renderPdf(
-      await customLayoutJob(layout, dataForVersion(layout.schemaVersion, request.data), eigener, await fontsForRender(q)),
-      request.date,
+      await customLayoutJob(layout, dataForVersion(layout.schemaVersion, data), { ...eigener, ...(bilder ? { bilder } : {}) }, await fontsForRender(q)),
+      date,
     );
   } catch (error) {
     throw new LayoutRenderError(

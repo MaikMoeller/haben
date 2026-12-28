@@ -8,7 +8,7 @@ import { abzugEinspielen } from "./abzug.ts";
 import { receiptJpeg } from "./belegbild.ts";
 import { kategorieFeld, nettoEintragen, positionHinzufuegen } from "./beleg-positionen.ts";
 import { eingabeNachAktion, fokusNachFehlschlag, kurzNacheinanderSpeichern } from "./felder-sperre.ts";
-import { pickOption } from "./pick-option.ts";
+import { optionList, pickOption } from "./pick-option.ts";
 import { aufgeklappt, gehe, mitServerAufrufen, warteAufHydrierung, warteAufSeite } from "./warten.ts";
 
 /**
@@ -747,6 +747,81 @@ test("Anlage: Speichern schlägt fehl, der Fokus steht danach wieder im Feld (#1
   await page.locator(".page-head").getByRole("button", { name: "Löschen", exact: true }).click();
   await bestaetigen(page, "Anlage löschen");
   await expect(page).toHaveURL(/\/anlagen(?:\?.*)?$/);
+});
+
+// Bucht einen Beleg: erst nach den Tests, die mit den Zahlen der Anlagen rechnen
+test("Beleg zu einer vorhandenen Anlage: gewählt, gespeichert, gebucht, beide Seiten verlinkt, höhere AfA (#3938)", async ({ browser }) => {
+  await go("/anlagen/neu");
+  const form = page.getByRole("region", { name: "Angaben" });
+  await form.getByLabel("Bezeichnung").fill("Kaffeeautomat");
+  await pickOption(form.getByRole("combobox", { name: "Art", exact: true }), "Sonstige Betriebs- und Geschäftsausstattung");
+  await form.getByLabel("Anschaffungsdatum").fill(`${YEAR - 1}-01-15`);
+  await form.getByLabel("Anschaffungskosten netto (€)").fill("3.000,00");
+  await form.getByLabel("Nutzungsdauer in Jahren").fill("5");
+  await form.getByLabel("Erster Tag in Haben").fill(`${YEAR}-01-01`);
+  await form.getByLabel("Restbuchwert zum Vortag (€)").fill("2.400,00");
+  await form.getByRole("button", { name: "Anlage übernehmen" }).click();
+  await page.waitForURL(/\/anlagen\/[0-9a-f-]{36}$/);
+
+  await go("/belege");
+  await page
+    .locator("input[type=file][multiple]")
+    .setInputFiles([{ name: "milchmodul.jpg", mimeType: "image/jpeg", buffer: await receiptJpeg(browser, "Automaten Beispiel GmbH") }]);
+  await expect(page.getByText("milchmodul.jpg: abgelegt.")).toBeVisible();
+  await page
+    .getByRole("link", { name: /milchmodul\.jpg/ })
+    .first()
+    .click();
+  await page.waitForURL(/belege\/[0-9a-f-]{36}$/);
+  await warteAufSeite(page);
+  await page.getByLabel("Lieferant", { exact: true }).fill("Automaten Beispiel GmbH");
+  await page.getByLabel("Belegdatum", { exact: true }).fill(`${YEAR}-03-02`);
+  await waehleKategorie(kategorieFeld(page, 1), "anlage");
+  await nettoEintragen(page, "500,00");
+  const wahl = page.getByRole("combobox", { name: "Kosten gehören zu" });
+  await expect(wahl).toHaveValue("Neues Anlagegut");
+  await wahl.fill("Kaffee");
+  await (await optionList(wahl)).getByRole("option", { name: /Kaffeeautomat/ }).click();
+  await expect(wahl).toBeFocused();
+  await expect(wahl).toHaveAccessibleDescription(/angeschafft am 15\.01\.\d{4}, 3\.000,00\s€/);
+  // Art und Abschreibung stehen mit der Anlage fest
+  await expect(page.getByLabel("Bezeichnung der Anlage")).toHaveCount(0);
+  await expect(page.getByRole("combobox", { name: "Abschreibung", exact: true })).toHaveCount(0);
+  // Aufgeteilt und wieder zusammengelegt: Der Fokus geht zur vorhandenen Anlage, nicht zum Papierkorb einer Position
+  await positionHinzufuegen(page);
+  await nettoEintragen(page, "100,00", 2);
+  await page.getByRole("button", { name: "Auf mehrere Anlagegüter aufteilen" }).click();
+  await expect(wahl).toHaveCount(2);
+  await expect(wahl.first()).toBeFocused();
+  await expect(page.getByText("Beim Buchen entsteht je neuem Anlagegut ein Eintrag")).toBeVisible();
+  expect(await axeVerstoesse(page)).toEqual([]);
+  await page.getByRole("button", { name: "Anlagegut 2 entfernen" }).click();
+  await expect(wahl).toBeFocused();
+  const gespeichert = page.waitForResponse((r) => r.url().includes("/_serverFn/") && r.request().method() === "POST");
+  await page.locator(".page-head").getByRole("button", { name: "Speichern" }).click();
+  expect(await (await gespeichert).finished()).toBeNull();
+  await page.reload();
+  await warteAufSeite(page);
+  await expect(wahl).toHaveValue("Kaffeeautomat");
+
+  await page.locator(".page-head").getByRole("button", { name: "Buchen", exact: true }).click();
+  await page.getByRole("dialog", { name: "Beleg buchen?" }).getByRole("button", { name: "Buchen", exact: true }).click();
+  // Nach dem Buchen lädt die Seite neu; vorher ist das Feld schon gesperrt
+  await expect(page.getByText("Alle Belege geprüft: Es ist keiner mehr offen.")).toBeVisible();
+  await warteAufSeite(page);
+  await expect(wahl).toBeDisabled();
+  await page.getByRole("link", { name: "Kaffeeautomat", exact: true }).click();
+  await page.waitForURL(/\/anlagen\/[0-9a-f-]{36}$/);
+  await warteAufSeite(page);
+  const plan = page.getByRole("region", { name: "Abschreibungsplan", exact: true });
+  await expect(plan).toContainText(/Anschaffungskosten zusammen 3\.600,00\s€, davon nachträglich:\s*600,00\s€/);
+  expect(await axeVerstoesse(page)).toEqual([]);
+  // (2.400 € + 600 €) auf die restlichen vier Jahre
+  await expect(plan.locator(".table-row", { hasText: new RegExp(`^${YEAR}`) })).toContainText("750,00");
+  await expect(page.getByLabel("Anschaffungskosten netto (€)")).toBeDisabled();
+  await expect(page.locator(".page-head").getByRole("button", { name: "Löschen", exact: true })).toHaveCount(0);
+  await plan.getByRole("link", { name: /^Beleg vom 02\.03\./ }).click();
+  await page.waitForURL(/belege\/[0-9a-f-]{36}$/);
 });
 
 test("Seiten mit den Daten dieses Abschnitts ohne axe-Verstöße", async () => {

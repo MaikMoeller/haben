@@ -11,6 +11,7 @@ import { totalsOf } from "./belegbuchung.ts";
 import { bookDocumentIn } from "./beleg-buchen.ts";
 import type { Document } from "./documents.ts";
 import { loadPositionen, schreibePositionen, sperreEigeneKonten } from "./positionen.ts";
+import { sperreVorhandeneAnlagen } from "./vorhandene-anlagen.ts";
 
 /*
  * Umsatzsteuer-Umrechnungskurs eines Belegs in Fremdwährung (aus documents.ts): der Monat nach kursdatumBeleg, also nach
@@ -128,6 +129,7 @@ export async function applyPublishedRates(actor: string): Promise<number> {
       // Die Positionen folgen dem neuen Euro-Netto je Satz (#1975); ihre Konten vor dem ersten Eintrag ins Audit-Log sperren
       // Ein wartender Beleg wird gleich gebucht: Bar bezahlt die Kasse vor dem ersten Schreiben sperren (siehe lockCash)
       if (doc.status === "wartend" && rate.exchangeRateSource === "ust" && doc.payment === "kasse") await lockCash(tx);
+      if (doc.status === "wartend" && rate.exchangeRateSource === "ust") await sperreVorhandeneAnlagen(tx, doc);
       const positionen = positionenZumKurs(await loadPositionen(doc.id, tx), amounts);
       await sperreEigeneKonten(tx, positionen);
       await tx.delete(schema.documentAmounts).where(eq(schema.documentAmounts.documentId, doc.id));

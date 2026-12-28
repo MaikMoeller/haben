@@ -4,10 +4,12 @@ import { lockCash } from "./cash-lock.ts";
 import type { BankDatei } from "./datei-pruefen.ts";
 import { UserError } from "../../errors.ts";
 import {
+  BAREINNAHME_BEHANDLUNGEN,
   CASH_BOOKINGS,
   cashPosting,
   formatEuro,
   invoiceCashPaymentPosting,
+  istSphaerenEinnahme,
   recordedTaxShares,
   reverseManualPosting,
   zeilenWieHeute,
@@ -22,7 +24,7 @@ import { and, eq, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
 import { withActor } from "../../db/actor.ts";
 import { openBooks, openingCash, post, reverseLinesIn } from "../buchhaltung/index.ts";
-import { schema, type Db, type Tx } from "../../db/index.ts";
+import { db, schema, type Db, type Tx } from "../../db/index.ts";
 import { gbrPartnerForPosting, gbrPartnerNumberSchema, versteuerungForYear } from "../stammdaten/index.ts";
 import { invoiceTotalsById, lockInvoice, zeilenZurRechnung } from "../rechnungen/index.ts";
 import { negatedShares } from "./settled-amounts.ts";
@@ -61,6 +63,9 @@ async function cashByDay(q: Db | Tx): Promise<Map<string, Cents>> {
   for (const o of await openingCash(q)) days.set(o.date, (days.get(o.date) ?? 0) + o.amount);
   return days;
 }
+
+/** Bestand laut Kassenbuch über alle Zeilen, wie „Bestand heute“ auf der Seite Kasse */
+export const cashBalance = async (q: Db | Tx = db): Promise<Cents> => [...(await cashByDay(q)).values()].reduce((sum, amount) => sum + amount, 0);
 
 /**
  * Warum der Bestand mit der neuen Bewegung an einem Tag ab ihrem Datum negativ würde; null = er reicht. Ohne Sperre, auch
@@ -277,8 +282,16 @@ async function cashLinesWieHeute(tx: Tx, original: CashEntry, kontenrahmen: Kont
 async function reverseBookedCashEntry(tx: Tx, original: CashEntry, date: string): Promise<CashEntry> {
   if (original.invoiceId) await lockInvoice(tx, original.invoiceId);
   if (!original.journalEntryId) throw new CashError("Zur Bareinnahme gibt es keine Buchung.");
+  // Vor der Zahlung, wie beim Aufheben im Bankabgleich (reverseAllocationIn)
+  const linked = await tx
+    .select()
+    .from(schema.writeOffs)
+    .where(and(eq(schema.writeOffs.cashEntryId, original.id), isNull(schema.writeOffs.reversesId)))
+    .for("update");
+  for (const writeOff of linked) await reverseWriteOffRow(tx, writeOff, date);
   const reversalId = crypto.randomUUID();
-  const text = `Storno Nr. ${original.number}: ${original.text}`;
+  const storno = `Storno Nr. ${original.number}:`;
+  const text = `${storno} ${original.text}`;
   const lines = await tx.select().from(schema.journalLines).where(eq(schema.journalLines.entryId, original.journalEntryId));
   const [entry] = await tx
     .select({ kontenrahmen: schema.journalEntries.kontenrahmen })
@@ -298,7 +311,8 @@ async function reverseBookedCashEntry(tx: Tx, original: CashEntry, date: string)
   }));
   const journalEntryId = await post(tx, books, {
     date,
-    description: text,
+    // Die Art vorn wie bei der Einnahme (bookCashIncome)
+    description: istSphaerenEinnahme(original.taxTreatment) ? `${storno} ${BAREINNAHME_BEHANDLUNGEN[original.taxTreatment]} · ${original.text}` : text,
     sourceType: "kasse",
     sourceId: reversalId,
     reversesId: original.journalEntryId,
@@ -321,12 +335,6 @@ async function reverseBookedCashEntry(tx: Tx, original: CashEntry, date: string)
     reversesId: original.id,
     journalEntryId,
   });
-  const linked = await tx
-    .select()
-    .from(schema.writeOffs)
-    .where(and(eq(schema.writeOffs.cashEntryId, original.id), isNull(schema.writeOffs.reversesId)))
-    .for("update");
-  for (const writeOff of linked) await reverseWriteOffRow(tx, writeOff, date);
   return row!;
 }
 

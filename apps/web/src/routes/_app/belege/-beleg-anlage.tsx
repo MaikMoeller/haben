@@ -17,12 +17,13 @@ import {
   positionenDerAnlage,
 } from "./-beleg-anlagen.ts";
 import type { PositionState } from "./-beleg-positionen.ts";
+import { VorhandeneAnlage } from "./-beleg-anlage-vorhanden.tsx";
 import { mitWaehrung, positionsNummern } from "./-beleg-positionen-zellen.tsx";
 import type { DocumentFormState } from "./-beleg-zustand.ts";
 import type { Detail } from "./-beleg-vorschau.tsx";
 
-/** Bezeichnung des ersten Anlageguts, für den Fokus nach Aufteilen und Entfernen */
-const ersterName = () => document.querySelector<HTMLElement>("[data-anlage-name]");
+/** Erstes Feld des ersten Anlageguts, für den Fokus nach Aufteilen und Entfernen: seine Bezeichnung oder die vorhandene Anlage */
+const ersterName = () => document.querySelector<HTMLElement>("[data-anlage-name], .anlage-vorhanden input");
 
 const uebernehmen = (f: DocumentFormState, stand: AnlagenStand) => {
   f.setAnlagen(stand.anlagen);
@@ -47,6 +48,7 @@ export function AnlageFelder({ f, data }: { f: DocumentFormState; data: Detail }
   const mehrere = anlagen.length > 1;
   const aufteilbar = !f.readOnly && !mehrere && positionenDerAnlage(anlagen[0]!, anlagen, positionen).length > 1;
   const nurEine = nurEinAnlagegut(f);
+  const neue = anlagen.some((a) => !a.assetId);
   const aufteilen = () => {
     uebernehmen(f, jePositionEineAnlage(anlagen, positionen));
     // Der Knopf verschwindet; weiter geht es beim ersten Anlagegut
@@ -68,18 +70,25 @@ export function AnlageFelder({ f, data }: { f: DocumentFormState; data: Detail }
           </button>
         </div>
       )}
-      <p className="small muted" style={{ margin: 0 }}>
-        {mehrere && nurEine
-          ? `${nurEine} bucht Haben nur ein Anlagegut. Entferne die übrigen. Beim Buchen entsteht es im `
-          : mehrere
-            ? "Beim Buchen entsteht je Anlagegut ein Eintrag im "
-            : aufteilbar && nurEine
-              ? `${nurEine} bucht Haben alle Positionen als ein Anlagegut. Beim Buchen entsteht es im `
-              : "Beim Buchen entsteht die Anlage im "}
-        <Link to="/anlagen">Anlagenverzeichnis</Link>, abgeschrieben wird ab dem Belegdatum. Degressiv gilt der Höchstsatz. Satz und Erinnerungswert änderst du
-        bis zur ersten AfA an der Anlage.
-        {!mehrere && !aufteilbar && !f.readOnly && !nurEine && " Stehen mehrere Anlagegüter auf der Rechnung, erfasse je Gerät eine Position."}
-      </p>
+      {!neue && mehrere && nurEine && (
+        <p className="small muted" style={{ margin: 0 }}>
+          {nurEine} bucht Haben nur ein Anlagegut. Entferne die übrigen.
+        </p>
+      )}
+      {neue && (
+        <p className="small muted" style={{ margin: 0 }}>
+          {mehrere && nurEine
+            ? `${nurEine} bucht Haben nur ein Anlagegut. Entferne die übrigen. Beim Buchen entsteht es im `
+            : mehrere
+              ? `Beim Buchen entsteht je ${anlagen.some((a) => a.assetId) ? "neuem " : ""}Anlagegut ein Eintrag im `
+              : aufteilbar && nurEine
+                ? `${nurEine} bucht Haben alle Positionen als ein Anlagegut. Beim Buchen entsteht es im `
+                : "Beim Buchen entsteht die Anlage im "}
+          <Link to="/anlagen">Anlagenverzeichnis</Link>, abgeschrieben wird ab dem Belegdatum. Degressiv gilt der Höchstsatz. Satz und Erinnerungswert änderst
+          du bis zur ersten AfA an der Anlage.
+          {!mehrere && !aufteilbar && !f.readOnly && !nurEine && " Stehen mehrere Anlagegüter auf der Rechnung, erfasse je Gerät eine Position."}
+        </p>
+      )}
     </>
   );
 }
@@ -113,7 +122,7 @@ function AnlageGruppe({ f, data, anlage, nummer }: { f: DocumentFormState; data:
   );
 }
 
-/** Bezeichnung, Art, Abschreibung und Nutzungsdauer einer Anlage; Vorschläge laut AfA-Tabelle */
+/** Eine vorhandene Anlage oder die Angaben zu einer neuen */
 function Angaben({
   f,
   data,
@@ -127,6 +136,29 @@ function Angaben({
   platzhalter?: string;
 }) {
   const aendern = (patch: Partial<Omit<AnlageAngabe, "key">>) => f.touch(f.setAnlagen)(anlageAendern(f.anlagen, anlage.key, patch));
+  return (
+    <>
+      <VorhandeneAnlage anlage={anlage} vorhandene={data.vorhandeneAnlagen} readOnly={f.readOnly} gebucht={f.locked} onChange={aendern} />
+      {/* Bezeichnung, Art und Abschreibung einer vorhandenen Anlage stehen fest */}
+      {!anlage.assetId && <NeueAnlage f={f} data={data} anlage={anlage} platzhalter={platzhalter} aendern={aendern} />}
+    </>
+  );
+}
+
+/** Bezeichnung, Art, Abschreibung und Nutzungsdauer einer Anlage; Vorschläge laut AfA-Tabelle */
+function NeueAnlage({
+  f,
+  data,
+  anlage,
+  platzhalter,
+  aendern,
+}: {
+  f: DocumentFormState;
+  data: Detail;
+  anlage: AnlageAngabe;
+  platzhalter: string;
+  aendern: (patch: Partial<Omit<AnlageAngabe, "key">>) => void;
+}) {
   return (
     <>
       <Field label="Bezeichnung der Anlage" style={{ gridColumn: "1 / -1" }}>

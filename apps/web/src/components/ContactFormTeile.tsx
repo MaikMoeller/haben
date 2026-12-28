@@ -4,6 +4,7 @@ import type { ContactInput } from "../server/modules/stammdaten/index.ts";
 import { Field } from "./Field.tsx";
 import { IbanInput } from "./IbanInput.tsx";
 import { ContactKommunikation } from "./ContactKommunikation.tsx";
+import { ContactKundenart } from "./ContactKundenart.tsx";
 import { ContactTagsField } from "./ContactTagsField.tsx";
 import type { KommunikationEintrag } from "@haben/core";
 
@@ -11,7 +12,7 @@ import type { KommunikationEintrag } from "@haben/core";
 
 export interface IbanSuggestion {
   iban: string;
-  source: "e-rechnung" | "ki";
+  source: "e-rechnung" | "ki" | "girocode";
   /** Textausschnitt des Belegs, in dem die IBAN steht (KI-Auslesung) */
   fundstelle: string | null;
   /** Prüfziffer nach ISO 13616 stimmt */
@@ -20,7 +21,7 @@ export interface IbanSuggestion {
 
 export type Kontaktrollen = Required<Pick<ContactInput, "isCustomer" | "isSupplier">>;
 
-/** Abschnitt „Allgemein“: Name, Rolle, Kontaktwege und Nummern; isNew: beim Anlegen nennt das Feld Kundennummer die voraussichtlich nächste (nextNumber) */
+/** Abschnitt „Allgemein“: Name, Rolle, Kundenart, Kontaktwege und Nummern; isNew: beim Anlegen nennt das Feld Kundennummer die voraussichtlich nächste (nextNumber) */
 export function ContactBasics({
   initial,
   isNew,
@@ -29,6 +30,7 @@ export function ContactBasics({
   onKommunikation,
   rollen,
   onRollen,
+  onGeaendert,
   tags,
 }: {
   initial: ContactInput;
@@ -39,6 +41,8 @@ export function ContactBasics({
   /** Gewählte Rollen; die Seite hält sie, weil die DATEV-Personenkonten ihnen folgen (#1439) */
   rollen: Kontaktrollen;
   onRollen: (rollen: Kontaktrollen) => void;
+  /** Eine Änderung ohne `input`-Ereignis, hier an der Kundenart: zählt für „Ohne Speichern verlassen?“ (#2550) */
+  onGeaendert: () => void;
   /** Feld „Tags“ (#2377); ohne, etwa im Dialog aus einem Beleg, fehlt es und die Tags bleiben, wie sie sind */
   tags?: ComponentProps<typeof ContactTagsField> | undefined;
 }) {
@@ -92,6 +96,7 @@ export function ContactBasics({
           </span>
         </div>
       </fieldset>
+      <ContactKundenart istKunde={rollen.isCustomer} initial={initial.kundenart ?? "ungeklaert"} onGeaendert={onGeaendert} />
       {tags && <ContactTagsField {...tags} />}
       <ContactKommunikation value={kommunikation} onChange={onKommunikation} />
       <div className="form-row cols-2">
@@ -115,27 +120,21 @@ export function ContactBasics({
   );
 }
 
+type IbanEingabe = { value: string; onChange: (iban: string) => void; suggestion: IbanSuggestion | null };
+
 /** Abschnitt „Steuer und Zahlung“: USt-IdNr. (gehört dem Formular, für den Hinweis auf gleiche Nummern) und IBAN samt Vorschlag vom Beleg */
 export function ContactTax({
   ustId,
   onUstId,
   iban,
-  onIban,
   error,
-  ibanSuggestion,
 }: {
   ustId: string;
   onUstId: (ustId: string) => void;
-  iban: string;
-  onIban: (iban: string) => void;
+  /** null: Die IBANs stehen in der Karte „Bankverbindungen“ (#915) */
+  iban: IbanEingabe | null;
   error: (name: "ustId" | "iban") => string | undefined;
-  ibanSuggestion: IbanSuggestion | null;
 }) {
-  const ibanInput = useRef<HTMLInputElement>(null);
-  const takeIban = (iban: string) => {
-    onIban(gruppierteIban(iban));
-    ibanInput.current?.focus();
-  };
   return (
     <section className="form-section" aria-labelledby="contact-tax">
       <h2 id="contact-tax">Steuer und Zahlung</h2>
@@ -156,26 +155,44 @@ export function ContactTax({
             />
           )}
         </Field>
-        <div className="stack" style={{ gap: 4 }}>
-          <Field label="IBAN" error={error("iban")} describedBy={ibanSuggestion ? "iban-suggestion" : undefined}>
-            {(control) => (
-              <IbanInput
-                {...control}
-                ref={ibanInput}
-                name="iban"
-                value={iban}
-                onChange={onIban}
-                placeholder="DE00 0000 0000 0000 0000 00"
-                className="mono"
-                spellCheck={false}
-                autoCapitalize="off"
-              />
-            )}
-          </Field>
-          {ibanSuggestion && <IbanSuggestionHint suggestion={ibanSuggestion} onTake={() => takeIban(ibanSuggestion.iban)} />}
-        </div>
+        {iban ? (
+          <IbanFeld iban={iban} error={error("iban")} />
+        ) : (
+          <p className="small muted" style={{ margin: 0, alignSelf: "center" }}>
+            IBANs stehen unter <a href="#bankverbindungen-heading">Bankverbindungen</a>.
+          </p>
+        )}
       </div>
     </section>
+  );
+}
+
+function IbanFeld({ iban, error }: { iban: IbanEingabe; error: string | undefined }) {
+  const input = useRef<HTMLInputElement>(null);
+  const { value, onChange, suggestion } = iban;
+  const uebernehmen = (vorschlag: string) => {
+    onChange(gruppierteIban(vorschlag));
+    input.current?.focus();
+  };
+  return (
+    <div className="stack" style={{ gap: 4 }}>
+      <Field label="IBAN" error={error} describedBy={suggestion ? "iban-suggestion" : undefined}>
+        {(control) => (
+          <IbanInput
+            {...control}
+            ref={input}
+            name="iban"
+            value={value}
+            onChange={onChange}
+            placeholder="DE00 0000 0000 0000 0000 00"
+            className="mono"
+            spellCheck={false}
+            autoCapitalize="off"
+          />
+        )}
+      </Field>
+      {suggestion && <IbanSuggestionHint suggestion={suggestion} onTake={() => uebernehmen(suggestion.iban)} />}
+    </div>
   );
 }
 
@@ -206,7 +223,7 @@ function IbanSuggestionHint({ suggestion, onTake }: { suggestion: IbanSuggestion
   return (
     <div id="iban-suggestion" className="small muted" style={{ overflowWrap: "anywhere" }}>
       Vorschlag vom Beleg: <span className="mono">{suggestion.iban.replace(/(.{4})/g, "$1 ").trim()}</span>,{" "}
-      {suggestion.source === "e-rechnung" ? "aus der E-Rechnung (BT-84)" : "aus der KI-Auslesung"}
+      {suggestion.source === "e-rechnung" ? "aus der E-Rechnung (BT-84)" : suggestion.source === "girocode" ? "aus dem GiroCode" : "aus der KI-Auslesung"}
       {suggestion.fundstelle && <> („{suggestion.fundstelle}“)</>}.{" "}
       {suggestion.valid ? "Prüfziffer stimmt." : <strong style={{ color: "var(--danger-ink)" }}>Prüfziffer stimmt nicht.</strong>} Prüfe die IBAN beim
       Lieferanten, bevor du sie übernimmst.{" "}

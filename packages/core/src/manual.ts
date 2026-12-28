@@ -3,6 +3,7 @@ import { LOHN_KONTEN } from "./lohn-buchung.ts";
 import type { Cents } from "./money.ts";
 import { gleichgestellteKonten, heutigesKonto } from "./kontenaenderungen.ts";
 import { bankSachkonten, istBankSachkonto } from "./bank-sachkonto.ts";
+import { type OwnAccountParent, resolveOwnAccount } from "./elternkonto.ts";
 import { ACCOUNTS, EXPENSE_CATEGORIES, paymentProviderAccount, type Kontenrahmen, type PostingLine } from "./posting.ts";
 import { isKapitalgesellschaft, type Rechtsform } from "./rechtsform.ts";
 import { bilanziert, type Gewinnermittlungsart } from "./gewinnermittlung.ts";
@@ -229,12 +230,18 @@ export function manualPostingFindings(
   gewinnermittlung: Gewinnermittlungsart = bilanziert(rechtsform) ? "bilanz" : "euer",
   /** Ob eine Kreditkarte auf die Kreditkartenabrechnung bucht (#2615): Dann führt „Bank“ das Konto, sonst bleibt es frei */
   karteAufAbrechnung = false,
+  /** Eigene Konten (#1281): Eins unter einem Erlöskonto führt dasselbe Nebenbuch wie dieses */
+  eigene: ReadonlyMap<string, OwnAccountParent> = new Map(),
 ): ManualFinding[] {
   const findings: ManualFinding[] = [];
   if (lines.length < 2) findings.push({ text: "Mindestens zwei Zeilen, eine im Soll und eine im Haben" });
   if (lines.length > MANUAL_MAX_LINES) findings.push({ text: `Höchstens ${MANUAL_MAX_LINES} Zeilen` });
   const managed = ledgerManagedAccounts(kontenrahmen);
   if (karteAufAbrechnung) managed.set(ACCOUNTS[kontenrahmen].kreditkartenabrechnung, "Bank (Kreditkarte)");
+  for (const konto of eigene.keys()) {
+    const nebenbuch = managed.get(resolveOwnAccount(kontenrahmen, konto, eigene));
+    if (nebenbuch) managed.set(konto, nebenbuch);
+  }
   const opening = kind === "eroeffnung" ? openingAccounts(kontenrahmen) : new Set<string>();
   for (const [row, line] of lines.entries()) {
     const konto = accountFinding(line, kontenrahmen, rechtsform, kind, managed, opening);
@@ -269,8 +276,9 @@ export function manualPostingIssues(
   kind: ManualKind = "umbuchung",
   gewinnermittlung: Gewinnermittlungsart = bilanziert(rechtsform) ? "bilanz" : "euer",
   karteAufAbrechnung = false,
+  eigene?: ReadonlyMap<string, OwnAccountParent>,
 ): string[] {
-  return manualFindingTexts(manualPostingFindings(lines, kontenrahmen, rechtsform, kind, gewinnermittlung, karteAufAbrechnung));
+  return manualFindingTexts(manualPostingFindings(lines, kontenrahmen, rechtsform, kind, gewinnermittlung, karteAufAbrechnung, eigene));
 }
 
 /** Buchungszeilen einer geprüften manuellen Buchung ohne Steuerschlüssel; mit Steuerschlüssel siehe freieBuchungPosting */

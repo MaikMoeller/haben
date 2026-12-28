@@ -8,7 +8,7 @@ describe("ublXml", () => {
   // Ein Feld ohne Platz in der Reihenfolge des Schemas fiele sonst still aus dem XML
   it("lehnt ein Feld ab, das keinen Platz in der Reihenfolge hat", () => {
     const invoice = toEInvoiceData(sampleDocument({ format: "xrechnung-ubl" }));
-    expect(() => ublXml({ ...invoice, "cbc:AccountingCost": "4711" } as Invoice)).toThrow("UBL: cbc:AccountingCost in Invoice has no slot in element order");
+    expect(() => ublXml({ ...invoice, "cbc:Unbekannt": "4711" } as Invoice)).toThrow("UBL: cbc:Unbekannt in Invoice has no slot in element order");
     const party = invoice["cac:AccountingSupplierParty"]["cac:Party"];
     const withPartyName = { ...invoice, "cac:AccountingSupplierParty": { "cac:Party": { ...party, "cac:PartyName": { "cbc:Name": "X" } } } };
     expect(() => ublXml(withPartyName as Invoice)).toThrow("UBL: cac:PartyName in cac:Party has no slot in element order");

@@ -40,6 +40,7 @@ const vertippt = {
   disposalWithdrawal: null,
   privateUse: null,
   specialDepreciation: [],
+  additions: [],
   note: "",
 };
 

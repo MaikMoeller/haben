@@ -82,6 +82,7 @@ describe("antwortenAus", () => {
         dauerbelege: true,
         ueberweisungen: true,
         pauschalen: true,
+        fahrtenbuch: true,
         elsterhinweise: true,
       },
     });

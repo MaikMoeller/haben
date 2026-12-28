@@ -299,7 +299,7 @@ async function neutralizationsFile(
   };
 }
 
-/** bank/ausbuchungen.csv: Ausbuchungen des Jahres (Skonto, Forderungsausfall, erhaltenes Skonto) nach Datum; null ohne Ausbuchung */
+/** bank/ausbuchungen.csv: Ausbuchungen des Jahres (Skonto, Forderungsausfall, erhaltenes Skonto, Nachlass eines Dritten, Kursdifferenz) nach Datum; null ohne Ausbuchung */
 async function writeOffsFile(year: number, invoiceNumbers: Map<string, string | null>, documentPaths: Map<string, string>): Promise<ArchiveFile | null> {
   const writeOffs = await db
     .select({ writeOff: schema.writeOffs, cashNumber: schema.cashEntries.number })

@@ -133,6 +133,29 @@ describe.skipIf(!testDatabaseUrl)("Abrufprotokoll (Postgres)", () => {
     expect(row).toMatchObject({ ergebnis: "fehler", meldung: "kaputt" });
   });
 
+  it("nennt die Konten, die ein Lauf nicht geholt hat, auch nach einer Ausnahme; ein gelungener nennt keine (#4221)", async () => {
+    const konten = [
+      { kontoId: "a", kontoName: "Geschäftskonto" },
+      { kontoId: "b", kontoName: "Rücklagen" },
+    ];
+    const geholt = { art: "konto" as const, ...konten[0]!, von: null, bis: null, neu: 1 };
+    const stamm = { anbieter: "bank" as const, verbindungId: VERBINDUNG, verbindungName: "Testbank", ausloeser: "hand" as const, konten };
+    for (const ergebnis of ["teilweise", "ok"] as const) {
+      await protokoll.mitAbrufprotokoll(
+        "test-user",
+        stamm,
+        async () => 1,
+        () => ({ ergebnis, bezug: [geholt] }),
+      );
+    }
+    const kaputt = async () => {
+      throw new Error("Netz weg");
+    };
+    await expect(protokoll.mitAbrufprotokoll("test-user", stamm, kaputt, () => ({ ergebnis: "ok" }))).rejects.toThrow("Netz weg");
+    const offen = konten.map((k) => ({ art: "konto_offen", ...k }));
+    expect((await sql`select bezug from abruf_laeufe order by id`).map((l) => l.bezug)).toEqual([[geholt, offen[1]], [geholt], offen]);
+  });
+
   it("bereinigt typische Schlüssel und kürzt lange Texte", () => {
     expect(protokoll.bereinigeMeldung("Bearer abcdefghij")).toBe("Bearer [entfernt]");
     expect(protokoll.bereinigeMeldung("api_key=sk_live_12345678")).toContain("[entfernt]");

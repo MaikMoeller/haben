@@ -1,6 +1,7 @@
 import { type Cents, discountedLineAmount, discountLabel, parseDiscount, parseEuro, type PriceMode } from "@haben/core";
 import type { ArticleOption } from "../components/ArticleCombobox.tsx";
-import { articleTexts, type LineState, lineWithArticle, sameText } from "./editor-lines.ts";
+import { lineWithArticle } from "./artikel-position.ts";
+import { articleTexts, type LineState, sameText } from "./editor-lines.ts";
 
 // Artikel in der Vorlage einer wiederkehrenden Rechnung (#3826): wie in Rechnung und Auftragsbestätigung, nur ohne Positionsrabatt
 

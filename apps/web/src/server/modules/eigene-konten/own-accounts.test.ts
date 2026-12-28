@@ -50,6 +50,28 @@ describe.skipIf(!testDatabaseUrl)("Eigene Sachkonten (Postgres, #270)", () => {
     expect(await konten.loadOwnAccountParents("SKR04")).toEqual(new Map([["6741", "ausgangsfrachten"]]));
   });
 
+  it.each([
+    ["SKR03", "8410", "8605", "8302"],
+    ["SKR04", "4410", "4831", "4302"],
+  ] as const)("%s: legt Erlöskonten unter ihrem Elternkonto an (#1281)", async (kontenrahmen, erloes19, ertrag, erloes7) => {
+    await sql`update company set kontenrahmen = ${kontenrahmen}`;
+    await konten.createOwnAccount(actor, konto({ account: erloes19, name: "Erlöse Workshops", parentCategory: "erloese19" }));
+    await konten.createOwnAccount(actor, konto({ account: ertrag, name: "Provisionen", parentCategory: "sonstigeErtraege" }));
+    await expect(konten.createOwnAccount(actor, konto({ account: erloes7, parentCategory: "erloese19" }))).rejects.toThrow(/Unter „Erlöse 19 % USt“ passen/);
+    const { accounts, parents } = await konten.ownAccountsOverview();
+    expect(accounts.map((a) => [a.account, a.parentLabel])).toEqual([
+      [erloes19, "Erlöse 19 % USt"],
+      [ertrag, "Sonstige betriebliche Erträge"],
+    ]);
+    expect(parents.filter((p) => p.ertrag).map((p) => p.value)).toEqual([
+      "erloese19",
+      "erloese7",
+      "erloeseSteuerfrei",
+      "erloeseKleinunternehmer",
+      "sonstigeErtraege",
+    ]);
+  });
+
   it("legt im SKR04 Konten der Klasse 6 an", async () => {
     await sql`update company set kontenrahmen = 'SKR04'`;
     await konten.createOwnAccount(actor, konto({ account: "6999" }));

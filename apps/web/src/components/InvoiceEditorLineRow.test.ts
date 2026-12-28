@@ -100,4 +100,13 @@ describe("Position im Editor", () => {
     expect(html).toContain("4.800,00\u00a0CHF");
     expect(html).toContain('aria-label="Einzelpreis netto Position 1 in CHF"');
   });
+
+  it("Kaution (#1664): Kennzeichen, 0 % fest, kein Rabatt, und der Betrag ohne Umsatzsteuer", () => {
+    const html = render({ kaution: true, unitPrice: "200" });
+    expect(html).toContain("Kaution");
+    expect(html).toContain("ohne Umsatzsteuer");
+    expect(html).toMatch(/<input[^>]*disabled[^>]*aria-label="Rabatt Position 1, Prozent oder Betrag"/);
+    expect(html).not.toContain("19 %");
+    expect(render({})).not.toContain("Kaution");
+  });
 });

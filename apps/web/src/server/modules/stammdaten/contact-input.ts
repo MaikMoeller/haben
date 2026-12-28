@@ -5,6 +5,7 @@ import {
   normalizeTelefon,
   personenkontoProblem,
   E_INVOICE_EXEMPTIONS,
+  KUNDENART_KEYS,
   KEINE_KONTAKT_VORGABE,
   KEINE_KONTAKT_VORGABE_GRUND,
   keineKontaktVorgabe,
@@ -20,6 +21,7 @@ import {
 } from "@haben/core";
 import { z } from "zod";
 import { kommunikationSchema } from "./kommunikation.ts";
+import { kontaktBankverbindungenSchema } from "./kontakt-bankverbindungen.ts";
 import { lieferanschriftenSchema } from "./lieferanschriften.ts";
 
 function personenkonto(rolle: PersonenkontoRolle) {
@@ -75,13 +77,24 @@ export const contactSchema = z.object({
       .trim()
       .regex(/^[A-Z]{2}[0-9A-Z+*.]{2,12}$/, "USt-IdNr. hat die Form DE123456789"),
   ]),
-  iban: z.union([
-    z.literal(""),
-    z
-      .string()
-      .trim()
-      .regex(/^[A-Z]{2}\d{2}[A-Z0-9]{11,30}$/, "IBAN ohne Leerzeichen"),
-  ]),
+  /** Bevorzugte Bankverbindung; fehlt = unverändert, neu = keine */
+  iban: z
+    .optional(
+      z.union([
+        z.literal(""),
+        z
+          .string()
+          .trim()
+          .regex(/^[A-Z]{2}\d{2}[A-Z0-9]{11,30}$/, "IBAN ohne Leerzeichen"),
+      ]),
+    )
+    .describe(
+      "Bevorzugte IBAN: An sie überweist Haben. Eine noch nicht hinterlegte ersetzt die bevorzugte Bankverbindung, eine hinterlegte aktive wird die bevorzugte; fehlt: unverändert. Neben bankverbindungen muss sie deren bevorzugte nennen",
+    ),
+  /** Alle Bankverbindungen (#915); fehlt = unverändert */
+  bankverbindungen: z
+    .optional(kontaktBankverbindungenSchema)
+    .describe("Alle Bankverbindungen des Kontakts, genau eine aktive mit bevorzugt: true; ersetzt die bisherige Liste, fehlt: unverändert"),
   leitwegId: z.string().trim().max(46, "Leitweg-ID: höchstens 46 Zeichen"),
   /** Unsere Lieferantennummer beim Kunden (#711), im XML Verkäuferkennung BT-29; fehlt = leer */
   unsereLieferantennummer: z.string().trim().max(40, "Unsere Lieferantennummer: höchstens 40 Zeichen").default(""),
@@ -117,6 +130,10 @@ export const contactSchema = z.object({
     .describe(
       "Sammelkontakt nur für Kunden: Rechnungen an Privatkunden ohne USt-IdNr., die ein Fremdsystem mit dieser contactId einliefert, gelten bei „Alle eindeutigen übernehmen“ als eindeutig; fehlt: unverändert",
     ),
+  /** Privatperson oder Rechtsform (#781), fehlt = unverändert, beim Anlegen „ungeklaert“ */
+  kundenart: z
+    .optional(z.enum(KUNDENART_KEYS))
+    .describe("Kundenart: Privatperson oder Rechtsform, ungeklaert = noch nicht eingeordnet; Haben leitet sie nie ab, fehlt: unverändert"),
   /** DATEV-Personenkonten (#327); null = keins, fehlt = unverändert */
   debitorNr: personenkonto("debitor"),
   kreditorNr: personenkonto("kreditor"),
@@ -143,6 +160,10 @@ export const contactSchema = z.object({
     .describe(
       "Warum dieser Lieferant Rechnungen ohne E-Rechnung schicken darf: uebergang_2027 (Übergangsregel, nur 2027) oder kleinunternehmer; null: nichts vermerkt, fehlt: unverändert",
     ),
+  /** Zahlungserinnerungen vorbereiten (#4064); gesendet wird erst nach der Freigabe in Haben; fehlt = unverändert */
+  paymentReminders: z
+    .optional(z.boolean())
+    .describe("Zahlungserinnerungen zu überfälligen Rechnungen dieses Kunden vorbereiten; gesendet wird erst nach der Freigabe in Haben. Fehlt: unverändert"),
   /** Bankverbindung für neue Rechnungen und Angebote (#1887); null = Standard, fehlt = unverändert */
   bankverbindungId: z.optional(z.nullable(z.uuid())),
   /** Markenprofil für neue Rechnungen und Angebote (#245); null = Standardprofil, fehlt = unverändert */

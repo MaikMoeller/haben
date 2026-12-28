@@ -6,7 +6,7 @@ import { useAction } from "../lib/use-action.ts";
 import { useErstesFeld } from "../lib/use-erstes-feld.ts";
 import { useFokusNachSperre } from "../lib/use-fokus-nach-sperre.ts";
 import { datumFehler, useSubmitCheck } from "../lib/use-submit-check.ts";
-import { type getDocumentSettlements, settleDocumentsFn, settleWithTopUpFn } from "../server/functions/documents.ts";
+import { type getDocumentSettlements, settleDocumentsFn, settleWithTopUpFn } from "../server/functions/beleg-verrechnung.ts";
 import { DatumFeld } from "./DatumFeld.tsx";
 import { Field } from "./Field.tsx";
 import { NoticeBanner } from "./NoticeBanner.tsx";

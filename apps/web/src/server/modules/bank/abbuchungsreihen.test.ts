@@ -198,6 +198,18 @@ describe.skipIf(!testDatabaseUrl)("Regelmäßige Abbuchungen (Postgres)", () => 
     expect(await bank.dauerbelegReihen(HEUTE)).toEqual([]);
   });
 
+  it("vergleicht mit jeder aktiven Bankverbindung des Kontakts, nicht mit einer deaktivierten (#915)", async () => {
+    await abo();
+    const verbindung = (iban: string, rest: object) => ({ iban, bic: "", kontoinhaber: "", bezeichnung: "", bevorzugt: false, aktiv: true, ...rest });
+    const liste = (rest: object) => JSON.stringify([verbindung(IBAN_KONTO, { bevorzugt: true }), verbindung(IBAN_ABO, rest)]);
+    const [kontakt] = await sql<{ id: string }[]>`
+      insert into contacts (name, iban, bankverbindungen, is_supplier) values ('Zeitdienst', ${IBAN_KONTO}, ${liste({})}::text::jsonb, true) returning id`;
+    await dauerbeleg({ name: "Zeitdienst", contactId: kontakt!.id, termin: "2027-01-20" });
+    expect(await bank.dauerbelegReihen(HEUTE)).toEqual([]);
+    await sql`update contacts set bankverbindungen = ${liste({ aktiv: false })}::text::jsonb where id = ${kontakt!.id}`;
+    expect(await bank.dauerbelegReihen(HEUTE)).toHaveLength(1);
+  });
+
   it("erkennt den Dauerbeleg am Termin, wenn die Bank den Zahlungsdienstleister nennt", async () => {
     const [id] = await abo({ name: "ADYEN N.V." });
     await dauerbeleg({ name: "Übersetzer SE" });

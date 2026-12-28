@@ -4,6 +4,7 @@ import { UserError } from "../errors.ts";
 import { formDateien } from "../teil-upload.ts";
 import { authMiddleware, verkaufMiddleware } from "../middleware.ts";
 import { draftVersionSchema } from "./schemas.ts";
+import { deliverSoon } from "../modules/ablage/index.ts";
 import { MAX_DOCUMENT_SIZE } from "../modules/belege/index.ts";
 import {
   addInvoiceAttachment,
@@ -114,6 +115,8 @@ export const uploadInvoiceAttachments = createServerFn({ method: "POST" })
         results.push({ filename: file.name, error: error.message });
       }
     }
+    // An eine festgeschriebene Rechnung nachgereicht geht der Anhang gleich ins Dokumentenarchiv (#1859)
+    if (data.kind === "rechnung") deliverSoon();
     return { results, version };
   });
 

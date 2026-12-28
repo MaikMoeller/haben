@@ -14,7 +14,7 @@ import {
   type BwaNachweisPosten,
 } from "@haben/core";
 import { formatDate } from "./format.ts";
-import { renderLohnPdf } from "./pdf.ts";
+import { renderBlattPdf } from "./pdf.ts";
 
 /*
  * BWA als PDF/A-3b (#1635), quer auf A4: Kopf mit den Angaben aus bwaKopf, Kennzahlen, die Tabelle wie auf der Seite, ab einer
@@ -84,5 +84,5 @@ export function bwaPdfData(e: BwaExport) {
 }
 
 export function buildBwaPdf(e: BwaExport): Uint8Array {
-  return renderLohnPdf("bwa.typ", bwaPdfData(e), e.stand, "BWA", {});
+  return renderBlattPdf("bwa.typ", bwaPdfData(e), e.stand, "BWA", {});
 }

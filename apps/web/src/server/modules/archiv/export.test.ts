@@ -70,6 +70,8 @@ describe.skipIf(!testDatabaseUrl)("Jahresarchiv (Postgres)", () => {
       defaultFormat: null,
       tags: ["Stammkunde", "Hamburg"],
     });
+    const lieferant = { strasse: "Papierweg 1", plz: "24103", ort: "Kiel", land: "DE", ustId: "", iban: "", leitwegId: "", defaultFormat: null };
+    await contacts.createContact(actor, { ...lieferant, kundennummer: "", name: "Papierlieferant Beispiel", isCustomer: false, isSupplier: true });
     const finalize = async (issueDate: string, description: string) => {
       const draft = await invoices.createDraft(actor, {
         contactId: contact.id,
@@ -265,8 +267,10 @@ describe.skipIf(!testDatabaseUrl)("Jahresarchiv (Postgres)", () => {
         "bank/zuordnungen.csv",
         "bank/importe.csv",
         "stammdaten/kontakte.csv",
+        "stammdaten/kontakt-bankverbindungen.csv",
         "stammdaten/kontakt-versionen.csv",
         "stammdaten/bankkonten.csv",
+        "stammdaten/kostenstellen.csv",
         "stammdaten/firma.json",
         "protokoll/audit.csv",
         "protokoll/pruefwert.txt",
@@ -335,12 +339,18 @@ describe.skipIf(!testDatabaseUrl)("Jahresarchiv (Postgres)", () => {
 
     expect(text(files["bank/importe.csv"])).toContain(";dkb.csv;");
     expect(text(files["stammdaten/kontakte.csv"])).toContain("10001;Nordwerk Software GmbH;;Hafenstraße 5;");
-    // Tags (#2377) von A bis Z mit Komma getrennt, als letzte Spalte: Wer nach Spaltenposition liest, behält seine Werte
+    // Alle Bankverbindungen (#915), kontakte.csv nennt nur die bevorzugte
+    expect(text(files["stammdaten/kontakt-bankverbindungen.csv"])).toMatch(
+      /Kontakt;IBAN;BIC;Kontoinhaber;Bezeichnung;Bevorzugt;Aktiv;Kontakt-ID\r\n[^;]+;[A-Z]{2}\d+;;;;ja;ja;/,
+    );
+    // Tags (#2377) von A bis Z mit Komma getrennt und die Kundenart (#781) stehen hinten: Wer nach Spaltenposition liest, behält seine Werte
     const [kopf, ...kontakte] = text(files["stammdaten/kontakte.csv"]).trimEnd().split("\r\n");
     expect(kopf).toBe(
-      "\uFEFFKundennummer;Name;Adresszusatz;Straße;PLZ;Ort;Land;E-Mail;Telefon;USt-IdNr.;IBAN;Leitweg-ID;Rechnungsformat;Version;Archiviert;Angelegt;Geändert;ID;Tags",
+      "\uFEFFKundennummer;Name;Adresszusatz;Straße;PLZ;Ort;Land;E-Mail;Telefon;USt-IdNr.;IBAN;Leitweg-ID;Rechnungsformat;Version;Archiviert;Angelegt;Geändert;ID;Tags;Kundenart",
     );
-    expect(kontakte.find((zeile) => zeile.startsWith("10001;"))).toMatch(/;[0-9a-f-]{36};Hamburg, Stammkunde$/);
+    expect(kontakte.find((zeile) => zeile.startsWith("10001;"))).toMatch(/;[0-9a-f-]{36};Hamburg, Stammkunde;Ungeklärt$/);
+    // Ein reiner Lieferant hat keine Kundenart
+    expect(kontakte.find((zeile) => zeile.includes(";Papierlieferant Beispiel;"))).toMatch(/;[0-9a-f-]{36};;$/);
     expect(JSON.parse(text(files["stammdaten/firma.json"]))).toMatchObject({ name: "Testfirma", steuernummer: "198/113/10010" });
     expect(text(files["protokoll/audit.csv"])).toContain(";invoices;");
     expect(text(files["protokoll/audit.csv"])).toMatch(/^\uFEFFZeitpunkt;.*;Nr\.;Ketten-Nr\.;Vorgänger-Hash;Hash\r\n/);

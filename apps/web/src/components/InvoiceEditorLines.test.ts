@@ -64,4 +64,13 @@ describe("Summen im Belegeditor (#355, #2063)", () => {
     expect(mitHinweis).toContain("1.190,00 CHF");
     expect(mitHinweis).toContain("Optionale Positionen und Alternativen zählen nicht mit");
   });
+
+  it("nennt die Kaution nach der Umsatzsteuer und vor dem Gesamtbetrag (#1664)", () => {
+    const props = { netto: 10_000, steuern: [{ rate: 1900 as const, base: 10_000, tax: 1_900 }], name: "Gesamtbetrag", hinweis: null, rabatt: null };
+    const geld = (cents: number) => formatCurrency(cents, "EUR");
+    expect(text({ ...props, geld, kaution: 20_000, brutto: 31_900 })).toMatch(
+      /Umsatzsteuer 19 %\s+19,00 €\s+Kaution \(ohne Umsatzsteuer\)\s+200,00 €\s+Gesamtbetrag\s+319,00 €/,
+    );
+    expect(text({ ...props, geld, kaution: 0, brutto: 11_900 })).not.toContain("Kaution");
+  });
 });

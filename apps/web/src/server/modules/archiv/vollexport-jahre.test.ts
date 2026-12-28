@@ -21,7 +21,16 @@ const ID2 = "00000000-0000-4000-8000-000000000002";
  * Tabelle, gehört sie in jahreMitDaten (vollexport-jahre.ts) oder mit Grund hierher.
  */
 const OHNE_EIGENES_JAHR = {
-  "Stand beim Export, in jedem Archiv gleich": ["contacts", "contact_tags", "contact_versions", "gbr_partners", "own_accounts", "tags"],
+  "Stand beim Export, in jedem Archiv gleich": [
+    "betriebe",
+    "contacts",
+    "contact_tags",
+    "contact_versions",
+    "cost_centers",
+    "gbr_partners",
+    "own_accounts",
+    "tags",
+  ],
   "nur für die Verfahrensdokumentation": [
     "archive_target",
     "backup_status",
@@ -38,6 +47,7 @@ const OHNE_EIGENES_JAHR = {
     "vivid_connections",
   ],
   "gehört zu einer Buchung, einem Beleg, einem Umsatz oder einem Kontoauszug, dessen Jahr zählt": [
+    "bank_duplicate_reviews",
     "bank_manual_entries",
     "bank_manual_entry_references",
     "bank_statement_cancellations",
@@ -53,7 +63,9 @@ const OHNE_EIGENES_JAHR = {
     "journal_lines",
     "legacy_file_states",
     "legacy_payment_states",
+    "trip_log_postings",
   ],
+  "gehört zu einer Fahrt, deren Jahr zählt": ["vehicles"],
   "nur zum Rechnen gelesen": ["accounting_transitions", "iab_abzuege", "sevdesk_accounting_type_decisions", "sevdesk_accounting_types"],
   // Ein Jahr ohne jeden Vorgang hat damit eine Zeile in versionen.csv, sonst nichts; der Start selbst steht im Änderungsprotokoll
   "zählt in jedem Jahr, in dem die Version lief": ["app_versions"],
@@ -100,6 +112,8 @@ describe.skipIf(!testDatabaseUrl)("Jahre des Vollexports (Postgres)", () => {
       await tx`insert into bank_imports (bank_account_id, filename, sha256, format, added, skipped, period_from, period_to)
         values (${ID2}, 'privat.csv', 'y', 'dkb', 0, 0, '2013-01-01', '2013-12-31')`;
       await tx`insert into pauschalen (art, date, description, details, amount, journal_entry_id) values ('kilometer', ${tag(2009)}, 'Fahrt', '{}', 30, ${ID})`;
+      // Gezählte Kasse (#3364) in der Silvesternacht: nach deutscher Zeit schon 2024
+      await tx`insert into cash_counts (counted_at, created_by, pieces, counted, expected) values ('2023-12-31T23:30:00Z', 'test', '[]', 0, 0)`;
       await tx`insert into write_offs (kind, date, amount, invoice_id) values ('forderungsausfall', ${tag(2010)}, 100, ${ID})`;
       await tx`insert into document_settlements (document_id, counter_document_id, date, amount, created_by) values (${ID}, ${ID2}, ${tag(2011)}, 100, 'test')`;
       await tx`insert into invoice_settlements (invoice_id, counter_invoice_id, date, amount, created_by) values (${ID}, ${ID2}, ${tag(2012)}, 100, 'test')`;
@@ -152,7 +166,7 @@ describe.skipIf(!testDatabaseUrl)("Jahre des Vollexports (Postgres)", () => {
       if ([...eigenes].some(([pfad, zeilen]) => zeilen > (leer.get(pfad) ?? -1))) mitInhalt.push(jahr);
     }
     // Die Zeilen oben sind wirklich im Archiv angekommen
-    expect(mitInhalt).toEqual([2001, 2002, 2003, 2004, 2005, 2006, 2007, 2008, 2009, 2010, 2011, 2012, 2014, 2015, 2016, 2022, 2023, 2026]);
+    expect(mitInhalt).toEqual([2001, 2002, 2003, 2004, 2005, 2006, 2007, 2008, 2009, 2010, 2011, 2012, 2014, 2015, 2016, 2022, 2023, 2024, 2026]);
     const jahre = [...new Set(await auswahl.jahreMitDaten(NOW))].sort((a, b) => a - b);
     // 2025: Das vorige Jahr ist immer dabei, wie beim Download
     expect(jahre).toEqual([...mitInhalt, 2025].sort((a, b) => a - b));
@@ -204,7 +218,7 @@ describe.skipIf(!testDatabaseUrl)("Jahre des Vollexports (Postgres)", () => {
     try {
       expect(await auswahl.jahreMitDaten(NOW)).toEqual(expect.arrayContaining([1999, 2000, 2100, 2101]));
       expect(await auswahl.archivJahre(NOW)).toEqual([
-        2100, 2026, 2025, 2023, 2022, 2016, 2015, 2014, 2012, 2011, 2010, 2009, 2008, 2007, 2006, 2005, 2004, 2003, 2002, 2001, 2000,
+        2100, 2026, 2025, 2024, 2023, 2022, 2016, 2015, 2014, 2012, 2011, 2010, 2009, 2008, 2007, 2006, 2005, 2004, 2003, 2002, 2001, 2000,
       ]);
     } finally {
       await ohneTrigger(sql, (tx) => tx`delete from quotes where number like 'Grenze %'`);

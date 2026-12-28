@@ -154,6 +154,15 @@ describe.skipIf(!testDatabaseUrl)("Vergabe fehlender DATEV-Personenkonten (Postg
       return { a, b, mit };
     };
     const firma = (halter: postgres.TransactionSql) => halter`select id from company where id = 1 for update`;
+    const entwurf = {
+      issueDate: "2026-09-05",
+      serviceFrom: null,
+      serviceTo: null,
+      paymentTermDays: 14,
+      format: "zugferd" as const,
+      note: "",
+      lines: [{ description: "Beratung", quantity: 1000, unit: "Psch." as const, unitPrice: 100_00, taxRate: 1900 as const }],
+    };
 
     // Der Halter gibt Änderungsprotokoll oder Firmenzeile erst frei, wenn beide Vorgänge auf eine Sperre warten
     it.each([
@@ -195,6 +204,31 @@ describe.skipIf(!testDatabaseUrl)("Vergabe fehlender DATEV-Personenkonten (Postg
       expect(await gleichzeitig(protokoll, exportiere([a, b, mit]), exportiere([mit, b, a]))).toEqual([]);
       const erwartet = { [`${a.id}:debitor`]: 10043, [`${b.id}:debitor`]: 10044, [`${mit.id}:debitor`]: 10042 };
       expect(ergebnisse.map((e) => Object.fromEntries(e))).toEqual([erwartet, erwartet]);
+    });
+
+    // Der neue Eintrag hält seinen Kontakt per Fremdschlüssel und wartet auf das Protokoll, das der Export schon hat. Unter
+    // einem Unique-Index über alle Kontakte wartete der Export beim Schreiben der Nummer umgekehrt auf den Eintrag
+    it.each([
+      ["Ansprechpartner", "debitor", [10043, 10044]],
+      ["Ansprechpartner", "kreditor", [70000, 70001]],
+      ["Rechnungsentwurf", "debitor", [10043, 10044]],
+    ] as const)("speichert einen neuen %s neben dem Export, der dem Kontakt seine erste Nummer gibt (%s)", async (art, rolle, nummern) => {
+      const { a, b } = await drei();
+      const { createContactPerson } = await import("./contact-persons.ts");
+      const { createDraft } = await import("../rechnungen/index.ts");
+      const { gleichzeitig, protokoll } = sperrtest(sql);
+      const vergeben = () =>
+        vergabe.vergibPersonenkonten(
+          actor,
+          [a, b].map((c) => ({ contactId: c.id, rolle })),
+        );
+      const anlegen = () =>
+        art === "Ansprechpartner" ? createContactPerson(actor, b.id, { name: "Mara Beispiel" }) : createDraft(actor, { ...entwurf, contactId: b.id });
+      expect(await gleichzeitig(protokoll, vergeben, anlegen)).toEqual([]);
+      expect((await stand()).slice(0, 2)).toEqual(
+        ["A GmbH", "B GmbH"].map((name, i) => (rolle === "debitor" ? [name, nummern[i], null] : [name, null, nummern[i]])),
+      );
+      expect(await sql`select contact_id from contact_persons union all select contact_id from invoices`).toEqual([{ contact_id: b.id }]);
     });
   });
 

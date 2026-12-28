@@ -32,7 +32,12 @@ const assetShape = {
   method: z.enum(ASSET_METHOD_KEYS).describe("Abschreibungsart"),
   account: z.string().describe("Anlagekonto im Kontenrahmen der Firma"),
   acquisitionDate: isoDate.describe("Anschaffungsdatum"),
-  cost: cents.describe(`Anschaffungskosten netto (ohne Vorsteuerabzug brutto); ${CENTS}`),
+  cost: cents.describe(
+    `Anschaffungskosten netto (ohne Vorsteuerabzug brutto) mit den nachträglichen, im Verzeichnis eines Jahres bis zu dessen Ende; ${CENTS}`,
+  ),
+  additions: z
+    .array(z.object({ date: isoDate, amount: cents, documentId: z.uuid().describe("Beleg der Kosten (GET /belege/{id})") }))
+    .describe("Nachträgliche Anschaffungskosten aus späteren Belegen, in cost enthalten"),
   usefulLifeMonths: z.number().int().nullable().describe("Nutzungsdauer in Monaten; null bei Methoden ohne Nutzungsdauer, etwa GWG"),
   degressiveRate: inBasisPoints(z.number().int()).nullable().describe("Satz der degressiven AfA in Basispunkten, 2500 = 25 %; sonst null"),
   disposalDate: isoDate.nullable().describe("Abgang durch Verkauf, Verschrottung oder Entnahme; null im Bestand"),
@@ -44,7 +49,7 @@ const assetShape = {
 const scheduleYearSchema = z.object({
   year: z.number().int().describe("Wirtschaftsjahr"),
   opening: cents.describe("Buchwert am Jahresanfang, im Jahr der Übernahme zum ersten Tag in Haben"),
-  addition: cents.describe("Zugang im Jahr der Anschaffung"),
+  addition: cents.describe("Zugang im Jahr der Anschaffung und nachträgliche Anschaffungskosten des Jahres"),
   depreciation: cents.describe("AfA des Jahres"),
   specialDepreciation: cents.describe("Sonder-AfA des Jahres (§ 7g EStG); 0 ohne"),
   disposal: cents.describe("Restbuchwert beim Abgang, als Aufwand gebucht"),
@@ -102,7 +107,7 @@ async function costCenterCodes() {
   });
 }
 
-function assetOut(asset: Asset, kost: (asset: Asset) => { kost1: string | null; kost2: string | null }, baseUrl: string) {
+function assetOut(asset: Asset, additions: Asset["additions"], kost: (asset: Asset) => { kost1: string | null; kost2: string | null }, baseUrl: string) {
   return {
     id: asset.id,
     name: asset.name,
@@ -110,7 +115,8 @@ function assetOut(asset: Asset, kost: (asset: Asset) => { kost1: string | null; 
     method: asset.method,
     account: asset.account,
     acquisitionDate: asset.acquisitionDate,
-    cost: asset.cost,
+    cost: asset.cost + additions.reduce((s, a) => s + a.amount, 0),
+    additions: additions.map(({ date, amount, documentId }) => ({ date, amount, documentId })),
     usefulLifeMonths: asset.usefulLifeMonths,
     degressiveRate: asset.degressiveRate,
     disposalDate: asset.disposalDate,
@@ -136,7 +142,12 @@ async function listAssetsHandler(request: ApiRequest): Promise<ApiResult> {
   return ok({
     year,
     data: matching.slice(offset, offset + limit).map((asset) => ({
-      ...assetOut(asset, kost, request.baseUrl),
+      ...assetOut(
+        asset,
+        asset.additions.filter((a) => wirtschaftsjahrNummer(a.date, beginnMonat) <= year),
+        kost,
+        request.baseUrl,
+      ),
       status: disposed(asset) ? "disposed" : "active",
       // Wie die Zeile der Seite Anlagen: ohne Zeile im Plan steht der Buchwert, sonst 0
       fiscalYear: asset.year
@@ -159,7 +170,7 @@ async function getAssetHandler(request: ApiRequest): Promise<ApiResult> {
   if (!found) return notFound("Anlage nicht gefunden.");
   const { asset, schedule } = found;
   return ok({
-    ...assetOut(asset, await costCenterCodes(), request.baseUrl),
+    ...assetOut(asset, asset.additions, await costCenterCodes(), request.baseUrl),
     status: asset.disposalDate !== null && asset.disposalDate <= request.today ? "disposed" : "active",
     schedule: schedule.map(scheduleYearOut),
   } satisfies z.input<typeof assetDetailSchema>);

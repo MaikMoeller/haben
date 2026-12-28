@@ -40,6 +40,7 @@ Auf der Seite **Umsatzsteuer** klappst du dafür unten **Fristen und Zeitraum ä
 | --- | --- |
 | Zeitraum | monatlich, vierteljährlich oder keine Voranmeldung (befreit) |
 | Gilt ab | Januar für das ganze Jahr; April, Juli oder Oktober für einen Wechsel im Jahr |
+| Zusammenfassende Meldung | nur bei **befreit** ab Januar: vierteljährlich oder [jährlich](#jährlich-bei-befreiung) |
 
 Der Vorschlag kommt aus der Steuer des Vorjahres laut Buchungen (Summe der Zahllast Kz 83):
 
@@ -73,7 +74,7 @@ Ein Jahr ohne eigene Einstellung übernimmt die des Vorjahres. Die Einstellung b
 
 Normalerweise wechselt der Zeitraum zum Jahreswechsel. Mitten im Jahr wechselst du nur, wenn das Finanzamt es festlegt, und nur zu Beginn eines Quartals; ein Quartal lässt sich nicht teilen.
 
-Passt eine gesendete Voranmeldung nicht zum neuen Zeitraum, lehnt Haben die Einstellung ab und nennt die Zeiträume; wähle den Wechsel dann ab einem späteren Quartal. Eine berichtigte Anmeldung zu einer gesendeten geht immer. Entwürfe, die nicht mehr zum Zeitraum passen, bleiben stehen, lassen sich aber nicht mehr senden. Jede Änderung steht im Änderungsprotokoll.
+Passt eine gesendete Voranmeldung nicht zum neuen Zeitraum, lehnt Haben die Einstellung ab und nennt die Zeiträume; wähle den Wechsel dann ab einem späteren Quartal. Dasselbe gilt, solange eine solche Voranmeldung gesendet wird oder [unklar](elster-abgabe.md#unklare-übermittlung-klären) ist, ob sie angekommen ist; warte dann das Ergebnis ab oder kläre sie. Eine berichtigte Anmeldung zu einer gesendeten geht immer. Entwürfe, die nicht mehr zum Zeitraum passen, bleiben stehen, lassen sich aber nicht mehr senden. Jede Änderung steht im Änderungsprotokoll.
 
 Die [Umsatzsteuererklärung](jahreserklaerung.md#umsatzsteuererklärung) nimmt den ersten Eintrag eines Jahres als Beginn der Tätigkeit, wenn kein früheres Jahr einen hat; sonst als Wechsel.
 
@@ -146,6 +147,18 @@ Leistungen an Unternehmer im EU-Ausland mit Reverse Charge (Kz 21) und innergeme
 
 Die Seite **Umsatzsteuer › Zusammenfassende Meldung** erreichst du über den Hinweis auf der Voranmeldung, sobald es im Zeitraum Kz 21 oder 41 gibt, und über die Frist unter [Fristen](fristen.md). Quartale ohne solche Umsätze tauchen nirgends auf; eine Nullmeldung gibt es nicht.
 
+### Jährlich bei Befreiung
+
+Bist du das ganze Jahr von der Voranmeldung befreit, kannst du statt der Quartale das Kalenderjahr melden, bis zum 25. Januar des Folgejahres ([§ 18a Abs. 9 UStG](https://www.gesetze-im-internet.de/ustg_1980/__18a.html)). Das geht nur, wenn
+
+- deine Lieferungen und sonstigen Leistungen im Vorjahr höchstens 200.000 € betrugen und im laufenden Jahr voraussichtlich nicht darüber liegen,
+- die Lieferungen und Leistungen an Unternehmer im EU-Ausland, zusammen gerechnet, im Vorjahr höchstens 15.000 € betrugen und im laufenden Jahr voraussichtlich nicht darüber liegen,
+- du keine neuen Fahrzeuge an Kunden mit USt-IdNr. in andere EU-Länder lieferst.
+
+Du wählst es beim [Voranmeldungszeitraum](#voranmeldungszeitraum) unter **Zusammenfassende Meldung**. Liegen Vorjahr oder Jahr laut Buchungen über einer der beiden Grenzen, warnt Haben beim Speichern und auf der Seite der Meldung; Umsätze von vor Haben und neue Fahrzeuge kennt es nicht.
+
+Es gibt dann eine Frist und eine Meldung im Jahr, mit den Jahressummen je USt-IdNr. und Umsatzart. Wo diese Seite vom Quartal spricht, gilt das Kalenderjahr. Ist für das Jahr schon ein Quartal gemeldet, geht der Wechsel erst ab dem nächsten Jahr, ebenso zurück nach einer Jahresmeldung. Solange eine Meldung gesendet wird oder unklar ist, ob sie angekommen ist, lehnt Haben den Wechsel ab.
+
 ### Woher die Zeilen kommen
 
 | Umsatz | Quartal |
@@ -168,14 +181,17 @@ Haben fasst alles je USt-IdNr. des Kunden und Umsatzart zusammen und meldet voll
 | USt-IdNr. eines Kunden fehlt, ist deutsch, britisch, bei sonstigen Leistungen nordirisch (XI gilt nur für Lieferungen) oder ohne Länderkennzeichen eines anderen Mitgliedstaats | Senden gesperrt, mit Rechnung und Kunde |
 | USt-IdNr. eines Kunden passt nicht zum Aufbau in ihrem Land ([Übersicht des BZSt](https://www.bzst.de/SharedDocs/Downloads/DE/Merkblaetter/ust_idnr_aufbau.html), [FAQ der EU-Kommission zu VIES](https://ec.europa.eu/taxation_customs/vies/#/faq), Frage 11) | Warnung; Senden geht, eine schon gemeldete Nummer lässt sich mit einer Berichtigung zurücknehmen |
 | Zu einer gemeldeten USt-IdNr. fehlt die [Bestätigung des BZSt](kontakte.md#ust-idnr-beim-bzst-bestätigen), oder sie ist nicht „gültig“ | Warnung; **Beim BZSt bestätigen** in der Karte **Meldezeilen** fragt die Nummern ab. Senden geht. Rückwirkend bestätigt das BZSt nichts |
-| Voranmeldungen des Quartals noch nicht alle gesendet | Hinweis; der Abgleich mit Kz 21 folgt danach |
-| Summe weicht von Kz 21 bzw. Kz 41 der gesendeten Voranmeldungen ab | Warnung. Bis zu einem Euro je Zeile und Voranmeldung ist Rundung; mehr heißt: Voranmeldung oder Meldung braucht eine Berichtigung |
-| Mehr als 50.000 € Lieferungen im Quartal | Senden gesperrt: Die Meldung ist dann monatlich abzugeben (§ 18a Abs. 1 Satz 2 UStG), das kann Haben nicht; gib sie im BZStOnline-Portal ab |
-| Lieferungen im Quartal | Hinweis: Lagen sie in einem der vier vorangegangenen Quartale über 50.000 €, ist ebenfalls monatlich zu melden; für jede Lieferung gehört der Gelangensnachweis (§ 17a UStDV) zu den Unterlagen |
+| Voranmeldungen des Quartals noch nicht alle gesendet | Hinweis; der Abgleich mit Kz 21 folgt danach. Bei Befreiung entfällt er |
+| Summe weicht von Kz 21 bzw. Kz 41 der gesendeten Voranmeldungen ab | Warnung. Bis zu einem Euro je Zeile und Voranmeldung ist Rundung; mehr heißt: Voranmeldung oder Meldung braucht eine Berichtigung. Die Meldung für das Kalenderjahr vergleicht Haben mit der gesendeten Umsatzsteuererklärung |
+| [Jährliche Meldung](#jährlich-bei-befreiung) über einer ihrer Grenzen | Warnung; klär mit dem Bundeszentralamt für Steuern, ob du je Quartal melden musst |
+| Quartal, obwohl jährlich gemeldet wird, oder umgekehrt | Senden und Vermerken gesperrt, mit Link zum richtigen Zeitraum |
+| Kalenderjahr läuft noch | Hinweis; Senden geht, spätere Umsätze brauchen aber eine Berichtigung |
+| Mehr als 50.000 € Lieferungen im Quartal (nicht bei jährlicher Meldung) | Senden gesperrt: Die Meldung ist dann monatlich abzugeben (§ 18a Abs. 1 Satz 2 UStG), das kann Haben nicht; gib sie im BZStOnline-Portal ab |
+| Lieferungen im Quartal | Hinweis, bei jährlicher Meldung nur der Gelangensnachweis: Lagen sie in einem der vier vorangegangenen Quartale über 50.000 €, ist ebenfalls monatlich zu melden; für jede Lieferung gehört der Gelangensnachweis (§ 17a UStDV) zu den Unterlagen |
 
 ### Senden
 
-Wie die Voranmeldung über ERiC ([Abgabe an ELSTER](elster-abgabe.md#direkt-aus-haben)), mit demselben Zertifikat und eigener Hersteller-ID. Ein Quartal nimmt ERiC erst ab dem ersten Tag seines zweiten Monats an. Die Frist ist erledigt, sobald die Meldung echt übermittelt ist; danach ändert sie niemand mehr.
+Wie die Voranmeldung über ERiC ([Abgabe an ELSTER](elster-abgabe.md#direkt-aus-haben)), mit demselben Zertifikat und eigener Hersteller-ID. Ein Quartal nimmt ERiC erst ab dem ersten Tag seines zweiten Monats an; das Kalenderjahr sendest du am besten nach dem 31. Dezember. Die Frist ist erledigt, sobald die Meldung echt übermittelt ist; danach ändert sie niemand mehr.
 
 ### Außerhalb von Haben abgegeben
 
@@ -235,7 +251,8 @@ Kz 81 ist die Bemessungsgrundlage zu 19 %, Kz 86 die zu 7 %. Dazu zählen:
 - regulär besteuerte Rechnungen,
 - Bankumsätze, die [direkt auf eine Einnahmekategorie](bank.md#auf-eine-kategorie-buchen) gebucht sind, bei Ist und Soll am Buchungstag; eine nicht steuerbare Einnahme zählt nicht,
 - Bareinnahmen ohne Rechnung im [Kassenbuch](kasse.md) und [freie Buchungen mit Steuerschlüssel](buchhaltung.md#manuelle-und-freie-buchungen) einschließlich der Sachentnahme,
-- in Kz 81 die private Nutzung von [Firmenwagen](anlagen.md#private-nutzung-von-firmenwagen), auch [gemieteter und geleaster](anlagen.md#gemietete-und-geleaste-fahrzeuge), und von [Fahrrädern](anlagen.md#private-nutzung-von-fahrrädern-und-e-bikes) im Monat der Nutzung und die Entnahme einer Anlage mit Vorsteuerabzug im Monat der Entnahme ([Entnahme](anlagen.md#entnahme)), beide auch bei Ist.
+- in Kz 81 die private Nutzung von [Firmenwagen](anlagen.md#private-nutzung-von-firmenwagen), auch [gemieteter und geleaster](anlagen.md#gemietete-und-geleaste-fahrzeuge), und von [Fahrrädern](anlagen.md#private-nutzung-von-fahrrädern-und-e-bikes) im Monat der Nutzung und die Entnahme einer Anlage mit Vorsteuerabzug im Monat der Entnahme ([Entnahme](anlagen.md#entnahme)), beide auch bei Ist,
+- in Kz 81 der [Privatanteil laut Fahrtenbuch](fahrtenbuch.md#privatanteil-buchen) im letzten Monat seines Zeitraums, auch bei Ist.
 
 Kz 87 ist die Bemessungsgrundlage zu 0 % nach [§ 12 Abs. 3 UStG](https://www.gesetze-im-internet.de/ustg_1980/__12.html) für Photovoltaikanlagen ([Anleitung zur Umsatzsteuer-Voranmeldung 2026](https://www.bundesfinanzministerium.de/Content/DE/Downloads/BMF_Schreiben/Steuerarten/Umsatzsteuer/2025-12-29-vordruckmuster-USt-voranmeldung-2026.pdf?__blob=publicationFile&v=7#page=9), Zeile 15); wann 0 % gilt, steht unter [Umsatzsteuer auf der Rechnung](rechnungen-umsatzsteuer.md#umsatzsteuer-auf-der-rechnung). In Kz 87 stehen die Positionen zu 0 % regulär besteuerter Rechnungen, im selben Zeitraum wie Kz 81 und 86. Den Steuersatz von 0 % gibt es ab 2023 ([UStAE 12.1 Abs. 1](https://www.bundesfinanzministerium.de/Content/DE/Downloads/BMF_Schreiben/Steuerarten/Umsatzsteuer/Umsatzsteuer-Anwendungserlass/Umsatzsteuer-Anwendungserlass-aktuell.pdf?__blob=publicationFile&v=44#page=460)).
 
@@ -315,7 +332,7 @@ Die Vorsteuer kommt aus gebuchten [Belegen](belege.md), bei Ist- wie bei Soll-Ve
 | Gutschrift mit **erstattet bereits Bezahltes** | mindert erst, wenn das Geld zurückkommt oder verrechnet wird, anteilig je Vorgang ([Gutschrift für schon Bezahltes](belege.md#gutschrift-für-schon-bezahltes)) | § 17 Abs. 1 Satz 2 und 8 UStG, UStAE 17.1 Abs. 2 Satz 3 |
 | andere Gutschrift | Belegdatum | |
 
-In der EÜR bleibt die Vorsteuer Betriebsausgabe im Jahr der Zahlung (§ 11 Abs. 2 EStG). Bei Teilleistungen (§ 13 Abs. 1 Nr. 1 Buchst. a Satz 3 UStG) ist jede ein eigener Beleg mit eigenem Zeitraum; Abschlags- und Schlussrechnungen zu einer Teilleistung tragen deren Zeitraum, die Endrechnung zählt nur den Rest (UStAE 15.3 Abs. 5). Eine Kursdifferenz vor der Ausführung ändert die Vorsteuer nicht (§ 16 Abs. 6 UStG). Vom Zwischenkonto bucht Haben die Vorsteuer zum Leistungsdatum um; liegt es in einem späteren Jahr, erst an diesem Tag.
+In der EÜR bleibt die Vorsteuer Betriebsausgabe im Jahr der Zahlung (§ 11 Abs. 2 EStG). Bei Teilleistungen (§ 13 Abs. 1 Nr. 1 Buchst. a Satz 3 UStG) ist jede ein eigener Beleg mit eigenem Zeitraum; Abschlags- und Schlussrechnungen zu einer Teilleistung tragen deren Zeitraum, die Endrechnung zählt nur den Rest (UStAE 15.3 Abs. 5). Eine Kursdifferenz vor der Ausführung ändert die Vorsteuer nicht (§ 16 Abs. 6 UStG), ein [Nachlass eines Dritten](bank.md#nachlass-eines-dritten) ebenso wenig (UStAE 17.2 Abs. 7). Vom Zwischenkonto bucht Haben die Vorsteuer zum Leistungsdatum um; liegt es in einem späteren Jahr, erst an diesem Tag.
 
 § 13b, innergemeinschaftlicher Erwerb und Einfuhrumsatzsteuer haben eigene Zeitpunkte (unten).
 

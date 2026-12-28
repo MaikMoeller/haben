@@ -160,7 +160,7 @@ describe.skipIf(!testDatabaseUrl)("Zahlung von Hand an Rechnung und Beleg (Postg
     // Altbestand aus der Zeit vor der IBAN-Prüfung beim Speichern (#2678): darf die Vorlage nicht blockieren
     const konto = await firma();
     const invoice = await rechnung(20_000);
-    await sql`update contacts set iban = 'DE02100100100006820102' where id = ${invoice.contactId}`;
+    await sql`update contacts set iban = 'DE02100100100006820102', bankverbindungen = '[]' where id = ${invoice.contactId}`;
     const ziel = { kind: "invoice" as const, invoiceId: invoice.id };
     const vorlage = (await bank.vonHandVorlage(ziel))!;
     expect(vorlage.counterpartyIban).toBe("");

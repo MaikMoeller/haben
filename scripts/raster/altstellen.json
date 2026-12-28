@@ -44,8 +44,7 @@
     "gap: 10": 1
   },
   "apps/web/src/components/SendMail.tsx": {
-    "gap: 10": 1,
-    "margin: \"-6px 0 0\"": 1
+    "gap: 10": 1
   },
   "apps/web/src/components/ServiceBillingForm.tsx": {
     "gap: 6": 1

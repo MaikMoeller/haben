@@ -23,6 +23,7 @@ import { withActor } from "../../db/actor.ts";
 import { db, schema } from "../../db/index.ts";
 import { UserError } from "../../errors.ts";
 import { loadCompany, wirtschaftsjahrDerFirma } from "../stammdaten/index.ts";
+import { openPositions } from "../auswertungen/index.ts";
 import { accountName } from "../buchhaltung/index.ts";
 import { advanceReceivablesAt } from "../rechnungen/index.ts";
 import { jahresBilanzen } from "./bilanzen.ts";
@@ -58,7 +59,8 @@ async function gespeichert(year: number): Promise<{ data: z.output<typeof gespei
  * Offene Rechnungen und Belege zum Stichtag, die erst mehr als ein Jahr danach fällig sind: ausgestellt bzw. datiert bis
  * zum Stichtag, nicht bis dahin storniert, abzüglich der bis dahin zugeordneten Zahlungen, Verrechnungen, Bareinnahmen und
  * Ausbuchungen (Skonto, Forderungsausfall, Kursdifferenz). Offen wie in den offenen Posten (lebenszyklus.ts): Eine
- * Korrekturrechnung ist ein eigener Posten mit negativem Betrag und mindert, was offen ist.
+ * Korrekturrechnung ist ein eigener Posten mit negativem Betrag und mindert, was offen ist. Ist bis zum Stichtag eine
+ * Ratenzahlung vereinbart (#4065), zählen statt der Fälligkeit der Rechnung die Termine der Raten.
  */
 async function spaetFaellig(stichtag: string): Promise<SpaetFaellig> {
   const grenze = stichtagVerschoben(stichtag, 1);
@@ -73,12 +75,14 @@ async function spaetFaellig(stichtag: string): Promise<SpaetFaellig> {
         ${spalte === "invoice_id" ? sql`union all select c.amount from cash_entries c where c.invoice_id = ${id} and c.date <= ${stichtag}` : sql``}
         ${spalte === "invoice_id" ? sql`union all select v.amount from invoice_settlements v where v.invoice_id = ${id} and v.date <= ${stichtag}` : sql``}
       ) z), 0)`;
+  const raten = await spaeteRaten(stichtag, grenze);
+  const gesondert = [...advances.invoiceIds, ...raten.invoiceIds];
   const [row] = await db.execute<{ forderungen: string; verbindlichkeiten: string }>(sql`
     select
       (select greatest(coalesce(sum(case when i.kind = 'korrektur' then least(o.offen, 0) else greatest(o.offen, 0) end), 0), 0)
          from invoices i cross join lateral (select i.gross - ${erledigt("invoice_id", sql.raw("i.id"))} as offen) o
         where i.status = 'final' and i.kind in ('rechnung', 'korrektur') and i.issue_date <= ${stichtag} and i.due_date > ${grenze}
-          ${advances.invoiceIds.length ? sql`and i.id not in ${advances.invoiceIds}` : sql``}
+          ${gesondert.length ? sql`and i.id not in ${gesondert}` : sql``}
           and not exists (select 1 from invoices s where s.corrects_id = i.id and s.kind = 'storno' and s.status = 'final' and s.issue_date <= ${stichtag})
       ) as forderungen,
       (select coalesce(sum(greatest(d.gross + ${erledigt("document_id", sql.raw("d.id"))}, 0)), 0)
@@ -89,9 +93,19 @@ async function spaetFaellig(stichtag: string): Promise<SpaetFaellig> {
   // Neue Anforderungen sind vor Leistung unbilanziert. Ein Papierstorno nimmt einen realisierten Schlussrest nicht
   // zurück; der gemeinsame Leser erhält damalige Fälligkeit und Zahlungen über die gespeicherte Ersatzkette.
   const neueForderungen = advances.positions
-    .filter((p) => (p.kind === "receivable" || p.kind === "unbilled") && p.dueDate > grenze)
+    .filter((p) => (p.kind === "receivable" || p.kind === "unbilled") && !raten.invoiceIds.includes(p.id) && p.dueDate > grenze)
     .reduce((sum, p) => sum + p.open, 0);
-  return { forderungen: Math.max(0, Number(row?.forderungen ?? 0) + neueForderungen), verbindlichkeiten: Number(row?.verbindlichkeiten ?? 0) };
+  return { forderungen: Math.max(0, Number(row?.forderungen ?? 0) + neueForderungen + raten.betrag), verbindlichkeiten: Number(row?.verbindlichkeiten ?? 0) };
+}
+
+/** Rechnungen mit einer bis zum Stichtag vereinbarten Ratenzahlung und was davon erst nach der Grenze fällig ist */
+async function spaeteRaten(stichtag: string, grenze: string): Promise<{ invoiceIds: string[]; betrag: Cents }> {
+  const { receivables } = await openPositions(stichtag, { bis: stichtag });
+  const raten = receivables.filter((p) => p.rate);
+  return {
+    invoiceIds: [...new Set(raten.map((p) => p.id))],
+    betrag: raten.filter((p) => p.dueDate > grenze).reduce((summe, p) => summe + p.open, 0),
+  };
 }
 
 interface Stichtag {

@@ -4,6 +4,7 @@ import { ROLLEN_LABEL, isRolle } from "../../../lib/rollen.ts";
 import { KASSE_FELD } from "../../../lib/verfahrensdoku-felder.ts";
 import type { ProcedureDetails } from "./angaben.ts";
 import { AUTO_ZUORDNUNG_ACTOR } from "../bank/index.ts";
+import { SELF_BILLING_NUMBER_FORMAT } from "../belege/index.ts";
 import type { InstanzStand } from "./stand.ts";
 
 /**
@@ -66,6 +67,7 @@ function bank(s: InstanzStand): string[] {
     s.bankabruf.length || s.fintsabruf.length || s.vividabruf.length ? "" : "Ein Kontoabruf über Enable Banking, FinTS oder Vivid ist nicht eingerichtet.",
     automatischeZuordnung(s),
     automatischeRuecklastschriften(s),
+    automatischeUmbuchungen(s),
     automatischeGebuehren(s),
   ];
 }
@@ -73,12 +75,19 @@ function bank(s: InstanzStand): string[] {
 /** „Auf dem Konto …“ der Konten, an denen diese Automatik eingeschaltet ist; ein stillgelegtes bucht nichts mehr ohne Klick */
 function kontenMitAutomatik(
   s: InstanzStand,
-  einstellung: "autoAllocationEnabled" | "autoFeeBookingEnabled",
+  einstellung: "autoAllocationEnabled" | "autoTransferEnabled" | "autoFeeBookingEnabled",
   gilt: (konto: InstanzStand["bankkonten"][number]) => boolean = () => true,
 ): string | null {
   const konten = s.bankkonten.filter((k) => k[einstellung] && !k.closedOn && gilt(k)).map((k) => `„${k.name}“`);
   if (konten.length === 0) return null;
   return konten.length === 1 ? `Auf dem Konto ${konten[0]}` : `Auf den Konten ${konten.join(", ")}`;
+}
+
+/** Buchen der Umbuchungen ohne Klick (auto-geldtransit.ts); ein einzelnes Konto mit dem Haken bucht nichts */
+function automatischeUmbuchungen(s: InstanzStand): string {
+  if (s.bankkonten.filter((k) => k.autoTransferEnabled && !k.closedOn).length < 2) return "";
+  const wo = kontenMitAutomatik(s, "autoTransferEnabled")!;
+  return `${wo} bucht Haben Umbuchungen untereinander ohne Klick als Geldtransit: nur wenn ein Abgang und ein Zugang in Euro über denselben Betrag höchstens fünf Tage auseinander liegen, jede Seite die IBAN des anderen Kontos nennt, beide ganz offen sind und noch nie zugeordnet waren und weder ein weiterer Umsatz als Gegenbuchung noch eine offene Rechnung oder ein offener Beleg in Frage kommt. Das prüft Haben unmittelbar vor der Buchung noch einmal. Gebucht werden beide Seiten wie beim Bestätigen von Hand. Ein offener Dublettenverdacht, ein ungeklärter Konflikt aus dem Bankabruf, ein Umsatz einer externen Quelle über die REST-API und ein schon gemeldeter Zeitraum einer der beiden Seiten (gesendete oder vermerkte Voranmeldung, gesendete oder vermerkte Jahreserklärung) verhindern die Buchung; einen gemeldeten Zeitraum meldet die Überwachung. Liegt eine Seite in einem abgeschlossenen Jahr oder vor der Eröffnung, bleibt das Paar ohne Meldung offen, denn dorthin lässt sich auch von Hand nichts buchen. Im Änderungsprotokoll stehen beide Zuordnungen unter dem Akteur „${AUTO_ZUORDNUNG_ACTOR}“, in der Liste der Umsätze als „automatisch zugeordnet“, und sie lassen sich einzeln aufheben; danach bucht Haben denselben Umsatz nicht erneut.`;
 }
 
 /** Buchen der PayPal-Gebühren ohne Klick (auto-gebuehren.ts) */
@@ -115,6 +124,7 @@ function kasse(s: InstanzStand, angaben: ProcedureDetails): { absaetze: string[]
     s.kasse.uebernommen ? "Bei Kassenbewegungen aus einem früheren Programm ist das der Tag der Übernahme." : "",
     "Zu Einlage, Entnahme und Geldtransit lassen sich Belege anhängen, etwa ein unterschriebener Eigenbeleg; Haben speichert sie mit Prüfsumme, ersetzen oder löschen lassen sie sich nicht.",
     "Ein Storno ist eine Gegenzeile mit eigener Nummer. Eine Zeile, mit der der Bestand am Ende eines Tages negativ würde, lehnt Haben ab.",
+    "Eine in Haben gezählte Kasse speichert Haben als Zählprotokoll mit Stückelung, Zeitpunkt, Person und dem Bestand laut Kassenbuch; ändern oder löschen lässt es sich nicht. Die Differenz weist Haben nur aus, eine Buchung entsteht daraus nicht.",
   ]
     .filter(Boolean)
     .join(" ");
@@ -130,18 +140,23 @@ function elster(s: InstanzStand): string {
     : `Es ist kein ELSTER-Zertifikat hinterlegt; Voranmeldungen gibt der Betrieb außerhalb von Haben ab und vermerkt sie mit dem Übermittlungsprotokoll.${gesendet}`;
 }
 
+/** Bewirtungsbeleg (#4055): Der Ablauf gehört in die Verfahrensdokumentation (BMF vom 19.11.2025, BStBl I S. 1938, Rn. 22) */
+const BEWIRTUNG =
+  "Zu Belegen der Bewirtung von Geschäftspartnern lassen sich Anlass, Teilnehmer, Ort und Tag eintragen; die Höhe folgt aus den Positionen. Beim Bestätigen hält Haben das Benutzerkonto und den Zeitpunkt fest. Jede Änderung ist eine neue Fassung, frühere lassen sich weder ändern noch löschen; das gilt auch für Angaben, die nach dem Buchen ergänzt werden. Der Bewirtungsbeleg als PDF fügt Angaben und Rechnung zusammen und entsteht bei jedem Abruf aus der jüngsten Fassung; das Original der Rechnung bleibt unverändert gespeichert.";
+
 export function anwender(s: InstanzStand, angaben: ProcedureDetails): VerfahrensdokuAbschnitt {
   const c = s.company;
   const papier = angabenAbsaetze(angaben, ["papierbelege"]);
   const kassenfuehrung = kasse(s, angaben);
   return abschnitt("2. Anwenderdokumentation: Erfassung und Verarbeitung", {
     absaetze: [
-      "Rechnungen bekommen ihre Nummer beim Festschreiben aus einem fortlaufenden Nummernkreis; danach sind sie mit PDF und E-Rechnung versiegelt, eine Korrektur ist ein Storno oder eine neue Rechnung. Belege werden hochgeladen und unverändert gespeichert, im Datensatz mit ihrem SHA-256; beim Buchen werden sie festgeschrieben. Buchungen entstehen aus Rechnungen, Belegen, Bankumsätzen, Kasse und Anlagen nach dem gewählten Kontenrahmen; eine festgeschriebene Buchung wird nur durch eine Gegenbuchung korrigiert.",
+      "Rechnungen bekommen ihre Nummer beim Festschreiben aus einem fortlaufenden Nummernkreis; danach sind sie mit PDF und E-Rechnung versiegelt, eine Korrektur ist ein Storno oder eine neue Rechnung. Belege werden hochgeladen und unverändert gespeichert, im Datensatz mit ihrem SHA-256; beim Buchen werden sie festgeschrieben. Eine Gutschrift an einen Lieferanten (§ 14 Abs. 2 Satz 5 UStG) schreibt Haben selbst: Beim Festschreiben bekommt sie ihre Nummer und wird mit PDF und E-Rechnung als Beleg gespeichert und gebucht. Buchungen entstehen aus Rechnungen, Belegen, Bankumsätzen, Kasse und Anlagen nach dem gewählten Kontenrahmen; eine festgeschriebene Buchung wird nur durch eine Gegenbuchung korrigiert.",
+      BEWIRTUNG,
       s.postfach
         ? `Belege kommen außerdem aus dem Postfach ${s.postfach.username} auf ${s.postfach.host} (Ordner ${s.postfach.folder}); jede abgerufene Mail wird nur einmal übernommen.${s.postfach.outboundFolder ? ` Aus dem Ordner ${s.postfach.outboundFolder} holt Haben Ausgangsrechnungen eines Fremdsystems als PDF; gebucht werden sie erst, wenn die Angaben geprüft und bestätigt sind.` : ""}`
         : "",
       s.ablage
-        ? `Festgeschriebene Rechnungen schickt Haben seit ${tag(s.ablage.since)} zusätzlich als Kopie an das Dokumentenarchiv unter ${s.ablage.origin}; das Original bleibt in Haben, jede Übertragung steht mit Zeitpunkt und Ergebnis an der Rechnung.`
+        ? `Festgeschriebene Rechnungen schickt Haben seit ${tag(s.ablage.since)} zusätzlich als Kopie an das Dokumentenarchiv unter ${s.ablage.origin}; das Original bleibt in Haben, jede Übertragung steht mit Zeitpunkt und Ergebnis an der Rechnung.${s.ablage.eingangSeit ? ` Seit ${tag(s.ablage.eingangSeit)} gehen auch Eingangsdokumente (Belege, Bescheide, Verträge und Anhänge) als Kopie dorthin; ein Löschen in Haben löscht dort nichts.` : ""}`
         : "",
       ...papier.absaetze,
       ...bank(s),
@@ -165,6 +180,7 @@ export function anwender(s: InstanzStand, angaben: ProcedureDetails): Verfahrens
               c.orderConfirmationCounterMonthly,
             ),
             nummernkreis("Lieferscheinnummern", c.deliveryNoteNumberFormat, c.deliveryNoteCounterRunning, false, c.deliveryNoteCounterMonthly),
+            nummernkreis("Nummern der Gutschriften an Lieferanten", SELF_BILLING_NUMBER_FORMAT, false, false),
             c.customerNumberFormat ? `Kundennummern: Format „${c.customerNumberFormat}“, fortlaufend ohne Jahr` : "Kundennummern: von Hand",
           ]
         : []),

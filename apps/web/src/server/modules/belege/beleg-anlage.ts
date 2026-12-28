@@ -9,7 +9,8 @@ import type { Belegposition } from "./positionen.ts";
 import { splitLines } from "./splits.ts";
 
 /**
- * Legt die Anlagen an, die beim Buchen eines Belegs der Kategorie „anlage“ entstehen (#1469). Die Anschaffungskosten je
+ * Legt die Anlagen an, die beim Buchen eines Belegs der Kategorie „anlage“ entstehen (#1469), und erhöht die Kosten
+ * vorhandener (#3938). Die Anschaffungskosten je
  * Anlage sind das Netto ihrer Positionen und deren nicht abziehbare Vorsteuer (§ 9b Abs. 1 EStG), auf den Cent wie im
  * Journal: Beide rechnen mit abziehbareSteuerJeZeile. Eine Abrechnung über einen Zeitraum (#3005) hat nur eine Anlage und
  * bucht die Differenz, nicht ihre Positionen; ihre Kosten stehen deshalb in den Beträgen je Satz.
@@ -33,18 +34,29 @@ export async function anlagenAusBeleg(
   const kosten = new Map(positionen.map((p, i) => [p, p.net + p.tax - (deductible.get(i) ?? 0)]));
   const kostenDerDifferenz =
     summen.net + summen.taxes.reduce((sum, t) => sum + t.tax - abziehbareSteuer(t.tax, buchungsAnteil(vorsteuerAbzug, t.vorsteuerAnteil)), 0);
+  const mitKosten = anlagen.map((anlage, i) => ({
+    ...anlage,
+    documentAssetNumber: i + 1,
+    cost: doc.abrechnung ? kostenDerDifferenz : anlage.positionen.reduce((sum, p) => sum + kosten.get(p)!, 0),
+  }));
+  const nachtraege = mitKosten.flatMap(({ asset: { assetId }, cost, documentAssetNumber }) =>
+    assetId ? [{ assetId, documentId: doc.id, documentAssetNumber, date: buchungstag, amount: cost }] : [],
+  );
+  if (nachtraege.length > 0) await tx.insert(schema.assetAdditions).values(nachtraege);
+  const neue = mitKosten.filter(({ asset }) => !asset.assetId);
+  if (neue.length === 0) return;
   await tx.insert(schema.assets).values(
-    anlagen.map(({ asset, positionen: eigene }, i) => ({
+    neue.map(({ asset, positionen: eigene, cost, documentAssetNumber }) => ({
       name: asset.name,
       kind: asset.kind,
       method: asset.method,
       account: assetAccount(asset.kind, asset.method, company.kontenrahmen),
       // Mit der Buchung, damit Anlagenkonto und Anlagenverzeichnis im selben Jahr stehen (Erwerb mit später Rechnung, #2139)
       acquisitionDate: buchungstag,
-      cost: doc.abrechnung ? kostenDerDifferenz : eigene.reduce((sum, p) => sum + kosten.get(p)!, 0),
+      cost,
       ...documentAssetMethod(asset, buchungstag),
       documentId: doc.id,
-      documentAssetNumber: i + 1,
+      documentAssetNumber,
       // Alle Positionen einer Anlage tragen dieselbe (anlagenZuordnungIssues)
       kost1Id: eigene[0]?.kost1Id ?? null,
       kost2Id: eigene[0]?.kost2Id ?? null,

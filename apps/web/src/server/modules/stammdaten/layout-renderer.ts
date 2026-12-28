@@ -1,6 +1,6 @@
 import { mkdir } from "node:fs/promises";
 import { join, resolve } from "node:path";
-import { createRenderClient, type Letterhead, type RenderFont, type RenderJob } from "@haben/dokumente";
+import { createRenderClient, renderBilder, type Letterhead, type RenderFont, type RenderJob } from "@haben/dokumente";
 import { env } from "../../env.ts";
 
 /*
@@ -19,7 +19,7 @@ export async function layoutWorkspace(id: string): Promise<string> {
 
 export const MAIN_FILE = "vorlage.typ";
 
-/** Auftrag für ein eigenes Layout: Quelltext als Hauptdatei, Logo und Briefpapier unter den Namen aus den Daten, die eigenen Schriften */
+/** Auftrag für ein eigenes Layout: Quelltext als Hauptdatei, die Bilder unter den Namen aus den Daten, die eigenen Schriften */
 export async function customLayoutJob(
   layout: { id: string; source: string },
   data: object,
@@ -28,13 +28,7 @@ export async function customLayoutJob(
   fonts: RenderFont[],
 ): Promise<RenderJob> {
   const workspace = await layoutWorkspace(layout.id);
-  const files = [
-    { name: MAIN_FILE, base64: Buffer.from(layout.source, "utf8").toString("base64") },
-    ...(letterhead.logo ? [{ name: `logo.${letterhead.logo.format}`, base64: Buffer.from(letterhead.logo.data).toString("base64") }] : []),
-    ...(letterhead.background
-      ? [{ name: `briefpapier.${letterhead.background.format}`, base64: Buffer.from(letterhead.background.data).toString("base64") }]
-      : []),
-  ];
+  const files = [{ name: MAIN_FILE, base64: Buffer.from(layout.source, "utf8").toString("base64") }, ...renderBilder(letterhead)];
   return { workspace, main: join(workspace, MAIN_FILE), data, files, fonts };
 }
 

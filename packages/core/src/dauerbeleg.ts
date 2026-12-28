@@ -10,6 +10,7 @@ import { flaecheIssues, type Allocation } from "./privatanteil-flaeche.ts";
 import { taxIncluded, type BasisPoints, type Cents } from "./money.ts";
 import { type Recurrence, recurrenceParts } from "./recurrence.ts";
 import { fillPlaceholders, recurrenceDueDates, nextRecurrenceDate } from "./recurring.ts";
+import { LAUFZEIT_VOR_BEGINN, laufzeitVorBeginn } from "./vertragslaufzeit.ts";
 
 /**
  * aktiv = legt Belege an, pausiert = vorübergehend nicht, beendet = gestoppt (Enddatum erreicht oder von Hand). Eine
@@ -227,6 +228,8 @@ export function dauerbelegProbleme(vorlage: {
   /** Vertragsbeginn (gilt ab), optional; steuert den Lauf nicht (#3274) */
   startDate?: string | null;
   endDate: string | null;
+  /** Letzter Tag der Mindestlaufzeit (#4050), optional */
+  minTermEnd?: string | null;
   amounts: DauerbelegBetrag[];
   /** Das hinterlegte Dokument weist die Umsatzsteuer gesondert aus (Dauerrechnung, Vertrag mit Steuerbetrag) */
   taxShown: boolean;
@@ -234,6 +237,7 @@ export function dauerbelegProbleme(vorlage: {
   kleinbetrag: boolean;
 }): string[] {
   const probleme = dauerbelegEndeProbleme(vorlage);
+  if (laufzeitVorBeginn(vorlage)) probleme.push(LAUFZEIT_VOR_BEGINN);
   // Welche Kategorie kein Dauerbeleg sein kann, sagt der Steckbrief (kontenplan.ts); heute nur das Anlagegut
   if (vorlage.amounts.some((a) => a.category === "anlage")) probleme.push("Anlagegüter werden nicht als Dauerbeleg erfasst, sondern einzeln mit Abschreibung.");
   else if (

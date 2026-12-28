@@ -3,6 +3,7 @@ import {
   ASSET_KINDS,
   ASSET_METHODS,
   formatDecimal,
+  formatEuro,
   parseEuro,
   formatDegressiveRate,
   elektroAvailable,
@@ -51,6 +52,8 @@ function AssetPage() {
 
   const booked = bookedYears.length > 0 || asset.openingEntryId !== null;
   const fromDocument = asset.documentId !== null;
+  // Belege legen die Grundlagen fest, auch über nachträgliche Anschaffungskosten einer übernommenen Anlage (#3938)
+  const withDocument = fromDocument || asset.additions.length > 0;
   const lastBooked = bookedYears.at(-1) ?? null;
   // § 7 Abs. 3 EStG: Wechsel zur linearen AfA, solange er noch nicht gebucht ist
   const switchEditable = asset.method === "degressiv" && (lastBooked === null || asset.linearFromYear === null || asset.linearFromYear > lastBooked);
@@ -66,7 +69,7 @@ function AssetPage() {
           </div>
           <h1>{asset.name}</h1>
         </div>
-        {!booked && !fromDocument && <DeleteAsset asset={asset} busy={busy} run={run} />}
+        {!booked && !withDocument && <DeleteAsset asset={asset} busy={busy} run={run} />}
       </div>
       <NoticeBanner notice={notice} />
 
@@ -74,11 +77,13 @@ function AssetPage() {
         <DepreciationPlan />
         <section className="card stack" aria-labelledby="edit-heading">
           <h2 id="edit-heading">Angaben</h2>
-          {(booked || fromDocument) && (
+          {(booked || withDocument) && (
             <p className="small muted" style={{ margin: 0 }}>
               {booked
                 ? "Es ist schon gebucht; änderbar sind Bezeichnung und Notiz sowie für ungebuchte Jahre Abgang samt Entnahme, Sonder-AfA und der Wechsel von degressiver zu linearer AfA."
-                : "Art, Datum und Kosten kommen aus dem gebuchten Beleg; bis zur ersten AfA lassen sich Abschreibung und Nutzungsdauer ändern."}
+                : !fromDocument
+                  ? "Mit nachträglichen Anschaffungskosten aus einem gebuchten Beleg stehen Art, Datum und Kosten fest; bis zur ersten AfA lassen sich Abschreibung und Nutzungsdauer ändern."
+                  : "Art, Datum und Kosten kommen aus dem gebuchten Beleg; bis zur ersten AfA lassen sich Abschreibung und Nutzungsdauer ändern."}
             </p>
           )}
           {(asset.method === "linear" || asset.method === "degressiv") && (
@@ -101,7 +106,7 @@ function AssetPage() {
             key={JSON.stringify([asset.id, initial, privateUseDate, formVersion])}
             initial={initial}
             sperren={{
-              locked: booked || fromDocument,
+              locked: booked || withDocument,
               privateUseLocked: booked,
               disposalLocked,
               lifeEditable: !booked,
@@ -121,7 +126,7 @@ function AssetPage() {
               run(async () => {
                 const { openingDate, openingBookValue, ...rest } = values;
                 await update({
-                  data: { id: asset.id, asset: fromDocument ? rest : { ...rest, openingDate, openingBookValue } },
+                  data: { id: asset.id, asset: withDocument ? rest : { ...rest, openingDate, openingBookValue } },
                 });
                 await router.invalidate({ sync: true });
                 setFormVersion((version) => version + 1);
@@ -175,6 +180,21 @@ function DepreciationPlan() {
           `in Haben seit dem ${formatDate(asset.openingDate!)}`
         )}
       </p>
+      {asset.additions.length > 0 && (
+        <div className="small">
+          Anschaffungskosten zusammen {formatEuro(asset.additions.reduce((s, a) => s + a.amount, asset.cost))}, davon nachträglich:
+          <ul style={{ margin: 0, paddingLeft: 20 }}>
+            {asset.additions.map((a) => (
+              <li key={`${a.documentId}-${a.documentAssetNumber}`}>
+                {formatEuro(a.amount)},{" "}
+                <Link to="/belege/$id" params={{ id: a.documentId }}>
+                  Beleg vom {formatDate(a.date)}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
       <ScrollBox label="Jahresbeträge der Anlage">
         <div className="table">
           <div className="table-row head plan-cols">

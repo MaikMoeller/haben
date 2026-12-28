@@ -1,5 +1,5 @@
 /*
- * Eigene Sachkonten (#270, Stufe 1): Aufwandskonten mit eigener Nummer und eigenem Namen, die wie ihre Elternkategorie zählen.
+ * Eigene Sachkonten (#270, #1281): Aufwands- und Erlöskonten mit eigener Nummer und eigenem Namen, die wie ihre Elternkategorie zählen.
  *
  * Öffentliche Schnittstelle des Moduls: Andere Module, Server Functions und Routen importieren nur von hier
  * (Modulgrenzen, scripts/modulgrenzen/regel.ts).

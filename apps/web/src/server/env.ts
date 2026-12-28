@@ -132,6 +132,7 @@ export const envSchema = z
     ERIC_WORKER_PATH: z.string().optional().meta({ intern: true }),
     // Neben dem gebündelten Baustein fehlt der Einstieg für den PDF-Worker. Das Image setzt ihn explizit.
     PDF_WORKER_PATH: z.string().optional().meta({ intern: true }),
+    GIROCODE_WORKER_PATH: z.string().optional().meta({ intern: true }),
     BRIEFPAPIER_PDF_WORKER_PATH: z.string().optional().meta({ intern: true }),
     ERIC_WORKER_COMMAND: z
       .string()
@@ -243,6 +244,10 @@ export const envSchema = z
       description: "Beim Einrichten nur die Challenge beantworten und noch keine Löschmeldungen annehmen.",
     }),
     STRIPE_API_URL: testAdresse,
+    STRIPE_ALLOW_TEST_KEYS: schalter.meta({
+      ebene: "instanz",
+      description: "Schlüssel des Testmodus von Stripe annehmen, nur für Entwicklungsumgebungen. Nie in einer Instanz mit echten Büchern setzen.",
+    }),
     AMAZON_SP_API_URL: testAdresse,
     AMAZON_LWA_TOKEN_URL: testAdresse,
     HABEN_FIRMEN: z.string().optional().meta({

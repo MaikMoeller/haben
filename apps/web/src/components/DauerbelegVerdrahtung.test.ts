@@ -25,6 +25,7 @@ const zustand: DauerbelegState = {
   startDate: "2026-09-01",
   endDate: "",
   dueDays: "3",
+  laufzeit: { minTermEnd: "", renewalMonths: "", noticeCount: "", noticeUnit: "M" },
 };
 
 /** Alle Elemente des Baums, den DauerbelegTermine zurückgibt, ohne ihn zu rendern */

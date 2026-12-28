@@ -1,5 +1,5 @@
 import { tabTitel } from "../../lib/tab-titel.ts";
-import { formatEuro, skontoOffer } from "@haben/core";
+import { compactIban, formatEuro, skontoOffer } from "@haben/core";
 import { Link, createFileRoute, useRouter } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { useState, type FormEvent } from "react";
@@ -7,9 +7,9 @@ import { NoticeBanner } from "../../components/NoticeBanner.tsx";
 import { formatDate, formatDateTime } from "../../lib/format.ts";
 import { useAction } from "../../lib/use-action.ts";
 import { createSepaTransferFn, getTransferPage } from "../../server/functions/sepa.ts";
-import { Field } from "../../components/Field.tsx";
+import { groupedIban, KontoUndDatum, ladeUeberweisung } from "../../components/SepaDatei.tsx";
 import { menueGruppe } from "../../lib/menue-gruppe.ts";
-import { DatumFeld } from "../../components/DatumFeld.tsx";
+import { meldungMitFokus } from "../../lib/fokus-woanders.ts";
 import { nachPruefung } from "../../lib/felder-pruefen.ts";
 
 export const Route = createFileRoute("/_app/ueberweisungen")({
@@ -20,9 +20,6 @@ export const Route = createFileRoute("/_app/ueberweisungen")({
 
 type Data = Awaited<ReturnType<typeof getTransferPage>>;
 type Candidate = Data["candidates"][number];
-
-/** IBAN in Vierergruppen, wie sie auf Rechnungen steht */
-const groupedIban = (iban: string) => iban.replace(/(.{4})/g, "$1 ").trim();
 
 function TransferPage() {
   const data = Route.useLoaderData();
@@ -53,14 +50,6 @@ function TransferPage() {
   );
 }
 
-/** Lädt die erzeugte Datei herunter, ohne die Seite zu verlassen */
-function download(id: string, filename: string) {
-  const link = document.createElement("a");
-  link.href = `/api/ueberweisung/${id}`;
-  link.download = filename;
-  link.click();
-}
-
 function TransferForm({ data }: { data: Data }) {
   const router = useRouter();
   const create = useServerFn(createSepaTransferFn);
@@ -84,6 +73,7 @@ function TransferForm({ data }: { data: Data }) {
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const bankAccountId = String(new FormData(event.currentTarget).get("account") ?? "");
+    const knopf = event.currentTarget.querySelector('button[type="submit"]');
     const created: { file?: { id: string; filename: string } } = {};
     const ok = await run(async () => {
       created.file = await create({
@@ -96,11 +86,12 @@ function TransferForm({ data }: { data: Data }) {
     });
     if (!ok || !created.file) return;
     const { id, filename } = created.file;
-    download(id, filename);
+    ladeUeberweisung(id, filename);
     setSelected(new Set());
     setSkonto(new Set());
     await router.invalidate();
-    setNotice({ tone: "ok", text: `${filename} erzeugt: ${chosen.length} Überweisung${chosen.length === 1 ? "" : "en"} über ${formatEuro(total)}.` });
+    // Ohne Auswahl bleibt der Knopf gesperrt: Der Fokus geht auf die Meldung (DESIGN.md, Gesperrte Knöpfe)
+    setNotice(meldungMitFokus(`${filename} erzeugt: ${chosen.length} Überweisung${chosen.length === 1 ? "" : "en"} über ${formatEuro(total)}.`, knopf));
   }
 
   if (data.accounts.length === 0) {
@@ -116,22 +107,7 @@ function TransferForm({ data }: { data: Data }) {
   return (
     <form noValidate className="card" onSubmit={nachPruefung(onSubmit)} aria-label="SEPA-Überweisung erzeugen">
       <h2 style={{ margin: 0, fontSize: 16 }}>Offene Belege</h2>
-      <div className="form-grid">
-        <Field label="Konto, von dem das Geld abgeht (Auftraggeberkonto)">
-          {(control) => (
-            <select {...control} name="account" defaultValue={data.accounts.find((a) => a.purpose === "geschaeft")?.id ?? data.accounts[0]!.id}>
-              {data.accounts.map((a) => (
-                <option key={a.id} value={a.id}>
-                  {a.name} · {groupedIban(a.iban)}
-                </option>
-              ))}
-            </select>
-          )}
-        </Field>
-        <Field label="Ausführungsdatum">
-          {(control) => <DatumFeld {...control} value={executionDate} min={data.today} required onChange={(wert) => setExecutionDate(wert)} />}
-        </Field>
-      </div>
+      <KontoUndDatum accounts={data.accounts} today={data.today} executionDate={executionDate} onExecutionDate={setExecutionDate} />
       {data.candidates.length === 0 ? (
         <p className="muted" style={{ margin: 0 }}>
           Keine offenen Belege, die per Bank zu bezahlen sind; neue legst du unter <Link to="/belege">Belege</Link> ab.
@@ -160,7 +136,7 @@ function TransferForm({ data }: { data: Data }) {
         </div>
       )}
       <div className="actions" style={{ justifyContent: "space-between", flexWrap: "wrap" }}>
-        <div className="actions">
+        <div className="actions" style={{ alignItems: "center" }}>
           <button type="button" className="btn" onClick={() => setSelected(new Set(payable.map((c) => c.documentId)))} disabled={payable.length === 0}>
             Alle auswählen
           </button>
@@ -190,6 +166,7 @@ function CandidateRow(props: {
   const name = c.supplierName || "Beleg";
   const label = `${name} ${c.invoiceNumber}`.trim();
   const last = c.transfers[0];
+  const weitere = c.bankverbindungen.some((b) => !b.bevorzugt && compactIban(b.iban) === c.iban);
   return (
     <div className="table-row transfer-cols">
       <div>
@@ -208,6 +185,7 @@ function CandidateRow(props: {
           {name}
         </Link>
         <span className="small muted ellipsis">{c.invoiceNumber || "ohne Rechnungsnummer"}</span>
+        {c.empfaenger !== c.supplierName && <span className="small">Empfänger: {c.empfaenger}</span>}
         {last && (
           <span className="small muted">
             Überweisung erzeugt am {formatDateTime(last.createdAt)} ({formatEuro(last.amount)})
@@ -241,6 +219,7 @@ function CandidateRow(props: {
             <span className="mono">{groupedIban(c.iban!)}</span>
             <span className="muted" style={{ display: "block" }}>
               aus {c.ibanSource === "kontakt" ? "dem Kontakt" : "der E-Rechnung"}
+              {weitere && ", nicht die bevorzugte"}
             </span>
           </>
         )}
@@ -282,6 +261,7 @@ function TransferFiles({ data }: { data: Data }) {
             <div className="small" style={{ minWidth: 0, overflowWrap: "anywhere" }}>
               {t.accountName}
               <span className="muted" style={{ display: "block" }}>
+                {t.lohn && "Lohn · "}
                 {t.numberOfTransactions} Überweisung{t.numberOfTransactions === 1 ? "" : "en"}
               </span>
             </div>

@@ -1,14 +1,18 @@
-import { readFileSync } from "node:fs";
 import type postgres from "postgres";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { sperrtest } from "../../testdaten/test-banksperren.ts";
-import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
-import { mitKontierung } from "../belege/test-kontierung.ts";
-
-const ACCOUNT_IBAN = "DE89370400440532013000";
-/** IBAN in der E-Rechnung (BT-84 in cii-prefixes.xml) */
-const RECHNUNG_IBAN = "DE02120300000000202051";
-const KONTAKT_IBAN = "DE75512108001245126199";
+import { setupTestDb, testDatabaseUrl } from "../../test-db.ts";
+import {
+  ACCOUNT_IBAN,
+  bookedEInvoice,
+  candidate,
+  contactInput,
+  einvoice,
+  grundstand,
+  KONTAKT_IBAN,
+  RECHNUNG_IBAN,
+  stand,
+  transfer,
+} from "../belege/test-iban-beleg.ts";
 
 /** Kontoauszug im CSV-Format der DKB, wie in bank.test.ts */
 function dkbCsv(rows: string[][]) {
@@ -32,8 +36,6 @@ const outgoing = (date: string, to: string, iban: string, purpose: string, amoun
   "",
 ];
 
-const einvoice = () => new TextEncoder().encode(readFileSync(new URL("../../../test-fixtures/erechnung/cii-prefixes.xml", import.meta.url), "utf8"));
-
 describe.skipIf(!testDatabaseUrl)("Abweichende IBAN der E-Rechnung am Beleg (Postgres, #410)", () => {
   let bank: typeof import("./index.ts");
   let contacts: typeof import("../stammdaten/contacts.ts");
@@ -53,62 +55,7 @@ describe.skipIf(!testDatabaseUrl)("Abweichende IBAN der E-Rechnung am Beleg (Pos
     await sql?.end();
   });
 
-  beforeEach(async () => {
-    await leeren(sql)`truncate document_iban_decisions, sepa_transfer_items, sepa_transfers, write_offs, allocations, bank_transactions, bank_imports,
-      bank_accounts, journal_lines, journal_entries, document_amounts, documents, contact_versions, contacts, company cascade`;
-    await sql`insert into company (id, name, strasse, plz, ort, email, steuernummer, bundesland, iban, bic, versteuerung, kontenrahmen)
-      values (1, 'Müller & Söhne Design', 'Musterstraße 1', '93047', 'Regensburg', 'a@example.com', '198/113/10010', 'BY',
-              ${ACCOUNT_IBAN}, 'COBADEFFXXX', 'ist', 'SKR03')`;
-  });
-
-  const contactInput = (iban: string) => ({
-    kundennummer: "",
-    name: "Netzwerk Hosting GmbH",
-    strasse: "",
-    plz: "",
-    ort: "",
-    land: "DE",
-    email: "",
-    ustId: "",
-    iban,
-    leitwegId: "",
-    defaultFormat: null,
-    isCustomer: false,
-    isSupplier: true,
-  });
-
-  /** E-Rechnung mit IBAN DE0212…, gebucht, mit dem Kontakt als Lieferant */
-  async function bookedEInvoice(contactId: string | null, bytes = einvoice()) {
-    const { id } = await documents.uploadDocument(actor, { bytes, filename: "RE-2026-0815.xml" });
-    await documents.updateDocument(
-      actor,
-      id,
-      mitKontierung({
-        supplierName: "Netzwerk Hosting GmbH",
-        supplierUstId: "DE987654328",
-        supplierContactId: contactId,
-        invoiceNumber: "RE-2026/0815",
-        documentDate: "2026-09-15",
-        dueDate: "2026-09-29",
-        category: "software",
-        payment: "bank",
-        note: "",
-        amounts: [
-          { taxRate: 1900, net: 15_432, tax: 2_932 },
-          { taxRate: 700, net: 2_990, tax: 209 },
-        ],
-      }),
-    );
-    await documents.bookDocument(actor, id);
-    return id;
-  }
-
-  const candidate = async (id: string) => (await bank.transferCandidates()).find((c) => c.documentId === id)!;
-  const account = () => bank.createAccount(actor, { name: "Geschäftskonto", iban: ACCOUNT_IBAN });
-  const transfer = async (documentId: string) => {
-    const { id: bankAccountId } = await account();
-    return bank.createSepaTransfer(actor, { bankAccountId, executionDate: "2026-09-17", items: [{ documentId, skonto: false }] }, now);
-  };
+  beforeEach(() => grundstand(sql));
 
   it("abweichend und nicht entschieden: Belegseite zeigt beide IBANs, unter Überweisungen gesperrt, auch serverseitig", async () => {
     const contact = await contacts.createContact(actor, contactInput("DE75 5121 0800 1245 1261 99"));
@@ -191,7 +138,7 @@ describe.skipIf(!testDatabaseUrl)("Abweichende IBAN der E-Rechnung am Beleg (Pos
   it("gleiche IBAN, anders geschrieben: kein Hinweis, keine Sperre", async () => {
     const contact = await contacts.createContact(actor, contactInput("de02 1203 0000 0000 2020 51"));
     const id = await bookedEInvoice(contact.id);
-    expect(await bank.documentIbanCheck(id)).toEqual({ art: "gleich" });
+    expect(await bank.documentIbanCheck(id)).toEqual({ art: "gleich", rechnungsIban: RECHNUNG_IBAN });
     expect(await candidate(id)).toMatchObject({ iban: RECHNUNG_IBAN, ibanSource: "kontakt", problem: null, warning: null });
   });
 
@@ -204,7 +151,7 @@ describe.skipIf(!testDatabaseUrl)("Abweichende IBAN der E-Rechnung am Beleg (Pos
       ibanDecisionNeeded: true,
       problem: "Die IBAN aus der E-Rechnung ist noch nicht bestätigt: am Beleg übernehmen",
     });
-    const { id: bankAccountId } = await account();
+    const { id: bankAccountId } = await bank.createAccount(actor, { name: "Geschäftskonto", iban: ACCOUNT_IBAN });
     const file = () => bank.createSepaTransfer(actor, { bankAccountId, executionDate: "2026-09-17", items: [{ documentId: id, skonto: false }] }, now);
     await expect(file()).rejects.toThrow("noch nicht bestätigt");
 
@@ -220,51 +167,12 @@ describe.skipIf(!testDatabaseUrl)("Abweichende IBAN der E-Rechnung am Beleg (Pos
     expect((await bank.sepaTransferFile(transferId))?.xml).toContain(`<IBAN>${RECHNUNG_IBAN}</IBAN>`);
   });
 
-  it("auf Wunsch zusätzlich in den Kontakt, nur wenn er keine IBAN hat; danach gilt die des Kontakts", async () => {
-    const contact = await contacts.createContact(actor, contactInput(""));
-    const id = await bookedEInvoice(contact.id);
-    await bank.decideDocumentIban(actor, id, { wahl: "e-rechnung", kontaktIban: null, rechnungsIban: RECHNUNG_IBAN, auchInKontakt: true });
-    const [kontakt] = await sql`select iban from contacts where id = ${contact.id}`;
-    expect(kontakt!.iban).toBe(RECHNUNG_IBAN);
-    // Der Kontakt hat eine neue Version; der Beleg vergleicht jetzt gleiche IBANs
-    expect((await sql`select 1 from contact_versions where contact_id = ${contact.id}`).length).toBeGreaterThan(1);
-    expect(await bank.documentIbanCheck(id)).toEqual({ art: "gleich" });
-    expect(await candidate(id)).toMatchObject({ iban: RECHNUNG_IBAN, ibanSource: "kontakt", problem: null });
-  });
-
-  it("in den Kontakt auch, während jemand den Kontakt ändert (#4049)", async () => {
-    const contact = await contacts.createContact(actor, contactInput(""));
-    const id = await bookedEInvoice(contact.id);
-    const { gleichzeitig, protokoll } = sperrtest(sql);
-    const fehler = await gleichzeitig(
-      protokoll,
-      () => bank.decideDocumentIban(actor, id, { wahl: "e-rechnung", kontaktIban: null, rechnungsIban: RECHNUNG_IBAN, auchInKontakt: true }),
-      () => contacts.updateContact(actor, contact.id, { ...contactInput(RECHNUNG_IBAN), ort: "Hamburg" }),
-    );
-    expect(fehler).toEqual([]);
-    expect(await sql`select iban, ort from contacts where id = ${contact.id}`).toEqual([{ iban: RECHNUNG_IBAN, ort: "Hamburg" }]);
-  }, 30_000);
-
-  it("in den Kontakt nie still überschrieben: hat er inzwischen eine IBAN, lehnt Haben ab", async () => {
-    const contact = await contacts.createContact(actor, contactInput(""));
-    const id = await bookedEInvoice(contact.id);
-    await contacts.updateContact(actor, contact.id, contactInput(KONTAKT_IBAN));
-    await expect(
-      bank.decideDocumentIban(actor, id, { wahl: "e-rechnung", kontaktIban: null, rechnungsIban: RECHNUNG_IBAN, auchInKontakt: true }),
-    ).rejects.toThrow("Die IBANs haben sich geändert");
-    const [kontakt] = await sql`select iban from contacts where id = ${contact.id}`;
-    expect(kontakt!.iban).toBe(KONTAKT_IBAN);
-  });
-
-  it("ohne Kontakt am Beleg: bestätigen geht, in den Kontakt nicht; „IBAN des Kontakts“ gibt es hier nicht", async () => {
+  it("ohne Kontakt am Beleg: bestätigen geht; „IBAN des Kontakts“ gibt es hier nicht", async () => {
     const id = await bookedEInvoice(null);
     expect(await candidate(id)).toMatchObject({ iban: null, ibanDecisionNeeded: true });
     await expect(bank.decideDocumentIban(actor, id, { wahl: "kontakt", kontaktIban: null, rechnungsIban: RECHNUNG_IBAN })).rejects.toThrow(
       "Ohne IBAN im Kontakt",
     );
-    await expect(
-      bank.decideDocumentIban(actor, id, { wahl: "e-rechnung", kontaktIban: null, rechnungsIban: RECHNUNG_IBAN, auchInKontakt: true }),
-    ).rejects.toThrow("Am Beleg hängt kein Kontakt");
     await bank.decideDocumentIban(actor, id, { wahl: "e-rechnung", kontaktIban: null, rechnungsIban: RECHNUNG_IBAN });
     expect(await candidate(id)).toMatchObject({ iban: RECHNUNG_IBAN, problem: null });
   });
@@ -274,9 +182,7 @@ describe.skipIf(!testDatabaseUrl)("Abweichende IBAN der E-Rechnung am Beleg (Pos
     const kaputt = new TextEncoder().encode(new TextDecoder().decode(einvoice()).replace("DE02 1203 0000 0000 2020 51", "0000202051"));
     const contact = await contacts.createContact(actor, contactInput(""));
     const id = await bookedEInvoice(contact.id, kaputt);
-    await expect(
-      bank.decideDocumentIban(actor, id, { wahl: "e-rechnung", kontaktIban: null, rechnungsIban: "0000202051", auchInKontakt: true }),
-    ).rejects.toThrow("keine gültige IBAN");
+    await expect(bank.saveDocumentIban(actor, id, await stand(contact.id), { iban: "0000202051" })).rejects.toThrow("keine gültige IBAN");
     const [kontakt] = await sql`select iban from contacts where id = ${contact.id}`;
     expect(kontakt!.iban).toBe("");
   });
@@ -313,7 +219,7 @@ describe.skipIf(!testDatabaseUrl)("Abweichende IBAN der E-Rechnung am Beleg (Pos
       const id = await bookedEInvoice(contact.id);
       expect(await partyIbans(id)).toEqual([KONTAKT_IBAN]);
 
-      const { id: bankAccountId } = await account();
+      const { id: bankAccountId } = await bank.createAccount(actor, { name: "Geschäftskonto", iban: ACCOUNT_IBAN });
       await bank.importStatement(
         actor,
         { bytes: dkbCsv([outgoing("18.09.26", "Netzwerk Hosting GmbH", RECHNUNG_IBAN, "Rechnung", "-215,63")]), filename: "a.csv" },

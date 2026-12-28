@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { MailError } from "../errors.ts";
+import { MailError, MailUnresolvedError } from "../errors.ts";
 import type { OutgoingMail } from "../transport.ts";
 import { createGraphTransport } from "./send.ts";
 
@@ -108,6 +108,16 @@ describe("Versand über Microsoft Graph (gemocktes fetch)", () => {
     expect(server.calls).toHaveLength(1);
   });
 
+  it("meldet nach einem Netzfehler oder einem anderen 5xx den Ausgang als ungeklärt, nach einer Ablehnung nicht", async () => {
+    const error = (response: Response | Error) =>
+      setup([response, response, response])
+        .transport.sendMail(mail)
+        .catch((e: unknown) => e);
+    expect(await error(new Error("The operation was aborted due to timeout"))).toBeInstanceOf(MailUnresolvedError);
+    expect(await error(failure(500, "InternalServerError"))).toBeInstanceOf(MailUnresolvedError);
+    for (const status of [400, 403, 429, 503]) expect(await error(failure(status, "Abgelehnt"))).not.toBeInstanceOf(MailUnresolvedError);
+  });
+
   it.each([
     [400, "ErrorInvalidRecipients", "Empfänger oder Inhalt ungültig"],
     [401, "InvalidAuthenticationToken", "Anmeldung der App bei Microsoft 365 wurde abgelehnt"],
@@ -125,7 +135,14 @@ describe("Versand über Microsoft Graph (gemocktes fetch)", () => {
 
   it("meldet eine Antwort ohne lesbaren Körper ohne Code", async () => {
     const { transport } = setup([new Response("<html>", { status: 502 })]);
-    expect(await reason(transport.sendMail(mail))).toBe("Microsoft 365 ist gerade nicht erreichbar (HTTP 502). Bitte später erneut versuchen.");
+    expect(await reason(transport.sendMail(mail))).toBe("Microsoft 365 hat einen Fehler gemeldet (HTTP 502).");
+  });
+
+  it("rät nur dann zum erneuten Senden, wenn die Mail sicher nicht hinausging", async () => {
+    const nochmal = "Bitte später erneut versuchen.";
+    const meldung = (status: number) => reason(setup(Array.from({ length: 3 }, () => failure(status, "Fehler"))).transport.sendMail(mail));
+    for (const status of [429, 503]) expect(await meldung(status)).toContain(nochmal);
+    for (const status of [500, 502, 504]) expect(await meldung(status)).not.toContain(nochmal);
   });
 
   it("sendet zu große Anhänge gar nicht erst", async () => {

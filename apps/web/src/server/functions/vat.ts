@@ -13,6 +13,7 @@ import {
   periodRange,
   VAT_FREQUENCIES,
   zeitraumZaehlt,
+  zmZeitraumDesMonats,
   inCents,
   KENNZAHL_GRENZE,
 } from "@haben/core";
@@ -51,7 +52,7 @@ import { kleinunternehmerStand, vorpruefung } from "../modules/auswertungen/inde
 import { elsterClient, elsterMode, loadActiveCertificate, SPERRE, starteAuftrag, unklareUebermittlung } from "../modules/elster/index.ts";
 import { env } from "../env.ts";
 import { authMiddleware } from "../middleware.ts";
-import { openAppealDeadlines, ueberfaelligeFristen } from "../modules/finanzamt/index.ts";
+import { naheVertragsfristen, openAppealDeadlines, ueberfaelligeFristen } from "../modules/finanzamt/index.ts";
 import { pendingDepreciation } from "../modules/buchhaltung/index.ts";
 import { today } from "../today.ts";
 import {
@@ -99,6 +100,8 @@ export const getVatPeriod = createServerFn({ method: "GET" })
     const kleinunternehmer = await kleinunternehmerForMonth(last.year, last.month);
     return {
       period,
+      /** Meldezeitraum der Zusammenfassenden Meldung dazu: Quartal oder Kalenderjahr */
+      zmZeitraum: zmZeitraumDesMonats(settings, last),
       // Mit Dauerfristverlängerung einen Monat später (§ 46 UStDV)
       dueDate: dueDate(period, company.bundesland, dauerfrist.active),
       /** Dauerfristverlängerung und Sondervorauszahlung des Jahres */
@@ -202,8 +205,10 @@ export const getOverview = createServerFn({ method: "GET" })
       companyIssues: companyIssueSentences(company),
       companyName: company.name,
       mode: elsterMode(),
-      /** Überfällige Fristen ohne die, für die die Übersicht eine eigene Aufgabe hat (#2103) */
+      /** Überfällige Fristen ohne die, für die die Übersicht eine eigene Aufgabe hat (#2103), dazu bald ablaufende Freigaben zum Kontoabruf */
       fristenUeberfaellig: (await ueberfaelligeFristen(today(now), period)).map((f) => ({ id: f.id, titel: f.titel, datum: f.datum, link: f.link })),
+      /** Letzte Kündigungstage der nächsten 30 Tage (#4050) */
+      vertragsfristen: (await naheVertragsfristen(today(now))).map((f) => ({ id: f.id, titel: f.titel, datum: f.datum, detail: f.detail, link: f.link })),
       /** USt-IdNrn. von EU-Kunden, die das BZSt nicht gültig nennt (#1489) */
       ustIdUngueltig: (await ungueltigeUstIdNrn(today(now))).map((u) => ({ contactId: u.contactId, kontakt: u.kontakt, nummer: u.nummer, meldung: u.meldung })),
     };
@@ -298,6 +303,8 @@ export const saveVatFrequency = createServerFn({ method: "POST" })
       year: z.number().int().min(2000).max(2100),
       fromMonth: z.union(FREQUENCY_START_MONTHS.map((m) => z.literal(m))),
       frequency: z.enum(VAT_FREQUENCIES),
+      /** Zusammenfassende Meldung jährlich (§ 18a Abs. 9 UStG); ohne Angabe bleibt es, wie es ist */
+      zmJaehrlich: z.boolean().optional(),
     }),
   )
   .handler(async ({ data, context }) => saveFrequency(context.user.id, data));

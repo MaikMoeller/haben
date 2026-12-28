@@ -1,7 +1,7 @@
 import { join } from "node:path";
 import { EINGEBAUTE_LAYOUTS, eingebautesLayout, layoutVarianten, layoutVorlagen } from "@haben/core";
 import { describe, expect, it } from "vitest";
-import { BEISPIEL_PNG, layoutBeispiele } from "./layout-beispiele.ts";
+import { BEISPIEL_DATEIEN, BEISPIEL_PNG, layoutBeispiele } from "./layout-beispiele.ts";
 import { ungenutzteGestaltung } from "./layout-gestaltung.ts";
 import { ungenutztePflichtfelder } from "./layout-pflicht.ts";
 import { eingebauteLayoutDateien, eingebautesLayoutAlsDatei } from "./layout-startvorlage.ts";
@@ -22,7 +22,7 @@ const faelle = EINGEBAUTE_LAYOUTS.flatMap((layout) =>
 function setzen(datei: { name: string; inhalt?: string }, data: object): Uint8Array {
   const typst = getCompiler();
   const pfad = join(templates, datei.name);
-  const bilder = ["logo.png", "briefpapier.png"].map((name) => join(templates, name));
+  const bilder = BEISPIEL_DATEIEN.map((name) => join(templates, name));
   for (const bild of bilder) typst.mapShadow(bild, Buffer.from(BEISPIEL_PNG));
   if (datei.inhalt !== undefined) typst.mapShadow(pfad, Buffer.from(datei.inhalt));
   try {

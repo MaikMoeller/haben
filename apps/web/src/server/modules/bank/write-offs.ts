@@ -1,8 +1,9 @@
-// Ausbuchungen: Skonto, Forderungsausfall, erhaltenes Skonto und Kursdifferenz samt Aufhebung
+// Ausbuchungen: Skonto, Forderungsausfall, erhaltenes Skonto, Nachlass eines Dritten und Kursdifferenz samt Aufhebung
 import { insertWriteOff } from "./settlement-store.ts";
 import { ausbuchbarerRest } from "./ausbuchbarer-rest.ts";
 import { ausbuchungsAnteile } from "./ausbuchung-anteile.ts";
 import { BankError } from "./bank-error.ts";
+import { nachlassDritter, restAmBeleg } from "./beleg-rest.ts";
 import {
   type Kontenrahmen,
   advanceReportingPosting,
@@ -11,6 +12,7 @@ import {
   formatEuro,
   exchangeDifferencePosting,
   invoiceWriteOffPosting,
+  nichtFaelligOhneKost1,
   WRITE_OFF_KINDS,
   invoiceOpen,
   type PostingLine,
@@ -18,7 +20,6 @@ import {
   inCents,
 } from "@haben/core";
 import { and, asc, eq, isNull } from "drizzle-orm";
-import { belegKategorieSql } from "../../db/beleg-kategorie.ts";
 import { z } from "zod";
 import { withActor } from "../../db/actor.ts";
 import { openBooks, post, reverseLinesIn } from "../buchhaltung/index.ts";
@@ -30,16 +31,19 @@ import {
   invoicePostingMode,
   lockInvoice,
   paymentsReportVat,
+  abgrenzendesOriginal,
   ausbuchungKost1,
   unbilledAdvanceRequest,
   zeilenZurRechnung,
 } from "../rechnungen/index.ts";
 import { belegTotals, freigabeNachziehen } from "../umsatzsteuer/index.ts";
 import { belegSkontoPosting } from "./skonto-vorsteuer.ts";
-import { hatEntnahmezeile, skontoMoeglich } from "./skonto-moeglich.ts";
 import { vorsteuerAusgleich } from "./vorsteuer-ausgleich.ts";
 import { assertNotCancelled } from "./payment-booking.ts";
 import { invoiceTaxSharesWithKost1, negatedShares, settledOn } from "./settled-amounts.ts";
+
+/** Was sich als Rest eines Belegs ausbuchen lässt; Skonto und Forderungsausfall gibt es nur bei Rechnungen */
+export const BELEG_RESTE = ["skontoErhalten", "nachlassDritter"] as const;
 
 export const writeOffSchema = z.discriminatedUnion("kind", [
   z.object({
@@ -50,7 +54,7 @@ export const writeOffSchema = z.discriminatedUnion("kind", [
     /** Ausbuchbarer Rest, den die Person vor sich hatte; ohne Angabe wird er nicht verglichen */
     ausbuchbar: inCents(z.number().int()).optional(),
   }),
-  z.object({ kind: z.literal("skontoErhalten"), documentId: z.uuid(), date: z.iso.date(), amount: inCents(z.number().int()).optional() }),
+  z.object({ kind: z.enum(BELEG_RESTE), documentId: z.uuid(), date: z.iso.date(), amount: inCents(z.number().int()).optional() }),
 ]);
 
 export type WriteOffInput = z.infer<typeof writeOffSchema>;
@@ -119,39 +123,13 @@ async function kursdifferenzBeleg(tx: Tx, company: Awaited<ReturnType<typeof ope
   };
 }
 
-/** Die eine Kategorie des Belegs aus seinen Positionen (#1975), beim Altbestand die am Beleg */
-async function belegKategorieVon(tx: Tx, id: string): Promise<string | null> {
-  const [row] = await tx
-    .select({ category: belegKategorieSql(schema.documents.id, schema.documents.category) })
-    .from(schema.documents)
-    .where(eq(schema.documents.id, id));
-  return row?.category ?? null;
-}
-
 /** Erhaltenes Skonto auf einen Beleg samt Minderung der Vorsteuer (§ 17 Abs. 1 Satz 2 UStG) */
 async function skontoErhalten(
   tx: Tx,
   company: Awaited<ReturnType<typeof openBooks>>,
   input: { documentId: string; date: string; amount?: number },
 ): Promise<Ausbuchung> {
-  const [doc] = await tx.select().from(schema.documents).where(eq(schema.documents.id, input.documentId)).for("update");
-  if (doc?.status !== "gebucht") throw new BankError("Der Beleg muss erst gebucht sein.");
-  if (doc.payment !== "bank") throw new BankError("Der Beleg ist privat oder bar bezahlt; dort gibt es nichts auszubuchen.");
-  await assertNotCancelled(tx, doc.id);
-  // Dieselbe Prüfung wie in der Überweisungsliste (sepa-transfers.ts): Beide Stellen fragen skontoMoeglich (#1975), damit
-  // ein angebotenes Skonto sich auch ausbuchen lässt. Eine Entnahmezeile ist ein Privatanteil, auch ohne Prozentwert am Beleg.
-  const skonto = skontoMoeglich({
-    reverseCharge: doc.reverseCharge,
-    privateShare: doc.privateShare,
-    entnahmezeile: await hatEntnahmezeile(doc.id, tx),
-    category: await belegKategorieVon(tx, doc.id),
-  });
-  if (!skonto.moeglich) throw new BankError(skonto.grund ?? "Skonto auf diesen Beleg wird nicht unterstützt.");
-  const open = documentOpen(doc.gross, await settledOn(tx, "document_id", doc.id));
-  const amount = input.amount ?? open;
-  if (open === 0 || Math.sign(open) !== Math.sign(amount) || Math.abs(amount) > Math.abs(open)) {
-    throw new BankError(`Der Beleg ist nur noch über ${formatEuro(Math.abs(open))} offen.`);
-  }
+  const { doc, amount } = await restAmBeleg(tx, input);
   // Gutschrift „erstattet bereits Bezahltes“ (#786) und Skonto vor der Ausführung (#693): Die Steuerzeile schreibt den
   // Anteil vom Zwischenkonto ab; aus dem Betrag dieses Skontos allein gerechnet bliebe ein Cent darauf stehen
   const lines = await belegSkontoPosting(tx, doc, amount, company.kontenrahmen, input.date);
@@ -201,6 +179,9 @@ async function rechnungAusbuchen(
     );
   }
   const totals = (await invoiceTotalsById([invoice.id], tx)).get(invoice.id)!;
+  if (totals.kaution && input.kind === "skonto") {
+    throw new BankError(`Rechnung ${invoice.number} enthält eine Kaution, die du in voller Höhe zurückzahlst. Skonto geht darauf nicht.`);
+  }
   if (vorgegebeneAnteile && vorgegebeneAnteile.reduce((sum, s) => sum + s.base + s.tax, 0) !== amount) {
     throw new Error(`Vorgegebene Steueranteile ergeben nicht den ausgebuchten Betrag von Rechnung ${invoice.number}.`);
   }
@@ -214,11 +195,12 @@ async function rechnungAusbuchen(
     );
   }
   const kost1 = await ausbuchungKost1(tx, invoice.id, berechnet?.recorded ?? [], taxShares, gleichtAus);
-  const lines = await zeilenZurRechnung(
+  const zeilen = await zeilenZurRechnung(
     tx,
     invoice,
     invoiceWriteOffPosting(input.kind, totals, amount, company.kontenrahmen, versteuerung, invoice.taxTreatment, taxShares, kost1),
   );
+  const lines = (await abgrenzendesOriginal(tx, invoice.id)) ? nichtFaelligOhneKost1(zeilen, company.kontenrahmen) : zeilen;
   const meldetag = igMinderungVorLieferung(invoice, input.date);
   return {
     amount,
@@ -234,7 +216,7 @@ async function rechnungAusbuchen(
 /**
  * Bucht den Rest einer Rechnung bzw. eines Belegs aus (ohne amount: den ganzen offenen Betrag). Prüft den offenen
  * Betrag wie eine Zuordnung, bucht Erlösschmälerung bzw. Forderungsverlust oder erhaltenes Skonto samt Korrektur der
- * Umsatzsteuer bzw. Vorsteuer (§ 17 UStG) und gibt den ausgebuchten Betrag zurück.
+ * Umsatzsteuer bzw. Vorsteuer (§ 17 UStG), den Nachlass eines Dritten ohne sie, und gibt den ausgebuchten Betrag zurück.
  */
 export async function bookWriteOff(
   tx: Tx,
@@ -247,8 +229,9 @@ export async function bookWriteOff(
   if (input.kind === "kursdifferenz") {
     ausbuchung = "invoiceId" in input ? await kursdifferenzRechnung(tx, company, input) : await kursdifferenzBeleg(tx, company, input);
     if (ausbuchung.amount === 0) return 0;
-  } else if (input.kind === "skontoErhalten") ausbuchung = await skontoErhalten(tx, company, input);
-  else ausbuchung = await rechnungAusbuchen(tx, company, input, vorgabe?.taxShares);
+  } else if ("documentId" in input) {
+    ausbuchung = input.kind === "nachlassDritter" ? await nachlassDritter(tx, company.kontenrahmen, input) : await skontoErhalten(tx, company, input);
+  } else ausbuchung = await rechnungAusbuchen(tx, company, input, vorgabe?.taxShares);
   const { amount, lines, description, target } = ausbuchung;
   const [row] = await insertWriteOff(tx, {
     kind: input.kind,
@@ -266,7 +249,7 @@ export async function bookWriteOff(
   } else {
     await post(tx, company, { ...quelle, date: input.date, lines });
   }
-  // Skonto oder Kursdifferenz vor der Ausführung (#693): Die Freigabe zum Ausführungsdatum deckt nur noch, was wartet
+  // Skonto, Nachlass oder Kursdifferenz vor der Ausführung (#693): Die Freigabe zum Ausführungsdatum deckt nur noch, was wartet
   if (target.documentId) await freigabeNachziehen(tx, target.documentId, company, input.date);
   return amount;
 }

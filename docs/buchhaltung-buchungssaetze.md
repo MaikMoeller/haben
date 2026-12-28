@@ -19,6 +19,7 @@ Beim Festschreiben einer Ausgangsrechnung: Bei Soll-Versteuerung wird sie auf de
 | 8400 / 8300 / 8290 Erlöse | 4400 / 4300 / 4290 Erlöse | | netto je Satz |
 | Soll: 1776 / 1771 Umsatzsteuer | Soll: 3806 / 3801 Umsatzsteuer | | Steuer je Satz |
 | Ist: 1766 / 1761 USt nicht fällig | Ist: 3816 / 3811 USt nicht fällig | | Steuer je Satz |
+| 1732 Erhaltene Kautionen | 3550 Erhaltene Kautionen | | [Kaution](rechnungen.md#kaution) |
 
 Rechnungen ohne Steuerausweis (siehe [Rechnungen](rechnungen.md#umsatzsteuer-auf-der-rechnung)) haben keine Steuerzeile und gehen auf ein eigenes Erlöskonto, bei Ist- wie bei Soll-Versteuerung. Beispiel Reverse Charge über 1.000,00 €:
 
@@ -37,6 +38,7 @@ Eine Stornorechnung ist eine neue Rechnung mit allen Positionen der ursprünglic
 | --- | --- | --- | --- |
 | 8400 / 8300 / 8290 Erlöse | 4400 / 4300 / 4290 Erlöse | netto je Satz | |
 | 1776 / 1771 bzw. 1766 / 1761 | 3806 / 3801 bzw. 3816 / 3811 | Steuer je Satz | |
+| 1732 Erhaltene Kautionen | 3550 Erhaltene Kautionen | [Kaution](rechnungen.md#kaution), nur beim Storno | |
 | 1400 Forderungen | 1200 Forderungen | | brutto |
 
 Buchungsdatum ist das Datum der Storno- bzw. Korrekturrechnung.
@@ -147,7 +149,7 @@ Im Bankabgleich lassen sich Umsätze ohne Rechnung oder Beleg einer dieser Arten
 | Verzugszinsen an Lieferanten (gezahlt) | 2110 Zinsaufwendungen für kurzfristige Verbindlichkeiten | 7310 | Zinsaufwand an Bank, ohne Vorsteuer | Bank an Zinsaufwand (Erstattung) |
 | Zinserträge (Guthabenzinsen auf ein betriebliches Konto) | 2650 Sonstige Zinsen und ähnliche Erträge | 7100 | – | Bank an Zinserträge, ohne Umsatzsteuer |
 | Steuerzahlung oder Erstattung | nach Steuerart, Bezugsjahr und Teil, siehe [Steuerzahlungen](bank-steuern-darlehen.md#steuerzahlungen) | ebenso | Steuerkonto an Bank | Bank an Steuerkonto |
-| Einnahme oder Ausgabe (Kategorie, Steuersatz) | Erlöse 8400/8300 mit Umsatzsteuer 1776/1771, Kleinunternehmer 8192, sonstige betriebliche Erträge 8603 mit Umsatzsteuer, nicht steuerbare Einnahme 2742, Karten-Cashback 8603, Ausgaben auf das Konto der Kategorie, siehe [Auf eine Kategorie buchen](bank.md#auf-eine-kategorie-buchen) | 4400/4300 mit 3806/3801, 4184, 4830 mit Umsatzsteuer, 4970, 4830, Konto der Kategorie | Aufwand an Bank (ohne Vorsteuer), Erlösminderung | Bank an Erlöse bzw. Sonstige betriebliche Erträge und Umsatzsteuer; bzw. an Versicherungsentschädigungen und Schadenersatzleistungen oder, beim Karten-Cashback, an Sonstige betriebliche Erträge (ohne Umsatzsteuer) |
+| Einnahme oder Ausgabe (Kategorie, Steuersatz) | Erlöse 8400/8300 mit Umsatzsteuer 1776/1771, Kleinunternehmer 8192, sonstige betriebliche Erträge 8603 mit Umsatzsteuer, nicht steuerbare Einnahme 2742, Karten-Cashback, erhaltene Spende und Zuschuss 8603, Ausgaben auf das Konto der Kategorie, siehe [Auf eine Kategorie buchen](bank.md#auf-eine-kategorie-buchen) | 4400/4300 mit 3806/3801, 4184, 4830 mit Umsatzsteuer, 4970, 4830, Konto der Kategorie | Aufwand an Bank (ohne Vorsteuer), Erlösminderung | Bank an Erlöse bzw. Sonstige betriebliche Erträge und Umsatzsteuer; bzw. an Versicherungsentschädigungen und Schadenersatzleistungen oder, bei Karten-Cashback, Spende und Zuschuss, an Sonstige betriebliche Erträge (ohne Umsatzsteuer) |
 | Aufladung Guthaben (Aufwand ohne Vorsteuer) | Konto der gewählten Ausgabekategorie, siehe [Aufladung eines Guthabens](bank.md#aufladung-eines-guthabens); die Verrechnung mit der späteren Rechnung bucht [Verbindlichkeiten an dieses Konto](belege-bezahlen.md#mit-einer-aufladung-verrechnen) | Konto der Kategorie | Aufwand an Bank | – |
 | Überzahlung eines Kunden und ihre Rückzahlung, siehe [Überzahlung eines Kunden](bank.md#überzahlung-eines-kunden) | 1590 Verrechnungskonto (durchlaufende Posten) | 1370 | Verrechnungskonto an Bank (Rückzahlung) | Bank an Verrechnungskonto, ohne Umsatzsteuer |
 | Darlehen: Auszahlung, Tilgung, Zinsen, Gebühren | Darlehenskonto (0630–0650, 1705–1708), Zinsen 2110/2120/2126, Gebühren 2141, siehe [Darlehen](bank-steuern-darlehen.md#darlehen) | 3150–3170, 3560–3567, 7310/7320/7326, 7355 | Tilgung, Zinsen, Gebühren an Bank | Bank an Darlehen (Auszahlung) |

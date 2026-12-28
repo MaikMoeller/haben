@@ -75,7 +75,8 @@ describe.skipIf(!testDatabaseUrl)("Kostenstellen wiederkehrender Rechnungen (Pos
       nextDate: "2026-09-30",
       endDate: "2026-09-30",
     });
-    const alteVorlage = await recurring.createRecurring(actor, { ...input, lines: [line] });
+    // Anderes Zahlungsziel: sonst kämen beide auf eine Rechnung (#2462)
+    const alteVorlage = await recurring.createRecurring(actor, { ...input, lines: [line], paymentTermDays: 30 });
     const vorlage = await recurring.createRecurring(actor, input);
     expect((await recurring.getRecurring(vorlage.id))?.recurring.lines[0]).toMatchObject({ kost1Id, kost2Id });
 

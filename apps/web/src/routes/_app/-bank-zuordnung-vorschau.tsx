@@ -14,7 +14,7 @@ export type OffeneVorschau = { ziel: VorschauZiel; titel: string; knopf: HTMLBut
 /** Rechnung oder Beleg einer Zuordnung; null, wenn sie keines von beiden hat */
 export function vorschauZiel(a: Allocation): VorschauZiel | null {
   const ziel = vorgangZumBeleg(a);
-  if (!ziel || ziel.to === "/bank") return null;
+  if (!ziel || !("id" in ziel)) return null;
   return ziel.to === "/rechnungen/$id"
     ? { art: "rechnung", id: ziel.id }
     : { art: "beleg", id: ziel.id, mimeType: a.documentMimeType ?? "", filename: a.documentFilename ?? "" };

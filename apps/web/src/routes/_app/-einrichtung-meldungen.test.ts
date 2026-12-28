@@ -8,6 +8,7 @@ vi.mock("../../server/functions/einrichtung.ts", () => ({ getEinrichtung: vi.fn(
 vi.mock("@tanstack/react-start", () => ({ useServerFn: (fn: unknown) => fn }));
 vi.mock("@tanstack/react-router", () => ({
   redirect: vi.fn(),
+  getRouteApi: () => ({ useRouteContext: ({ select }: { select: (kontext: { heute: string }) => unknown }) => select({ heute: "2026-12-27" }) }),
   useRouter: () => ({ invalidate: async () => undefined }),
   createFileRoute: () => (options: unknown) => ({
     options,

@@ -158,12 +158,14 @@ function editorProps({ kind, initial, kontext, entwurf, rateInfo = null, attachm
     companySkonto,
     planTemplates,
     kostenstellen = [],
+    erloeskonten = [],
     markenprofile = [],
     ...gemeinsam
   } = kontext;
   return {
     ...gemeinsam,
     kostenstellen,
+    erloeskonten,
     markenprofile,
     kind,
     initial,
@@ -208,10 +210,12 @@ type Rueckfrage<T> = { id: string; version: string; bestaetigt: FestschreibBesta
 
 /** Offene Rückfragen vor dem Festschreiben; null = keine */
 function useFestschreibRueckfragen() {
+  /** Der zuletzt gedrückte Knopf „Festschreiben“, im Kopf oder in der Leiste am Handy: Dorthin geht der Fokus nach der Rückfrage (#4135) */
+  const festschreibenRef = useRef<HTMLButtonElement>(null);
   const [umsatzwarnung, setUmsatzwarnung] = useState<Rueckfrage<UmsatzgrenzeBestaetigung> | null>(null);
   const [nullsatzfrage, setNullsatzfrage] = useState<Rueckfrage<{ netto: Cents }> | null>(null);
   const [euSchwellenfrage, setEuSchwellenfrage] = useState<Rueckfrage<{ jahr: number; stand: EuSchwelleBestaetigung }> | null>(null);
-  return { umsatzwarnung, setUmsatzwarnung, nullsatzfrage, setNullsatzfrage, euSchwellenfrage, setEuSchwellenfrage };
+  return { festschreibenRef, umsatzwarnung, setUmsatzwarnung, nullsatzfrage, setNullsatzfrage, euSchwellenfrage, setEuSchwellenfrage };
 }
 
 /** Kunde, Daten, Format, Texte und Bezüge (gespeichert: ein schon gespeicherter Entwurf, dessen Zahlungsziel beim Kundenwechsel bleibt, #2585); dazu die Dialoge „Neuer Kunde“ und „Neuer Artikel“ */

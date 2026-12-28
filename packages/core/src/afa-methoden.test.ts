@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { degressiveWindow, ELEKTRO_STAFFEL, maxDegressiveRate } from "./afa-methoden.ts";
-import { AssetError, assetIssues, depreciationSchedule, type ScheduleAsset } from "./afa.ts";
+import { assetIssues, depreciationSchedule, type ScheduleAsset } from "./afa.ts";
+import { AssetError } from "./afa-sonder.ts";
 
 const total = (rows: { depreciation: number; disposal: number }[]) => rows.reduce((s, r) => s + r.depreciation + r.disposal, 0);
 

@@ -2,7 +2,7 @@ import { ANTEIL_PLATZHALTER, ARBEITSKOSTEN_OPTIONEN, kostenPatch, type Kosten, t
 import { type Arbeitsanteil, arbeitskostenFelder, discountInput, amountError, formatDecimal, ITEM_NUMBER_MAX, LINE_DETAIL_MAX, parseEuro } from "@haben/core";
 import { useRouter } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
-import { useState, type FormEvent } from "react";
+import { useState, type ComponentProps, type Dispatch, type FormEvent, type SetStateAction } from "react";
 import { useSubmitCheck } from "../lib/use-submit-check.ts";
 import { useFokusNachSperre } from "../lib/use-fokus-nach-sperre.ts";
 import { parseArbeitskosten } from "../lib/editor-lines.ts";
@@ -13,6 +13,7 @@ import type { ArticleOption } from "./ArticleCombobox.tsx";
 import { FormattedTextarea } from "./FormattedTextarea.tsx";
 import { unitOptions } from "../lib/units.ts";
 import { Accordion } from "./Accordion.tsx";
+import { type ArticleImageDraft, ArticleImageField, imageInput } from "./ArticleImageField.tsx";
 import { ArticleDiscountFields, type DiscountRow, parseArticleDiscounts } from "./ArticleDiscountFields.tsx";
 import { ArticleRequiredFields, parseRequiredFields, requiredFieldRows } from "./ArticleRequiredFields.tsx";
 import type { ContactChoice } from "./ContactCombobox.tsx";
@@ -90,6 +91,7 @@ export function ArticleForm({
     const { arbeitskosten, arbeitsanteil } = arbeitskostenFelder(article);
     return { arbeitskosten, arbeitsanteil: arbeitsanteil && discountInput(arbeitsanteil) };
   });
+  const [image, setImage] = useState<ArticleImageDraft>({ entfernt: false, fehler: null });
   const { fehler: anteilFehler, ...kostenWerte } = parseArbeitskosten({ ...kosten, unitPrice: priceText });
   const check = useSubmitCheck<string>({
     description: description.trim() ? null : "Gib eine Bezeichnung ein.",
@@ -97,6 +99,7 @@ export function ArticleForm({
     number: mitPflichtfeldern && !number.trim() ? "Gib eine Artikelnummer ein: An ihr erkennt Haben die Positionen, die nach den Pflichtfeldern fragen." : null,
     ...requiredErrors,
     arbeitsanteil: anteilFehler,
+    image: image.fehler,
     ...errors,
   });
 
@@ -113,9 +116,9 @@ export function ArticleForm({
     setBusy(true);
     try {
       const values = articleValues(form, price, kostenWerte, requiredFields);
-      const { id } = await save({ data: { id: article?.id ?? null, article: values, discounts } });
+      const saved = await save({ data: { id: article?.id ?? null, article: values, discounts, image: imageInput(image) } });
       await router.invalidate();
-      onDone({ tone: "ok", text: article ? "Artikel gespeichert." : "Artikel angelegt." }, { ...values, id });
+      onDone({ tone: "ok", text: article ? "Artikel gespeichert." : "Artikel angelegt." }, { ...values, ...saved });
     } catch (e) {
       setError(errorMessage(e));
     } finally {
@@ -141,29 +144,18 @@ export function ArticleForm({
         </Field>
         <ArticlePriceFields initial={initial} units={units} priceText={priceText} onPrice={setPriceText} error={check.error("price")} />
         <ArticleKosten kosten={kosten} onChange={setKosten} error={check.error("arbeitsanteil")} />
+        <ArticleImageField sha256={article?.imageSha256 ?? null} draft={image} onChange={setImage} error={check.error("image")} />
         <Field label="Interne Notiz (optional)" style={{ gridColumn: "1 / -1" }}>
           {(control) => <input {...control} name="note" defaultValue={article?.note ?? ""} maxLength={1000} />}
         </Field>
       </div>
-      <Accordion inKarte>
-        <ArticleRequiredFields
-          rows={required}
-          onChange={setRequired}
-          error={check.error}
-          offen={open.pflichtfelder}
-          onOffen={(pflichtfelder) => setOpen((prev) => ({ ...prev, pflichtfelder }))}
-        />
-        {customers && (
-          <ArticleDiscountFields
-            rows={rows}
-            onChange={setRows}
-            customers={customers}
-            error={check.error}
-            offen={open.rabatte}
-            onOffen={(rabatte) => setOpen((prev) => ({ ...prev, rabatte }))}
-          />
-        )}
-      </Accordion>
+      <ArticleAbschnitte
+        pflichtfelder={{ rows: required, onChange: setRequired }}
+        rabatte={customers && { rows, onChange: setRows, customers }}
+        error={check.error}
+        open={open}
+        setOpen={setOpen}
+      />
       {error && (
         <div className="banner banner-danger" role="alert">
           {error}
@@ -197,6 +189,35 @@ export function ArticleForm({
       {fields}
       <div className="actions">{buttons}</div>
     </form>
+  );
+}
+
+interface Aufgeklappt {
+  pflichtfelder: boolean;
+  rabatte: boolean;
+}
+
+/** Zugeklappt, solange leer: Pflichtfelder und Rabatte je Kunde */
+function ArticleAbschnitte({
+  pflichtfelder,
+  rabatte,
+  error,
+  open,
+  setOpen,
+}: {
+  pflichtfelder: Pick<ComponentProps<typeof ArticleRequiredFields>, "rows" | "onChange">;
+  /** Fehlt im Dialog über dem Editor */
+  rabatte: Pick<ComponentProps<typeof ArticleDiscountFields>, "rows" | "onChange" | "customers"> | undefined;
+  error: (key: string) => string | undefined;
+  open: Aufgeklappt;
+  setOpen: Dispatch<SetStateAction<Aufgeklappt>>;
+}) {
+  const abschnitt = (name: keyof Aufgeklappt) => ({ error, offen: open[name], onOffen: (offen: boolean) => setOpen((prev) => ({ ...prev, [name]: offen })) });
+  return (
+    <Accordion inKarte>
+      <ArticleRequiredFields {...pflichtfelder} {...abschnitt("pflichtfelder")} />
+      {rabatte && <ArticleDiscountFields {...rabatte} {...abschnitt("rabatte")} />}
+    </Accordion>
   );
 }
 

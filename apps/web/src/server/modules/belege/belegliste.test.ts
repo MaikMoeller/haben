@@ -47,7 +47,16 @@ describe.skipIf(!testDatabaseUrl)("Belegliste mit vielen Belegen (Postgres, #211
     expect(alle).toHaveLength(ANZAHL);
     expect(documents.map((d) => d.id)).toEqual(alle.slice(0, liste.BELEGLISTE_GRENZE).map((d) => d.id));
     // Ohne KI-Auslesung ist keiner „kein Beleg“ (#2353)
-    expect(anzahl).toEqual({ alle: ANZAHL, offen: Math.floor(ANZAHL / 7), keinBeleg: 0, inVorlage: 0, abgelegt: 0, gefiltert: ANZAHL, treffer: ANZAHL });
+    expect(anzahl).toEqual({
+      alle: ANZAHL,
+      offen: Math.floor(ANZAHL / 7),
+      keinBeleg: 0,
+      inVorlage: 0,
+      abgelegt: 0,
+      weiterberechnungOffen: 0,
+      gefiltert: ANZAHL,
+      treffer: ANZAHL,
+    });
   });
 
   it("Suche und Filter finden auch Belege jenseits der Grenze", async () => {
@@ -60,6 +69,16 @@ describe.skipIf(!testDatabaseUrl)("Belegliste mit vielen Belegen (Postgres, #211
     expect(offen.anzahl).toMatchObject({ offen: Math.floor(ANZAHL / 7), gefiltert: Math.floor(ANZAHL / 7) });
     // Der älteste zu prüfende steht in der ganzen Liste hinter der Grenze
     expect(alle.findIndex((d) => d.id === offen.documents.at(-1)!.id)).toBeGreaterThanOrEqual(liste.BELEGLISTE_GRENZE);
+  });
+
+  it("filtert Belege mit offenen Weiterberechnungen, auch hinter der Grenze (#1519)", async () => {
+    const beleg = alle.find((d) => d.supplierName === "Ganz Alt GmbH")!.id;
+    await sql`with kunde as (insert into contacts (name) values ('Nordwerk Software GmbH') returning id)
+      insert into document_recharges (document_id, contact_id, description, quantity, unit, cost_cents, unit_price_cents, created_by)
+      select ${beleg}, id, 'Material', 1000, 'Stk.', 500, 500, 'test' from kunde`;
+    const { documents, anzahl } = await liste.belegliste({ status: "weiterberechnung-offen" }, "SKR03");
+    expect(documents.map((d) => d.id)).toEqual([beleg]);
+    expect(anzahl).toMatchObject({ weiterberechnungOffen: 1, gefiltert: 1, treffer: 1 });
   });
 
   it("nennt der ZIP alle Treffer, auch jenseits der Grenze, und sucht dabei immer (#4059)", async () => {

@@ -14,8 +14,9 @@ import {
   type InvoiceTotals,
   type TaxShare,
   type Prozent,
+  OHNE_ENTGELTMINDERUNG,
 } from "@haben/core";
-import { and, eq, sql, type SQL } from "drizzle-orm";
+import { and, eq, inArray, sql, type SQL } from "drizzle-orm";
 import { schema, type Tx } from "../../db/index.ts";
 import { abzugZeilen } from "./abzug-zeilen.ts";
 import { entnahmeZeilen } from "./entnahme-zeilen.ts";
@@ -103,8 +104,9 @@ export async function parkart(tx: Tx, documentId: string): Promise<"vorsteuer" |
 }
 
 /**
- * Erledigter Betrag, der die Vorsteuer berichtigt: Zuordnungen, Verrechnungen und Kursdifferenzen, ohne ausgebuchtes
- * Skonto und ohne Kursdifferenzen vor `ausfuehrung` (sie ziehen nichts: Sie sind keine Zahlung, § 16 Abs. 6 UStG).
+ * Erledigter Betrag, der die Vorsteuer berichtigt: Zuordnungen, Verrechnungen, Kursdifferenzen und Nachlässe Dritter
+ * (#1895), ohne ausgebuchtes Skonto und ohne Kursdifferenzen und Nachlässe vor `ausfuehrung` (sie ziehen nichts: Sie sind
+ * keine Zahlung, § 15 Abs. 1 Satz 1 Nr. 1 Satz 3, § 16 Abs. 6 UStG).
  * Mit `vor` nur Ausgleiche vor diesem Tag, an ihrem Wirktag (#2181, #2202: Was erst nach der Ausführung gezahlt ist, ist
  * keine Vorauszahlung, auch wenn es zuerst zugeordnet wurde). Vorzeichen wie in `settledOn` (Gutschrift positiv).
  */
@@ -115,7 +117,7 @@ export async function steuerlichAusgeglichen(tx: Tx, documentId: string, ausfueh
         from allocations a join bank_transactions t on t.id = a.transaction_id where a.document_id = ${documentId}
       union all select amount, date from document_settlements where document_id = ${documentId}
       union all select amount, date from write_offs where document_id = ${documentId} and kind <> 'skontoErhalten'
-        and not (kind = 'kursdifferenz' and ${ausfuehrung}::date is not null and date < ${ausfuehrung}::date)
+        and not (${inArray(schema.writeOffs.kind, OHNE_ENTGELTMINDERUNG)} and ${ausfuehrung}::date is not null and date < ${ausfuehrung}::date)
     ) ausgeglichen
     where ${vor}::date is null or date < ${vor}::date`);
   return Number(row?.summe ?? 0);

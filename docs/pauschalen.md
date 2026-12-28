@@ -17,7 +17,7 @@ Unter **Pauschalen** trägst du Betriebsausgaben ein, für die es keine Rechnung
 
 Pauschalen gibt es nur im Einzelunternehmen; bei einer GbR, GmbH oder UG fehlen sie im Menü (siehe [Rechtsform](einrichtung.md#rechtsform-einzelunternehmen-gmbh-oder-ug)). Haben bucht jede Pauschale sofort als Ausgabe an Privateinlage, weil du sie privat getragen hast. Ein „Bezahlt am“ gibt es nur an privat bezahlten Belegen ([Belege bezahlen](belege-bezahlen.md#bezahlung)). In der [Anlage EÜR](jahreserklaerung.md) landet sie in der passenden Zeile.
 
-Halte fest, wann du wo warst, zum Beispiel im Kalender oder in einer Fahrtenliste. Das Finanzamt kann danach fragen. Die Eingabe in Haben ist der Eigenbeleg.
+Halte fest, wann du wo warst, zum Beispiel im Kalender oder im [Fahrtenbuch](fahrtenbuch.md). Das Finanzamt kann danach fragen. Die Eingabe in Haben ist der Eigenbeleg.
 
 ## Homeoffice-Tagespauschale
 
@@ -85,6 +85,8 @@ Ausnahme sind direkt gebuchte Zeilen ohne offenen Posten (privat bezahlt, Kasse,
 Ein Beleg ohne Zahlung steht ohne Datum im Block „Ohne Zahlung“ und zählt in keine Summe; das Blatt erscheint auch dann, wenn das Jahr nur solche Belege oder nur eine Pauschale hat. Ein Belegstorno (offener Posten null) zählt gar nicht.
 
 Zahlt jemand denselben Beleg in Raten über mehrere Kalenderjahre, führt jedes Jahresblatt den Stand des vorigen fort: Die Blätter ergeben zusammen in jeder Spalte den Beleg, und jede Rate steht mit dem Betrag darin, mit dem sie in der Anlage EÜR zählt.
+
+Ein [Nachlass eines Dritten](bank.md#nachlass-eines-dritten) steht als eigene Zeile mit negativem Betrag und ohne Umsatzsteuer am Tag der Ausbuchung: Er mindert den Aufwand, die Umsatzsteuer des Belegs bleibt.
 
 Die Spalten je Zeile sind **Zahlungsdatum**, **ID**, **Buchung**, **Betr. netto**, **USt betr.**, **Betr. brutto**, **Privat brutto** und **Gesamt**. „USt betr.“ ist die Umsatzsteuer auf den betrieblichen Anteil, nicht der abziehbare Teil; „Betr. brutto“ ist Netto plus USt, „Privat brutto“ die Entnahme brutto, „Gesamt“ beides zusammen.
 
@@ -247,4 +249,4 @@ Eine falsche Eingabe hebst du mit **Stornieren** auf. Die Rückfrage nennt Datum
 - Das Original bleibt durchgestrichen stehen.
 - Danach trägst du die Pauschale richtig neu ein.
 
-Ändern oder Löschen geht nicht (GoBD). Ein Datum bzw. bei Homeoffice und Wegen zur Betriebsstätte ein Monat in der Zukunft ist nicht möglich. Im [Jahresarchiv](auswertungen.md) stehen die Pauschalen mit allen Angaben außer der Kostenstelle in `pauschalen/pauschalen.csv`.
+Ändern oder Löschen geht nicht (GoBD). Ein Datum bzw. bei Homeoffice und Wegen zur Betriebsstätte ein Monat in der Zukunft ist nicht möglich. Im [Jahresarchiv](exporte.md#jahresexport) stehen die Pauschalen mit allen Angaben und der KOST1 in `pauschalen/pauschalen.csv`.

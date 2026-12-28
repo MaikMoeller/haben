@@ -10,7 +10,7 @@ import {
   type KostenstellenExport,
 } from "@haben/core";
 import { formatDate } from "./format.ts";
-import { renderLohnPdf } from "./pdf.ts";
+import { renderBlattPdf } from "./pdf.ts";
 import { printableText } from "./printable-text.ts";
 import { getCompiler } from "./typst-compiler.ts";
 
@@ -60,7 +60,7 @@ export function kostenstellenPdfData(e: KostenstellenExport, heute: string) {
 }
 
 export function buildKostenstellenPdf(e: KostenstellenExport, heute: string): Uint8Array {
-  const pdf = renderLohnPdf("kostenstellen.typ", kostenstellenPdfData(e, heute), heute, "Kostenstellenauswertung", {});
+  const pdf = renderBlattPdf("kostenstellen.typ", kostenstellenPdfData(e, heute), heute, "Kostenstellenauswertung", {});
   // Typst behielte sonst die letzten zehn PDFs: bei je 2.000 Buchungen über 1 GB
   getCompiler().evictCache(0);
   return pdf;

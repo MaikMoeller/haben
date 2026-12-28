@@ -303,6 +303,12 @@ describe("Dauerbelege: Prüfung der Vorlage", () => {
     // Ohne Ende oder ohne Beginn gibt es kein Paar; der Lauf bleibt unberührt, ein Termin vor dem Beginn ist in Ordnung
     expect(dauerbelegProbleme({ ...vorlage, startDate: "2027-01-01", endDate: null })).toEqual([]);
     expect(dauerbelegProbleme({ ...vorlage, startDate: null, endDate: "2026-12-31" })).toEqual([]);
+    // Auch die Mindestlaufzeit endet nicht vor dem Beginn (#4050); am selben Tag und ohne Beginn geht es
+    expect(dauerbelegProbleme({ ...vorlage, startDate: "2027-05-01", minTermEnd: "2027-04-30" })).toEqual([
+      "Die Mindestlaufzeit endet vor dem Vertragsbeginn.",
+    ]);
+    expect(dauerbelegProbleme({ ...vorlage, startDate: "2027-05-01", minTermEnd: "2027-05-01" })).toEqual([]);
+    expect(dauerbelegProbleme({ ...vorlage, startDate: null, minTermEnd: "2027-04-30" })).toEqual([]);
     expect(dauerbelegProbleme({ ...vorlage, startDate: "2027-01-01", nextDate: "2026-12-01" })).toEqual([]);
   });
 

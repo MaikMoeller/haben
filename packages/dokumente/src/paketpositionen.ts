@@ -33,8 +33,8 @@ export function eInvoiceLines(lines: readonly InvoiceDocumentLine[], t: Texts, g
   });
 }
 
-/** Pauschalen der Positionen ohne Preis. Ein Abzug der Schlussrechnung zählt nicht dazu; er steht immer mit Betrag im XML */
-const bundlesOf = (lines: readonly InvoiceDocumentLine[]) => priceBundles(lines, (line) => Boolean(line.hidePrice) && !line.deductionOf);
+/** Pauschalen der Positionen ohne Preis. Ein Abzug der Schlussrechnung und eine Kaution zählen nicht dazu; sie stehen immer mit Betrag im XML */
+const bundlesOf = (lines: readonly InvoiceDocumentLine[]) => priceBundles(lines, (line) => Boolean(line.hidePrice) && !line.deductionOf && !line.kaution);
 
 /**
  * Textzeilen zwischen den Positionen (#1210) als Hinweise der E-Rechnung (BT-22): Eine Position nach EN 16931 braucht Menge,

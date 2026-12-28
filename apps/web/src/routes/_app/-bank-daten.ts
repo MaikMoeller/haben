@@ -132,7 +132,7 @@ export function itemTarget(type: string | undefined, id: string, amount: number)
 /** Posten, dem ein Umsatz gerade zugeordnet würde: bester Treffer oder gewählte Rechnung, Beleg, Voranmeldung */
 export type Posten = Detail["suggestions"][number]["item"] | Detail["candidates"][number];
 
-export type RestArt = "skonto" | "forderungsausfall" | "skontoErhalten";
+export type RestArt = "skonto" | "forderungsausfall" | "skontoErhalten" | "nachlassDritter";
 
 /** Offene Korrektur einer Rechnung, wie der Abgleich sie mitliefert */
 export type Korrektur = OffeneKorrektur;
@@ -171,7 +171,7 @@ export function restAngebot(target: Posten | undefined, tx: Detail["transaction"
       : target?.type === "invoice" && tx.amount > 0
         ? ["skonto", "forderungsausfall"]
         : target?.type === "document" && tx.amount < 0
-          ? ["skontoErhalten"]
+          ? ["skontoErhalten", "nachlassDritter"]
           : [];
   // Rechnung oder Beleg in Fremdwährung: Abweichung der Zahlung vom umgerechneten Betrag als Kursdifferenz (Zahlung − offen)
   const exchangeDifference =

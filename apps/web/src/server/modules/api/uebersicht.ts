@@ -57,7 +57,9 @@ export const overviewSchema = z
       .array(z.object({ notice: z.string().describe("Bescheid"), period: z.string().describe("Veranlagungszeitraum"), deadline: isoDate }))
       .describe("Laufende Einspruchsfristen aus Bescheiden"),
     elsterCertificateValidUntil: isoDate.nullable().describe("Ablauf des ELSTER-Zertifikats; null ohne Zertifikat"),
-    nextDeadlines: z.array(z.object({ date: isoDate, title: z.string(), url: z.url() })).describe("Die nächsten fünf offenen Fristen"),
+    nextDeadlines: z
+      .array(z.object({ date: isoDate, title: z.string(), url: z.url() }))
+      .describe("Die nächsten fünf offenen Fristen ohne Kündigungstage von Verträgen"),
   })
   .register(responseSchemas, { id: "Overview" });
 
@@ -70,6 +72,10 @@ const openItemSchema = z.object({
   gross: cents.describe("Bruttobetrag in Cent"),
   open: cents.describe("Davon noch offen, in Cent; negativ bei einer Erstattung, etwa aus dem Storno einer bezahlten Rechnung"),
   daysOverdue: z.number().int().describe("Tage über Fälligkeit; 0, solange der Posten nicht überfällig ist"),
+  installment: z
+    .object({ number: z.number().int().describe("Die wievielte Rate"), count: z.number().int().describe("Anzahl der Raten") })
+    .nullable()
+    .describe("Bei einer Ratenzahlung steht je offene Rate ein Posten mit gleicher id, gross und open sind dann die Beträge der Rate; null = keine Rate"),
 });
 
 const openSideSchema = z.object({
@@ -128,7 +134,8 @@ async function overviewHandler(request: ApiRequest): Promise<ApiResult> {
 }
 
 /** Wie openPositions sortiert; zuletzt die ID, damit Seiten auch bei Gleichstand fest bleiben */
-const byDue = (a: OpenPosition, b: OpenPosition) => a.dueDate.localeCompare(b.dueDate) || a.number.localeCompare(b.number) || a.id.localeCompare(b.id);
+const byDue = (a: OpenPosition, b: OpenPosition) =>
+  a.dueDate.localeCompare(b.dueDate) || a.number.localeCompare(b.number) || a.id.localeCompare(b.id) || (a.rate?.nr ?? 0) - (b.rate?.nr ?? 0);
 
 async function openItemsHandler(request: ApiRequest): Promise<ApiResult> {
   const query = validate(openItemsQuerySchema, request.query);
@@ -148,6 +155,7 @@ async function openItemsHandler(request: ApiRequest): Promise<ApiResult> {
       gross: i.gross,
       open: i.open,
       daysOverdue: Math.max(0, i.daysOverdue),
+      installment: i.rate ? { number: i.rate.nr, count: i.rate.von } : null,
     })),
   });
   return ok({

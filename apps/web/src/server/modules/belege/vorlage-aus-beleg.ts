@@ -2,6 +2,7 @@ import { type Cents, formatTaxRate, kategorienMit, taxOf } from "@haben/core";
 import { eq } from "drizzle-orm";
 import { z } from "zod";
 import { type DauerbelegValues, naechsterMonatserster } from "../../../lib/dauerbeleg-werte.ts";
+import { LEERE_LAUFZEIT } from "../../../lib/vertragslaufzeit.ts";
 import { formatSize } from "../../../lib/format.ts";
 import { db, schema } from "../../db/index.ts";
 import { angekuendigterAbschlagSql, inVorlageSql, keinBelegSql } from "../../db/vorlagegrundlage.ts";
@@ -248,6 +249,7 @@ export function vorlageWerteAusBeleg(
     startDate: nextDate,
     endDate: null,
     dueDays: 0,
+    laufzeit: LEERE_LAUFZEIT,
   };
 }
 

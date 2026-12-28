@@ -191,6 +191,7 @@ export async function bereiteStornoVor(
       net: -l.net,
       kost1Id: l.kost1Id,
       kost2Id: l.kost2Id,
+      ownAccountId: l.ownAccountId,
     })) as RebuiltInvoice["lines"],
     pdf,
     xml: read.xml,

@@ -78,7 +78,12 @@ export function Positionen({ f, data }: { f: DocumentFormState; data: Detail }) 
       {f.locked && !data.cancellation && data.cancellationIssues.length === 0 && (
         // Ein gebuchter Beleg ist gesperrt; statt die Felder stillschweigend zu sperren, sagt die Seite warum (#1112). Nur, wenn
         // er sich stornieren lässt: Bei einem Anlagegut oder einem übernommenen Beleg nennt die Seite den Grund
-        <p className="small muted">Gebucht: Positionen ändern geht vor dem Buchen. Ein gebuchter Beleg lässt sich stornieren und die Kopie danach ändern.</p>
+        <p className="small muted">
+          Gebucht: Positionen ändern geht vor dem Buchen.{" "}
+          {data.selfBillingNumber
+            ? "Storniere die Gutschrift und schreib eine neue."
+            : "Ein gebuchter Beleg lässt sich stornieren und die Kopie danach ändern."}
+        </p>
       )}
       {/* Der Knopf steht in der Liste, nach einer Linie über ihm, die die letzte Position abschließt (#355) */}
       <PositionBlattKontext.Provider value={blatt}>

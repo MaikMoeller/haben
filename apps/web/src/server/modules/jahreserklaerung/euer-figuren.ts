@@ -1,6 +1,6 @@
 import type { Cents, EuerResult, ExpenseCategory, PauschaleArt } from "@haben/core";
 import type { AveuerAnlage, EuerFigureKey, EuerFigures } from "@haben/elster";
-import type { listAssets } from "../buchhaltung/index.ts";
+import { type listAssets, sammelpostenParts } from "../buchhaltung/index.ts";
 import { EUER_CATEGORY_FIELDS, PAUSCHALE_FIELDS } from "./euer-feldzuordnung.ts";
 
 /** Verteilt die EÜR von Haben auf die Zeilen der Anlage EÜR. Summen und Gewinn bleiben gleich. */
@@ -78,7 +78,13 @@ export function arbeitszimmerNebenPauschale(figures: EuerFigures, jahrespauschal
 
 /** Die Anlagen der AVEÜR (ohne GWG) aus dem Anlagenverzeichnis des Jahres */
 export function aveuerAnlagen(assets: Awaited<ReturnType<typeof listAssets>>): AveuerAnlage[] {
-  return assets
+  // Nachträgliche Kosten gehören zum Sammelposten ihres eigenen Jahres (#3938)
+  const jeSammelposten = assets.flatMap((a) =>
+    a.year && a.method === "sammelposten" && a.additions.length > 0
+      ? sammelpostenParts(a, a.year.year).map(({ cost, ...teil }) => ({ ...a, ...teil, steuerlicheAnschaffungskosten: cost }))
+      : [a],
+  );
+  return jeSammelposten
     .filter((a) => a.year && a.method !== "gwg")
     .map((a) => ({
       gruppe: a.method === "sammelposten" ? "sammelposten" : a.kind === "kfz" ? "kfz" : a.kind === "buero" ? "buero" : "andere",

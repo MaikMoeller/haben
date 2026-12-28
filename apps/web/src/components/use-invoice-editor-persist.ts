@@ -2,7 +2,7 @@ import { countsInTotal, keepLayout, TAX_TREATMENTS } from "@haben/core";
 import { deliveryAddressInput } from "./DeliveryAddressFields.tsx";
 import { useNavigate } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
-import type { FormEvent } from "react";
+import type { FormEvent, MouseEvent } from "react";
 import { downloadFrom } from "../lib/download.ts";
 import type { FestschreibBestaetigung } from "../lib/festschreib-bestaetigung.ts";
 import { finalizeInvoiceDraft } from "../server/functions/invoice-finalize.ts";
@@ -106,6 +106,7 @@ function useInvoiceEditorFinalize(
   const {
     anhangLaeuft,
     dirty,
+    festschreibenRef,
     id,
     initialId,
     pruefe,
@@ -123,7 +124,8 @@ function useInvoiceEditorFinalize(
   const finalize = useServerFn(finalizeInvoiceDraft);
   const finalizeQuote = useServerFn(finalizeQuoteDraft);
 
-  const onFinalize = () => {
+  const onFinalize = (event: MouseEvent<HTMLButtonElement>) => {
+    festschreibenRef.current = event.currentTarget;
     if (pruefe()) setConfirming(true);
   };
 
@@ -236,7 +238,10 @@ export function draftInput(editor: InvoiceEditorFigures): DraftInput {
     paidVia: alreadyPaid ? paidVia : null,
     paidOn: alreadyPaid ? paidOn || null : null,
     // Unvollständige Positionen fallen weg, ihre Überschrift und Zwischensumme gehen an die Nachbarn (#2084)
-    lines: keepLayout(parsed, (l) => l.valid).map(({ valid: _valid, discountError: _error, kind: _kind, ...line }) => line),
+    // Bilder der Artikel gibt es nur im Angebot (#3342)
+    lines: keepLayout(parsed, (l) => l.valid).map(
+      ({ valid: _valid, discountError: _error, kind: _kind, imageSha256: _bild, hideImage: _ohneBild, ...line }) => line,
+    ),
   };
 }
 
@@ -260,7 +265,9 @@ export function quoteDraftInput(editor: InvoiceEditorFigures) {
     defaultKost2Id: _kost2,
     ...common
   } = draftInput(editor);
-  const quoteLines = keepLayout(parsed, (l) => l.valid).map(({ valid: _valid, discountError: _error, kost1Id: _kost1, kost2Id: _kost2, ...line }) => line);
+  const quoteLines = keepLayout(parsed, (l) => l.valid).map(
+    ({ valid: _valid, discountError: _error, kost1Id: _kost1, kost2Id: _kost2, ownAccountId: _konto, ...line }) => line,
+  );
   // Aus jeder Zeile des Plans entsteht eine Abschlagsrechnung; eine Anzahlung mit deutscher Umsatzsteuer gibt es in
   // Fremdwährung nicht (#516). Ohne deutsche Steuer bleibt der Plan.
   const germanVat =

@@ -53,6 +53,9 @@ describe("RECURRING_FELDER: ein Fehler öffnet den Abschnitt seines Felds", () =
     ["mode", "termin"],
     ["sendByMail", "termin"],
     ["active", "termin"],
+    ["minTermEnd", "laufzeit"],
+    ["renewalMonths", "laufzeit"],
+    ["noticePeriod", "laufzeit"],
   ])("%s liegt in %s", (feld, erwartet) => expect(abschnitt(feld)).toBe(erwartet));
 
   it("Felder in den offenen Karten öffnen keinen Abschnitt", () => {

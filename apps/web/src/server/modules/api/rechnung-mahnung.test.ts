@@ -336,6 +336,82 @@ describe.skipIf(!testDatabaseUrl)("Mahnung über die API mit Recht je Quelle (#3
     expect((await request(bearer, pfad, { level: 2 })).status).toBe(200);
   }, 60_000);
 
+  it("Ratenzahlung (#4065): die Mahnung fordert nur die fehlende Rate, die nächste verpasste beginnt wieder bei Stufe 1", async () => {
+    const { id } = await rechnung({ externalSource: "abo", externalId: "1" });
+    const { token: bearer } = await token(["rechnungen:mahnen", "uebersicht:lesen"]);
+    // 23,80 € in zwei Raten
+    await rechnungen.ratenzahlungVereinbaren(
+      actor,
+      {
+        invoiceId: id,
+        installments: [
+          { dueDate: "2026-10-20", amount: 1_190 },
+          { dueDate: "2026-11-20", amount: 1_190 },
+        ],
+      },
+      "2026-10-15",
+    );
+    expect((await request(bearer, `/rechnungen/${id}/mahnungen`, { level: 1 })).status).toBe(422);
+    const installments = (offen: number[], nr: number, dueDate: string) => ({
+      agreedOn: "2026-10-15",
+      invoiceDueDate: "2026-09-15",
+      count: 2,
+      next: { number: nr, dueDate, open: offen[nr - 1] },
+    });
+    expect(await (await request(bearer, `/rechnungen/${id}`)).json()).toMatchObject({
+      listStatus: "offen",
+      dueDate: "2026-10-20",
+      installments: installments([1_190, 1_190], 1, "2026-10-20"),
+    });
+
+    vi.setSystemTime(new Date("2026-10-25T10:00:00Z"));
+    expect(await (await request(bearer, `/rechnungen/${id}/mahnungen`)).json()).toMatchObject({
+      overdue: true,
+      open: 2_380,
+      overdueAmount: 1_190,
+      nextLevel: 1,
+    });
+    const erste = await (await request(bearer, `/rechnungen/${id}/mahnungen`, { level: 1 })).json();
+    expect(erste).toMatchObject({ gemahnt: true, open: 1_190, total: 1_190 });
+    // Die Einleitung spricht von der Rate, nicht davon, dass zur Rechnung noch nichts eingegangen sei
+    expect(await sql`select intro from dunnings`).toEqual([{ intro: expect.stringContaining("die unten genannte Rate") }]);
+    expect((await (await request(bearer, "/offene-posten")).json()).receivables.data).toMatchObject([
+      { id, dueDate: "2026-10-20", gross: 1_190, open: 1_190, daysOverdue: 5, installment: { number: 1, count: 2 } },
+      { id, dueDate: "2026-11-20", gross: 1_190, open: 1_190, daysOverdue: 0, installment: { number: 2, count: 2 } },
+    ]);
+
+    // Dasselbe beim KI-Assistenten
+    const { RECHNUNGEN_TOOLS } = await import("../mcp/rechnungen.ts");
+    const { UEBERSICHT_TOOLS } = await import("../mcp/uebersicht.ts");
+    const werkzeug = (name: string, args = {}) =>
+      [...RECHNUNGEN_TOOLS, ...UEBERSICHT_TOOLS].find((t) => t.name === name)!.run({ limit: 50, offset: 0, ...args }, { today: "2026-10-25" } as never);
+    expect(await werkzeug("ueberfaellige_rechnungen")).toMatchObject([{ faellig: "2026-10-20", offen: 23.8, davonUeberfaellig: 11.9 }]);
+    expect(await werkzeug("rechnungen")).toMatchObject({
+      rechnungen: [{ faellig: "2026-10-20", ratenzahlung: { naechsteRate: "1 von 2", naechsteRateOffen: 11.9, faelligLautRechnung: "2026-09-15" } }],
+    });
+    expect(await werkzeug("offene_posten")).toMatchObject({ forderungen: { posten: [{ rate: "1 von 2" }, { rate: "2 von 2" }] } });
+
+    // Ein Eingang über eine Rate wartet im Bankabgleich: nicht mahnen, obwohl er nicht den ganzen offenen Betrag hat
+    const konto = await sql`insert into bank_accounts (name, iban) values ('Geschäftskonto', 'DE89370400440532013000') returning id`;
+    const eingang = async (betrag: number, datum: string) => {
+      const [imp] = await sql`insert into bank_imports (bank_account_id, filename, sha256, format, period_from, period_to, added, skipped)
+        values (${konto[0]!.id}, ${`${datum}.csv`}, ${datum.padEnd(64, "0")}, 'camt', ${datum}, ${datum}, 1, 0) returning id`;
+      const [tx] = await sql`insert into bank_transactions (bank_account_id, import_id, booking_date, amount, counterparty_name, purpose, dedup_hash)
+        values (${konto[0]!.id}, ${imp!.id}, ${datum}, ${betrag}, 'Mustermann', 'Rate', ${datum}) returning id`;
+      return tx!.id as string;
+    };
+    const rate = await eingang(1_190, "2026-11-19");
+    vi.setSystemTime(new Date("2026-11-25T10:00:00Z"));
+    expect((await request(bearer, `/rechnungen/${id}/mahnungen`, { level: 2 })).status).toBe(422);
+
+    const bank = await import("../bank/index.ts");
+    await bank.allocate(actor, { kind: "invoice", transactionId: rate, invoiceId: id, amount: 1_190 });
+    expect(await (await request(bearer, `/rechnungen/${id}/mahnungen`)).json()).toMatchObject({ overdueAmount: 1_190, nextLevel: 1, waiting: false });
+    const zweite = await (await request(bearer, `/rechnungen/${id}/mahnungen`, { level: 1 })).json();
+    expect(zweite).toMatchObject({ gemahnt: true, open: 1_190 });
+    expect(zweite.id).not.toBe(erste.id);
+  });
+
   it("vorhandene Stufe nachträglich senden: nach Storno nichts mehr offen, 422 und keine Mail", async () => {
     const invoice = await rechnung({ externalSource: "abo", externalId: "4711" });
     const { token: bearer } = await token(["rechnungen:mahnen"]);

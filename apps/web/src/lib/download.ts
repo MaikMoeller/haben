@@ -3,7 +3,7 @@
  * der Seite statt als leere Textseite.
  */
 
-function saveBlob(blob: Blob, filename: string) {
+export function saveBlob(blob: Blob, filename: string) {
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
   link.href = url;
@@ -21,6 +21,12 @@ export function filenameFrom(disposition: string | null, fallback: string): stri
 
 /** Hinweis einer API-Route zur gelieferten Datei, URI-kodiert, weil ein Header nur ASCII trägt */
 export const HINWEIS_HEADER = "X-Haben-Hinweis";
+
+/**
+ * Schickt der Knopf beim DATEV-Export mit: Nur dann hält Haben den Export fest (#4056). Ein kopierter Link
+ * liefert nur die Datei.
+ */
+export const EXPORT_HEADER = "X-Haben-Export";
 
 /**
  * Obergrenze für den kodierten Hinweis: nginx legt alle Antwort-Header in einen Puffer von einer Speicherseite
@@ -50,13 +56,28 @@ export function hinweisHeader(zeilen: string[]): string {
   return kodiert(weitere > 0 ? [...shown, ...rest(weitere)] : shown);
 }
 
-/** Datei einer API-Route laden und speichern; bei einem Fehler wirft sie dessen Text. Liefert den Hinweis zur Datei oder "" */
-export async function downloadFrom(url: string, fallback: string): Promise<string> {
-  const response = await fetch(url);
+/** Datei einer API-Route laden, mit ihrem Namen und dem Hinweis dazu oder ""; bei einem Fehler wirft sie dessen Text */
+export async function holeDatei(
+  url: string,
+  fallback: string,
+  signal?: AbortSignal,
+  headers: Record<string, string> = {},
+): Promise<{ blob: Blob; filename: string; hinweis: string }> {
+  const response = await fetch(url, { signal, headers });
   if (!response.ok) throw new Error((await response.text()) || "Die Datei ließ sich nicht laden.");
-  saveBlob(await response.blob(), filenameFrom(response.headers.get("Content-Disposition"), fallback));
   const hinweis = response.headers.get(HINWEIS_HEADER);
-  return hinweis ? decodeURIComponent(hinweis) : "";
+  return {
+    blob: await response.blob(),
+    filename: filenameFrom(response.headers.get("Content-Disposition"), fallback),
+    hinweis: hinweis ? decodeURIComponent(hinweis) : "",
+  };
+}
+
+/** Datei einer API-Route laden und speichern. Liefert den Hinweis zur Datei oder "" */
+export async function downloadFrom(url: string, fallback: string, headers: Record<string, string> = {}): Promise<string> {
+  const { blob, filename, hinweis } = await holeDatei(url, fallback, undefined, headers);
+  saveBlob(blob, filename);
+  return hinweis;
 }
 
 /** Datei, die eine Server Function Base64-kodiert liefert, speichern */

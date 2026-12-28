@@ -14,12 +14,15 @@ import { belegZahlungBuchen, belegZahlungstag, zahlungGetrennt } from "./belegza
 import { pruefeBuchungsreife } from "./buchungsreife.ts";
 import { kursAusstehend } from "./kurs.ts";
 import { loadPositionen } from "./positionen.ts";
+import { mitVorhandenenAnlagen } from "./vorhandene-anlagen.ts";
 
 /** Wie bookDocument, in einer laufenden Transaktion; etwa zusammen mit der Zuordnung im Bankabgleich */
 export async function bookDocumentIn(tx: Tx, id: string, optionen: BelegBuchenOptionen = {}): Promise<void> {
-  const doc = await lockOpen(tx, id, optionen.version);
+  const offen = await lockOpen(tx, id, optionen.version);
   // Kasse vor der ersten Buchung sperren, wie beim Kassenbuch selbst (siehe lockCash)
-  if (doc.payment === "kasse") await lockCash(tx);
+  if (offen.payment === "kasse") await lockCash(tx);
+  // Vorhandene Anlagen (#3938) wie die AfA vor der ersten Buchung sperren, mit ihren heutigen Angaben
+  const doc = await mitVorhandenenAnlagen(tx, offen, { lock: true });
   const company = await openBooks(tx);
   const amounts = await tx.select().from(schema.documentAmounts).where(eq(schema.documentAmounts.documentId, id));
   const positionen = await loadPositionen(id, tx);
@@ -87,7 +90,18 @@ export async function bookDocumentIn(tx: Tx, id: string, optionen: BelegBuchenOp
       .where(and(eq(schema.documentSplits.documentId, id), eq(schema.documentSplits.position, position)));
   await tx
     .update(schema.documents)
-    .set({ status: "gebucht", gbrPartnerNumber: null, wartendVon: null, wartendFehler: null, vorsteuerAbzug, vorsteuerAnteil, lockedAt: now, updatedAt: now })
+    .set({
+      status: "gebucht",
+      asset: doc.asset,
+      furtherAssets: doc.furtherAssets,
+      gbrPartnerNumber: null,
+      wartendVon: null,
+      wartendFehler: null,
+      vorsteuerAbzug,
+      vorsteuerAnteil,
+      lockedAt: now,
+      updatedAt: now,
+    })
     .where(eq(schema.documents.id, id));
   await anlagenAusBeleg(tx, doc, positionen, company, buchungstag, wirksameBetraege, vorsteuerAnteil ?? true, anteile);
   await melden(tx, "beleg.gebucht", id);

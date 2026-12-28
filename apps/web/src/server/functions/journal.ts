@@ -1,6 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
-import { refreshOwnAccountNames } from "../modules/eigene-konten/index.ts";
+import { loadOwnAccountParents, refreshOwnAccountNames } from "../modules/eigene-konten/index.ts";
 import {
   bucheUmlage,
   createManualEntry,
@@ -43,6 +43,7 @@ export const getManualEntryForm = createServerFn({ method: "GET" })
       wirtschaftsjahrBeginn: company.wirtschaftsjahrBeginn,
       kleinunternehmer: company.kleinunternehmer,
       karteAufAbrechnung: await karteAufAbrechnung(),
+      eigene: await loadOwnAccountParents(company.kontenrahmen),
       // GbR: Gesellschafter einer Buchung auf ein Privatkonto (#2540)
       gbrPartners: company.rechtsform === "gbr" ? await listGbrPartners() : null,
       accounts: await kontenZurAuswahl(company.kontenrahmen),

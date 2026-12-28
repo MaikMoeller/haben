@@ -1,3 +1,4 @@
+import { DEFAULT_OPTIONS } from "@haben/core";
 import type postgres from "postgres";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
@@ -204,11 +205,28 @@ describe.skipIf(!testDatabaseUrl)("Eigene Ausgangsrechnung beim Beleg-Upload erk
     expect(document.extraction).toMatchObject({ eigeneRechnung: { stufe: "sicher" } });
   });
 
-  it("ohne KI-Auslesung: PDF eines Lieferanten bleibt unberührt", async () => {
+  it("ohne KI-Auslesung: PDF eines Lieferanten ohne GiroCode bleibt unberührt", async () => {
+    vi.mocked(extraction.extractionAvailable).mockResolvedValue(false);
+    const pdf = dokumente.renderInvoicePdf({ ...invoiceDocument("eingang"), options: { ...DEFAULT_OPTIONS, giroCode: false } });
+    const { id } = await documents.uploadDocument(actor, { bytes: pdf, filename: "lieferant.pdf" });
+    expect((await documents.getDocument(id))!.document).toMatchObject({
+      extractionStatus: "keine",
+      extractionError: null,
+      extraction: null,
+      statedGross: null,
+    });
+  });
+
+  it("ohne KI-Auslesung: beim Lieferanten mit GiroCode nur der Vorschlag, kein Hinweis auf eigene Rechnung", async () => {
     vi.mocked(extraction.extractionAvailable).mockResolvedValue(false);
     const pdf = dokumente.renderInvoicePdf(invoiceDocument("eingang"));
     const { id } = await documents.uploadDocument(actor, { bytes: pdf, filename: "lieferant.pdf" });
-    expect((await documents.getDocument(id))!.document).toMatchObject({ extractionStatus: "keine", extractionError: null, extraction: null });
+    const doc = (await documents.getDocument(id))!.document;
+    expect(doc).toMatchObject({ extractionStatus: "keine", extractionError: null, statedGross: 59500 });
+    expect(doc.extraction).toEqual({
+      lautBeleg: { gesamt: 59500, steuer: {}, zeilen: false },
+      girocode: { name: "Druckerei Schulze GmbH", iban: "DE92760700120750007700", amount: 59500, text: expect.stringContaining("DS-77812") },
+    });
   });
 
   it.each(["Scan", "Lesefehler"])("ohne KI-Auslesung: %s verhindert den Upload nicht und erzeugt keinen Hinweis", async (fall) => {

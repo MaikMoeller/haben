@@ -38,6 +38,7 @@ const zustand: DauerbelegState = {
   startDate: "",
   endDate: "",
   dueDays: "3",
+  laufzeit: { minTermEnd: "", renewalMonths: "", noticeCount: "", noticeUnit: "M" },
 };
 
 /** Eine Position mit dem ganzen Betrag in `kategorie`, darunter die Entnahme nach Fläche */
@@ -147,6 +148,14 @@ describe("Vertragsbeginn (gilt ab) im Formular (#3274)", () => {
     expect(fehler.endDate).toBeNull();
     // Mit Ende nach dem Beginn ist es in Ordnung
     expect(dauerbelegErrors({ ...zustand, startDate: "2026-12-01", endDate: "2026-12-31" }, amounts, "ausweis", false, 10_000, false).startDate).toBeNull();
+  });
+
+  it("die Mindestlaufzeit endet nicht vor dem Beginn (#4050)", () => {
+    const fehlerAm = (minTermEnd: string) =>
+      dauerbelegErrors({ ...zustand, startDate: "2027-05-01", laufzeit: { ...zustand.laufzeit, minTermEnd, noticeCount: "3" } }, [], "ausweis", false, 0, false)
+        .minTermEnd;
+    expect(fehlerAm("2027-04-30")).toBe("Die Mindestlaufzeit endet vor dem Vertragsbeginn. Prüfe beide Tage.");
+    expect(fehlerAm("2027-05-01")).toBeNull();
   });
 
   it("nennt einen Termin vor dem Vertragsbeginn als Hinweis, nicht als Fehler", () => {

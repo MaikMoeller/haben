@@ -2,7 +2,8 @@ import { ohneEuerZeile } from "./journal-euer.ts";
 import { kontoart } from "./ledger.ts";
 import { FREIE_STEUERSCHLUESSEL, isPrivateAccount, type ManualFinding, manualFindingTexts, type ManualLine } from "./manual.ts";
 import { roundHalfAwayFromZero, type Cents } from "./money.ts";
-import { ACCOUNTS, type ExpenseCategory, type Kontenrahmen, type PostingLine } from "./posting.ts";
+import type { OwnAccountParent } from "./elternkonto.ts";
+import { ACCOUNTS, type Kontenrahmen, type PostingLine } from "./posting.ts";
 import { isKapitalgesellschaft, type Rechtsform } from "./rechtsform.ts";
 import { bilanziert, type Gewinnermittlungsart } from "./gewinnermittlung.ts";
 
@@ -22,7 +23,7 @@ export interface FreieBuchungKontext {
   /** Kleinunternehmer am Buchungstag: dann keine Umsatzsteuer (§ 19 Abs. 1 UStG) */
   kleinunternehmer: boolean;
   /** Eigene Sachkonten (#270) des Kontenrahmens: Nummer → Elternkategorie; sie haben die Zeile der EÜR ihrer Elternkategorie */
-  eigene?: ReadonlyMap<string, ExpenseCategory>;
+  eigene?: ReadonlyMap<string, OwnAccountParent>;
 }
 
 /**

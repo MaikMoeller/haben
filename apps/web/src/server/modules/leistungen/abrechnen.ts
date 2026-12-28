@@ -3,22 +3,19 @@ import {
   type BillingPreview,
   billingPreview,
   convertArbeitsanteil,
-  kontaktSteuerFelder,
   mitFestemSatz,
   type OffeneLeistung,
   SERVICE_LINE_TITLE,
   SERVICE_UNIT,
-  zahlungsVorgabe,
 } from "@haben/core";
 import { and, asc, eq, getTableColumns, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
 import { articleTexts } from "../../../lib/editor-lines.ts";
-import { lieferVorgabe, vorgewaehlterAnsprechpartner } from "../../../lib/invoice.ts";
 import { withActor } from "../../db/actor.ts";
 import { db, schema, type Tx } from "../../db/index.ts";
-import { assertCustomer, type DraftInput, insertDraft, newDraftDefaults } from "../rechnungen/index.ts";
+import { assertCustomer, customerDraft, type DraftInput, insertDraft } from "../rechnungen/index.ts";
 import { UserError } from "../../errors.ts";
-import { kontaktMarkenprofil, loadCompany } from "../stammdaten/index.ts";
+import { loadCompany } from "../stammdaten/index.ts";
 import { type ArticlePriceMode, articleHourPrice, articlePreisart, assertStillHourly, contactPriceMode, hourDiscount, priceModeFor } from "./artikel.ts";
 import { onActiveInvoice, ServiceEntryError } from "./service-entries.ts";
 
@@ -114,36 +111,6 @@ export async function previewBilling(input: BillingInput): Promise<BillingPrevie
   return billingPreview(await openEntries(db, billingSchema.parse(input), false));
 }
 
-/** Vorgaben des Kunden für den Entwurf und sein vorgewählter Ansprechpartner */
-async function customerDefaults(tx: Tx, contactId: string) {
-  // Vorgaben des Kunden wie im Rechnungseditor (chooseContact), bei Angebot und API: Format (mit Leitweg-ID XRechnung), Sprache, Zahlungsziel (#2585) und Skonto,
-  // die Lieferanschrift aus der Vorgabe (#913), die Umsatzsteuer (#2512)
-  const [contact] = await tx
-    .select({
-      defaultFormat: schema.contacts.defaultFormat,
-      leitwegId: schema.contacts.leitwegId,
-      language: schema.contacts.language,
-      paymentTermDays: schema.contacts.paymentTermDays,
-      skonto: schema.contacts.skonto,
-      lieferanschriften: schema.contacts.lieferanschriften,
-      taxTreatment: schema.contacts.taxTreatment,
-      taxExemption: schema.contacts.taxExemption,
-    })
-    .from(schema.contacts)
-    .where(eq(schema.contacts.id, contactId));
-  // Der Standard-Ansprechpartner oder der einzige aktive ist gleich gewählt, nach derselben Regel wie im Editor (#1335, #3880)
-  const personen = await tx
-    .select({
-      id: schema.contactPersons.id,
-      contactId: schema.contactPersons.contactId,
-      isDefault: schema.contactPersons.isDefault,
-      deactivated: sql<boolean>`${schema.contactPersons.deactivatedAt} is not null`,
-    })
-    .from(schema.contactPersons)
-    .where(eq(schema.contactPersons.contactId, contactId));
-  return { contact, contactPersonId: vorgewaehlterAnsprechpartner(personen, contactId) || null };
-}
-
 /*
  * Texte der Position in der Sprache des Entwurfs. Der Stundennachweis hängt erst beim Festschreiben an; die Position nennt
  * ihn schon im Entwurf (#2398), damit die Rechnung auf das Dokument mit der Einzelaufstellung verweist. Zu den
@@ -228,25 +195,14 @@ export async function billServiceEntries(actor: string, input: BillingInput, tod
         `Bei ${preview.withoutRate} ${preview.withoutRate === 1 ? "Eintrag fehlt" : "Einträgen fehlt"} der Stundensatz. Trage ihn am Eintrag oder im Kontakt ein, dann lässt sich abrechnen.`,
       );
     }
-    const defaults = await newDraftDefaults(today, await kontaktMarkenprofil(tx, data.contactId));
-    const { contact, contactPersonId } = await customerDefaults(tx, data.contactId);
-    const language = contact?.language ?? defaults.language;
-    const steuer = kontaktSteuerFelder(contact, defaults.taxTreatment === "kleinunternehmer");
-    const treatment = steuer?.taxTreatment ?? defaults.taxTreatment;
+    const { draft: vorgaben, taxRate } = await customerDraft(tx, data.contactId, today);
+    const { language, taxTreatment } = vorgaben;
     const articles = new Map(entries.flatMap((e) => (e.article ? [[e.article.id, e.article] as const] : [])));
     const draft: DraftInput = {
-      ...defaults,
-      contactId: data.contactId,
-      format: contact?.defaultFormat ?? (contact?.leitwegId ? "xrechnung-cii" : defaults.format),
-      language,
-      ...zahlungsVorgabe(defaults, contact),
-      contactPersonId,
-      deliveryAddress: lieferVorgabe(contact?.lieferanschriften),
-      issueDate: today,
+      ...vorgaben,
       serviceFrom: preview.from,
       serviceTo: preview.to,
-      ...steuer,
-      lines: mitFestemSatz(billingLines(preview, articles, language, defaults.lines[0]!.taxRate, priceModeFor(treatment)), treatment),
+      lines: mitFestemSatz(billingLines(preview, articles, language, taxRate, priceModeFor(taxTreatment)), taxTreatment),
     };
     const invoice = await insertDraft(tx, draft);
     await linkEntries(tx, invoice.id, entries, language);

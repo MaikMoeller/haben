@@ -3,6 +3,8 @@ import { notFound } from "@tanstack/react-router";
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { contactHistory } from "../modules/archiv/index.ts";
+import { contactTopUps } from "../modules/bank/index.ts";
+import { hatOffeneRechnungen, uebersichtGesendet } from "../modules/rechnungen/index.ts";
 import {
   contactCount,
   contactSchema,
@@ -18,6 +20,9 @@ import {
   setContactArchived,
   setLieferanschriften,
   updateContact,
+  bankverbindungenSpeichernSchema,
+  gesperrteBankverbindungen,
+  setKontaktBankverbindungen,
 } from "../modules/stammdaten/index.ts";
 import { listTags, tagsOfContacts } from "../modules/tags/index.ts";
 import { authMiddleware } from "../middleware.ts";
@@ -55,15 +60,25 @@ export const getContactDetail = createServerFn({ method: "GET" })
   .handler(async ({ data }) => {
     const result = await getContact(data);
     if (!result) throw notFound();
-    const [tags, allTags, usage] = await Promise.all([tagsOfContacts([data]), listTags(), contactUsage(data)]);
-    return { ...result, deletable: usage.length === 0, tags: tags.get(data) ?? [], allTags };
+    const [tags, allTags, usage, offeneRechnungen, uebersichtVerschickt, ibansMitUeberweisung] = await Promise.all([
+      tagsOfContacts([data]),
+      listTags(),
+      contactUsage(data),
+      hatOffeneRechnungen(data, today()),
+      uebersichtGesendet(data),
+      gesperrteBankverbindungen(data),
+    ]);
+    return { ...result, offeneRechnungen, uebersichtVerschickt, deletable: usage.length === 0, ibansMitUeberweisung, tags: tags.get(data) ?? [], allTags };
   });
 
-/** Rechnungen und Belege des Kontakts mit Summen je Jahr, aus Haben und dem Altbestand (#587); nur lesend */
+/** Rechnungen und Belege des Kontakts mit Summen je Jahr, aus Haben und dem Altbestand (#587), dazu sein Restguthaben (#4124); nur lesend */
 export const getContactHistory = createServerFn({ method: "GET" })
   .middleware([authMiddleware])
   .validator((input: { id: string; year?: number }) => ({ id: detailId(input.id), year: yearSchema.optional().parse(input.year) }))
-  .handler(({ data }) => contactHistory(data.id, today(), data.year));
+  .handler(async ({ data }) => {
+    const [history, topUps] = await Promise.all([contactHistory(data.id, today(), data.year), contactTopUps(data.id)]);
+    return { ...history, topUps };
+  });
 
 export const saveContact = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
@@ -84,7 +99,16 @@ export const saveContact = createServerFn({ method: "POST" })
 /** Nächste freie DATEV-Personenkonten als Vorschlag im Kontaktformular (#1439); vergeben wird erst beim Speichern */
 export const getNaechstePersonenkonten = createServerFn({ method: "GET" })
   .middleware([authMiddleware])
-  .handler(() => naechstePersonenkonten());
+  .validator(
+    z
+      .object({
+        kundennummer: z.optional(z.string().max(40)),
+        lieferantennummer: z.optional(z.string().max(40)),
+        kundennummerVergeben: z.optional(z.boolean()),
+      })
+      .prefault({}),
+  )
+  .handler(({ data }) => naechstePersonenkonten(data));
 
 /** Kontakt, der eine doppelte Nummer schon hat, für den Link an der Meldung (#1439); null = keiner, etwa bei einer freigehaltenen */
 export const getPersonenkontoInhaber = createServerFn({ method: "GET" })
@@ -106,6 +130,15 @@ export const deleteContactFn = createServerFn({ method: "POST" })
   .validator(z.object({ id: z.uuid() }))
   .handler(async ({ data, context }) => {
     await deleteContact(context.user.id, data.id);
+    return { ok: true };
+  });
+
+/** Bankverbindungen des Kontakts (#915): die ganze Liste mit der Version, die die Person gesehen hat */
+export const saveBankverbindungen = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator(bankverbindungenSpeichernSchema)
+  .handler(async ({ data, context }) => {
+    await setKontaktBankverbindungen(context.user.id, data);
     return { ok: true };
   });
 

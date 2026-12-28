@@ -9,6 +9,8 @@ import { NoticeBanner } from "../../../components/NoticeBanner.tsx";
 import { formatDate } from "../../../lib/format.ts";
 import { useAction } from "../../../lib/use-action.ts";
 import { abrechnenFn, getLohn } from "../../../server/functions/lohn.ts";
+import { getLohnTransfer } from "../../../server/functions/sepa.ts";
+import { LohnZahlungen } from "../../../components/lohn/LohnZahlungen.tsx";
 import styles from "../../../styles/auswertungen.css?url";
 import { Field } from "../../../components/Field.tsx";
 import { JahrAuswahl, MonatAuswahl, Zeitraumwahl } from "../../../components/Zeitraumwahl.tsx";
@@ -26,12 +28,16 @@ import { nachPruefung } from "../../../lib/felder-pruefen.ts";
 export const Route = createFileRoute("/_app/lohn/")({
   validateSearch: z.object({ jahr: z.number().int().min(2000).max(2100).optional(), monat: z.number().int().min(1).max(12).optional() }),
   loaderDeps: ({ search }) => ({ jahr: search.jahr ?? currentYear(), monat: search.monat ?? currentMonth().month }),
-  loader: ({ deps }) => getLohn({ data: { year: deps.jahr, month: deps.monat } }),
+  loader: async ({ deps }) => {
+    const data = { year: deps.jahr, month: deps.monat };
+    const [lohn, zahlungen] = await Promise.all([getLohn({ data }), getLohnTransfer({ data })]);
+    return { ...lohn, zahlungen };
+  },
   head: () => ({ meta: [{ title: tabTitel("Lohn") }], links: [{ rel: "stylesheet", href: styles }] }),
   component: LohnPage,
 });
 
-type Data = Awaited<ReturnType<typeof getLohn>>;
+type Data = Awaited<ReturnType<typeof getLohn>> & { zahlungen: Awaited<ReturnType<typeof getLohnTransfer>> };
 type Zeile = Data["monat"]["zeilen"][number];
 
 /** Monat im Seitenkopf: Monat und Jahr zur Auswahl, die Pfeile blättern nach Monaten, auch über den Jahreswechsel */
@@ -244,6 +250,7 @@ function LohnPage() {
         {data.monat.zeilen.map((z) => (
           <MitarbeiterMonat key={z.employee.id} zeile={z} />
         ))}
+        <LohnZahlungen key={`${data.monat.year}-${data.monat.month}`} name={data.monat.name} data={data.zahlungen} />
         <MitarbeiterListe data={data} />
       </div>
     </>

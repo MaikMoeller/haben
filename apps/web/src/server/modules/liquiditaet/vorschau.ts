@@ -21,6 +21,7 @@ import { lohnPostenLaden, type LohnSchalter } from "./lohn.ts";
 import { nachzahlungenPosten } from "./nachzahlung.ts";
 import { offenePostenPosten } from "./offene-posten.ts";
 import { planpostenLaden, type PlanpostenStand } from "./planposten.ts";
+import { planwerteLaden } from "./planwerte.ts";
 import { ladeUmsatzsteuer } from "./umsatzsteuer.ts";
 import { vorauszahlungPosten } from "./vorauszahlungen.ts";
 import { wiederkehrendPosten } from "./wiederkehrend.ts";
@@ -60,7 +61,8 @@ interface VorschauOptionen {
 /**
  * Liquiditätsvorschau für die Seite Auswertungen › Liquidität (#1381): Kontostände plus offene Posten, Abschläge aus
  * Zahlungsplänen, künftige Dauerbelege und wiederkehrende Rechnungen, Vorauszahlungen, Nachzahlungen der Vorjahre,
- * Darlehensraten, Löhne mit Lohnsteuer und Beiträgen, Planposten und die Umsatzsteuer der noch nicht abgegebenen Zeiträume.
+ * Darlehensraten, Löhne mit Lohnsteuer und Beiträgen, Planposten, der Rest des Plans (#3933) und die Umsatzsteuer der noch
+ * nicht abgegebenen Zeiträume.
  * Rechnet nur, bucht nichts. `ueberfaellige: false` lässt überfällige Forderungen weg, `skonto: true` nimmt Verbindlichkeiten
  * zum Skonto-Termin (#2538). `szenario` (#2539) und `ohnePlanposten` (#2760: eine ID oder alle) rechnen daneben eine zweite
  * Vorschau; Warnungen und Kennzahlen ohne Szenario bleiben davon unberührt.
@@ -79,17 +81,11 @@ export async function liquiditaetsvorschau(
   const abschlaege = await abschlaegePosten(k);
   const nachzahlungen = await nachzahlungenPosten(k);
   const vonHand = await planpostenLaden(k);
-  const posten = [
-    ...(await offenePostenPosten(k, { ueberfaellige, skonto })),
-    ...abschlaege.posten,
-    ...(await dauerbelegPosten(k)),
-    ...(await wiederkehrendPosten(k)),
-    ...vorauszahlungen.posten,
-    ...nachzahlungen.posten,
-    ...darlehen.posten,
-    ...lohn.posten,
-    ...vonHand.posten,
-  ];
+  const offen = await offenePostenPosten(k, { ueberfaellige, skonto });
+  const laufend = [...abschlaege.posten, ...(await dauerbelegPosten(k)), ...(await wiederkehrendPosten(k)), ...lohn.posten];
+  const ohneSchalter = async () => [...(ueberfaellige && !skonto ? offen : await offenePostenPosten(k, { ueberfaellige: true })), ...laufend];
+  const planwerte = await planwerteLaden(k, darlehen.zinsen, ohneSchalter);
+  const posten = [...offen, ...laufend, ...vorauszahlungen.posten, ...nachzahlungen.posten, ...darlehen.posten, ...vonHand.posten, ...planwerte.posten];
   // Die Umsatzsteuer rechnet mit der Steuer der übrigen Posten
   const umsatzsteuer = await ladeUmsatzsteuer(k);
   const rechne = (p: readonly LiquiditaetsPosten[]) => liquiditaetsVorschau({ heute, horizont, start: konten.bestand, posten: [...p, ...umsatzsteuer(p)] });
@@ -105,7 +101,7 @@ export async function liquiditaetsvorschau(
     planposten: vonHand.planposten,
     konten,
     mindestbestand: k.mindestbestand,
-    hinweise: [...vorauszahlungen.hinweise, ...darlehen.hinweise, ...lohn.hinweise, ...abschlaege.hinweise, ...nachzahlungen.hinweise],
+    hinweise: [...vorauszahlungen.hinweise, ...darlehen.hinweise, ...lohn.hinweise, ...abschlaege.hinweise, ...nachzahlungen.hinweise, ...planwerte.hinweise],
     lohn: lohn.schalter,
     zahlungsverhalten: k.zahlungsverhalten,
   };

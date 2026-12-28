@@ -1,4 +1,3 @@
-import { reportInternalError, isUniqueViolation, userMessage } from "../../errors.ts";
 import {
   invoiceRecurrenceDueDate,
   invoiceRecurrenceSchedule,
@@ -8,26 +7,21 @@ import {
   type Recurrence,
   recurrenceParts,
 } from "@haben/core";
-import { and, asc, desc, eq, lte, sql } from "drizzle-orm";
+import { asc, desc, eq } from "drizzle-orm";
 import { z } from "zod";
 import { ohneEuKunde } from "../../../lib/eu-kunde.ts";
 import { withActor } from "../../db/actor.ts";
+import { laufzeitSpalten } from "../../../lib/vertragslaufzeit-eingabe.ts";
 import { db, schema, type Tx } from "../../db/index.ts";
 import { hatKostenstellenwahl, pruefeVorlagenKostenstellen } from "./recurring-cost-centers.ts";
 import { pflichtfeldIssues } from "./pflichtfeld-pruefung.ts";
-import { planRecurringRun } from "./recurring-schedule.ts";
 import { recurringInputSchema, type recurringPatchSchema, type RecurringInput } from "./recurring-schema.ts";
-import { rechnungenZurVorlage } from "./recurring-termin.ts";
-import { contactPersonProblem, contactRoleProblem, loadCompany, markenprofilProblem } from "../stammdaten/index.ts";
+import { contactPersonProblem, contactRoleProblem, markenprofilProblem } from "../stammdaten/index.ts";
 import { effectivePriceMode } from "./draft-schema.ts";
 import { removeFiles, unusedFiles } from "./attachment-store.ts";
-import { finalizeInvoice } from "./invoice-finalize.ts";
-import { sendInvoiceMailWithTemplate } from "./invoice-mail.ts";
-import { createRecurringDraft, recurringAttachmentFiles } from "./recurring-attachments.ts";
-import { RecurringChanged, RecurringConflict, RecurringError } from "./recurring-error.ts";
-import { MailError } from "../mail/index.ts";
+import { recurringAttachmentFiles } from "./recurring-attachments.ts";
+import { RecurringConflict, RecurringError } from "./recurring-error.ts";
 import { outgoingTaxColumns } from "./tax-details.ts";
-import type { UmsatzStand } from "./umsatzgrenze.ts";
 
 export { invoiceForDate } from "./recurring-invoice-for-date.ts";
 export { RecurringConflict, RecurringError } from "./recurring-error.ts";
@@ -35,8 +29,7 @@ export { recurringInputSchema, type RecurringInput } from "./recurring-schema.ts
 
 export type RecurringInvoice = typeof schema.recurringInvoices.$inferSelect;
 
-/** Wer die Rechnungen eines Laufs im Audit-Log angelegt hat */
-export const RECURRING_ACTOR = "system:wiederkehrend";
+export { RECURRING_ACTOR, runDueRecurring, type RunResult } from "./recurring-run.ts";
 
 const isoDate = z.iso.date();
 
@@ -58,12 +51,13 @@ function checkDueDate({ nextDate, paymentTermDays }: Pick<RecurringInput, "nextD
 }
 
 function values(raw: RecurringInput) {
-  const input = recurringInputSchema.parse(raw);
+  const { laufzeit, ...input } = recurringInputSchema.parse(raw);
   checkDates(input.nextDate, input.endDate);
   checkCalendar(input);
   checkDueDate(input);
   return {
     ...input,
+    ...laufzeitSpalten(laufzeit),
     ...outgoingTaxColumns(input),
     priceMode: effectivePriceMode(input),
     sendByMail: input.mode === "festschreiben" && input.sendByMail,
@@ -86,19 +80,28 @@ export async function listRecurring(id?: string) {
 export async function getRecurring(id: string) {
   const [recurring] = await db.select().from(schema.recurringInvoices).where(eq(schema.recurringInvoices.id, id));
   if (!recurring) return null;
-  const invoices = await db
-    .select({
-      id: schema.invoices.id,
-      number: schema.invoices.number,
-      status: schema.invoices.status,
-      issueDate: schema.invoices.issueDate,
-      gross: schema.invoices.gross,
-      recurringDate: schema.invoices.recurringDate,
-    })
-    .from(schema.invoices)
-    .where(eq(schema.invoices.recurringId, id))
-    .orderBy(desc(schema.invoices.recurringDate));
+  const i = schema.invoices;
+  const m = schema.recurringInvoiceMerges;
+  const felder = { id: i.id, number: i.number, status: i.status, issueDate: i.issueDate, gross: i.gross };
+  const eigene = await db
+    .select({ ...felder, recurringDate: i.recurringDate })
+    .from(i)
+    .where(eq(i.recurringId, id));
+  // Rechnungen, in die der Lauf die Vorlage mit anderen zusammengefasst hat (#2462)
+  const gemeinsame = await db
+    .select({ ...felder, recurringDate: m.recurringDate })
+    .from(m)
+    .innerJoin(i, eq(i.id, m.invoiceId))
+    .where(eq(m.recurringId, id));
+  const invoices = [...eigene, ...gemeinsame].sort((a, b) => (b.recurringDate ?? "").localeCompare(a.recurringDate ?? ""));
   return { recurring, invoices };
+}
+
+/** Rechnungen, in die der Lauf diese Vorlage als weitere zusammengefasst hat (#2462); die erste steht an der Rechnung */
+export async function invoiceIdsMergedFrom(recurringId: string): Promise<string[]> {
+  const m = schema.recurringInvoiceMerges;
+  const rows = await db.select({ id: m.invoiceId }).from(m).where(eq(m.recurringId, recurringId));
+  return rows.map((row) => row.id);
 }
 
 /** Vorlagen gehören zu Kunden; ein Lieferant oder ein unbekannter Kontakt passt nicht */
@@ -252,8 +255,10 @@ export async function deleteRecurring(actor: string, id: string): Promise<boolea
       .where(eq(schema.recurringInvoices.id, id))
       .for("update");
     if (!previous) return null;
+    const m = schema.recurringInvoiceMerges;
     const [used] = await tx.select({ id: schema.invoices.id }).from(schema.invoices).where(eq(schema.invoices.recurringId, id)).limit(1);
-    if (used) throw new RecurringConflict("Aus der Vorlage sind schon Rechnungen entstanden. Deaktiviere sie stattdessen.");
+    const [merged] = await tx.select({ id: m.id }).from(m).where(eq(m.recurringId, id)).limit(1);
+    if (used || merged) throw new RecurringConflict("Aus der Vorlage sind schon Rechnungen entstanden. Deaktiviere sie stattdessen.");
     const files = await recurringAttachmentFiles(tx, id);
     await tx.delete(schema.recurringInvoices).where(eq(schema.recurringInvoices.id, id));
     return unusedFiles(tx, files);
@@ -261,125 +266,4 @@ export async function deleteRecurring(actor: string, id: string): Promise<boolea
   if (!unused) return false;
   await removeFiles(unused);
   return true;
-}
-
-export interface RunResult {
-  created: number;
-  finalized: number;
-  /** per E-Mail an den Kunden geschickt */
-  mailed: number;
-  errors: string[];
-}
-
-/** Meldung für lastError: Fachfehler und Eingabefehler im Klartext, alles andere als „Interner Fehler“ mit der Fehler-ID der Zeile im Log */
-function describe(error: unknown): string {
-  const message = userMessage(error);
-  return message ?? reportInternalError("Wiederkehrende Rechnung", error);
-}
-
-/** Legt die fälligen Termine einer Vorlage an; `earlierError` ist die Meldung eines Durchgangs, den eine Änderung an ihr unterbrochen hat */
-async function runOne(
-  recurring: RecurringInvoice,
-  today: string,
-  umsatzStand: UmsatzStand,
-  result: RunResult,
-  earlierError: string | null = null,
-): Promise<void> {
-  let lastError = earlierError;
-  const company = await loadCompany();
-  const { dates, nextDate, active, calendarError } = planRecurringRun(recurring, today, company.bundesland);
-  const rechnungAm = await rechnungenZurVorlage(recurring, company, today);
-  for (const date of dates) {
-    const [existing] = await db
-      .select({ id: schema.invoices.id })
-      .from(schema.invoices)
-      .where(and(eq(schema.invoices.recurringId, recurring.id), eq(schema.invoices.recurringDate, date)));
-    if (existing) continue;
-    const rechnung = await rechnungAm(date);
-    let draftId: string;
-    try {
-      draftId = await createRecurringDraft(RECURRING_ACTOR, recurring, date, rechnung);
-      result.created++;
-    } catch (error) {
-      // Gleichzeitiger Lauf hat den Termin schon angelegt
-      if (isUniqueViolation(error, "invoices_recurring_date")) continue;
-      if (error instanceof RecurringChanged) return runChanged(recurring.id, today, umsatzStand, result, lastError);
-      throw error;
-    }
-    if (recurring.mode === "festschreiben") {
-      try {
-        await finalizeInvoice(RECURRING_ACTOR, draftId, umsatzStand);
-        result.finalized++;
-      } catch (error) {
-        // Entwurf bleibt stehen, damit nichts verloren geht
-        lastError = `Rechnung vom ${date} als Entwurf angelegt, Festschreiben fehlgeschlagen: ${describe(error)}`;
-        result.errors.push(`${recurring.name}: ${lastError}`);
-        continue;
-      }
-      if (recurring.sendByMail) {
-        try {
-          const sent = await sendInvoiceMailWithTemplate(RECURRING_ACTOR, draftId, true);
-          if (sent.ok) result.mailed++;
-          else throw new MailError(sent.error ?? "unbekannter Fehler");
-        } catch (error) {
-          // Die Rechnung ist festgeschrieben; nur der Versand fehlt, von Hand auf der Rechnungsseite nachholbar
-          lastError = `Rechnung vom ${date} festgeschrieben, E-Mail nicht gesendet: ${describe(error)}`;
-          result.errors.push(`${recurring.name}: ${lastError}`);
-        }
-      }
-    }
-  }
-  if (calendarError) {
-    result.errors.push(`${recurring.name}: ${calendarError}`);
-    lastError = [lastError, calendarError].filter(Boolean).join(" ");
-  }
-  // Der Lauf beendet eine Vorlage nur (Enddatum, Kalender); aktiv schaltet er sie nie. Wer sie währenddessen pausiert hat, behält das.
-  const r = schema.recurringInvoices;
-  await withActor(RECURRING_ACTOR, (tx) =>
-    tx
-      .update(r)
-      .set({ nextDate, active: active ? sql`${r.active}` : false, lastRunAt: new Date(), lastError })
-      .where(eq(r.id, recurring.id)),
-  );
-}
-
-/**
- * Jemand hat die Vorlage gespeichert, während der Lauf sie bearbeitet: Der Rest entsteht mit dem neuen Stand, schon angelegte
- * Termine überspringt runOne. Ist sie pausiert oder nicht mehr fällig, bleibt nur die Meldung des Durchgangs an ihr stehen.
- */
-async function runChanged(id: string, today: string, umsatzStand: UmsatzStand, result: RunResult, lastError: string | null): Promise<void> {
-  const r = schema.recurringInvoices;
-  const [current] = await db.select().from(r).where(eq(r.id, id));
-  if (current?.active && current.nextDate <= today) return runOne(current, today, umsatzStand, result, lastError);
-  if (lastError) await withActor(RECURRING_ACTOR, (tx) => tx.update(r).set({ lastRunAt: new Date(), lastError }).where(eq(r.id, id)));
-}
-
-/**
- * Legt für alle fälligen Termine Rechnungen an, verpasste werden nachgeholt (je Termin mit seinem Datum).
- * Je Termin entsteht höchstens eine Rechnung (eindeutiger Index), auch wenn zwei Läufe gleichzeitig starten.
- * Die Vorlagen kommen nach nächstem Termin, Namen und id dran, sonst hinge an der Tabelle, welche die niedrigeren Nummern bekommt.
- * `umsatzStand` braucht das Festschreiben für die Rückfrage zur Kleinunternehmergrenze (finalizeInvoice).
- */
-export async function runDueRecurring(today: string, umsatzStand: UmsatzStand): Promise<RunResult> {
-  const result: RunResult = { created: 0, finalized: 0, mailed: 0, errors: [] };
-  const r = schema.recurringInvoices;
-  const due = await db
-    .select()
-    .from(r)
-    .where(and(eq(r.active, true), lte(r.nextDate, today)))
-    .orderBy(asc(r.nextDate), asc(r.name), asc(r.id));
-
-  for (const recurring of due) {
-    try {
-      await runOne(recurring, today, umsatzStand, result);
-    } catch (error) {
-      // Der Lauf geht mit der nächsten Vorlage weiter; nextDate bleibt, schon angelegte Termine überspringt der nächste Lauf
-      const lastError = describe(error);
-      result.errors.push(`${recurring.name}: ${lastError}`);
-      await withActor(RECURRING_ACTOR, (tx) =>
-        tx.update(schema.recurringInvoices).set({ lastRunAt: new Date(), lastError }).where(eq(schema.recurringInvoices.id, recurring.id)),
-      ).catch((e: unknown) => console.error("Wiederkehrende Rechnung: Fehler nicht gespeichert", e));
-    }
-  }
-  return result;
 }

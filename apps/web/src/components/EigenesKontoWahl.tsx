@@ -11,7 +11,7 @@ export interface OwnAccountChoice {
 
 /**
  * Auswahl eines eigenen Kontos zu einer Kategorie: nur Konten, deren Elternkategorie die gewählte ist. Ein archiviertes
- * steht nur zur Wahl, wenn der Beleg es schon hat. Ohne passendes Konto erscheint nichts. Leer heißt: das Konto der Kategorie.
+ * steht nur zur Wahl, wenn der Beleg es schon hat. Ohne passendes Konto erscheint nichts. Leer (`leer`) heißt: das eingebaute Konto.
  */
 export function EigenesKontoWahl({
   accounts,
@@ -19,20 +19,28 @@ export function EigenesKontoWahl({
   value,
   onChange,
   style,
+  disabled,
+  label = "Eigenes Konto",
+  leer = "Konto der Kategorie",
+  hint = "Leer: das Konto der Kategorie. Umsatzsteuer und EÜR ändern sich dadurch nicht.",
 }: {
-  accounts: OwnAccountChoice[];
+  accounts: readonly OwnAccountChoice[];
   category: string;
   value: string;
   onChange: (id: string) => void;
   style?: React.CSSProperties;
+  disabled?: boolean;
+  label?: string;
+  leer?: string;
+  hint?: string | null;
 }) {
   const options = accounts.filter((a) => a.parentCategory === category && (!a.archived || a.id === value));
   if (category === "" || options.length === 0) return null;
   return (
-    <Field label="Eigenes Konto" hint="Leer: das Konto der Kategorie. Umsatzsteuer und EÜR ändern sich dadurch nicht." style={style}>
+    <Field label={label} hint={hint ?? undefined} style={style}>
       {(control) => (
-        <select {...control} value={value} onChange={(e) => onChange(e.target.value)}>
-          <option value="">Konto der Kategorie</option>
+        <select {...control} value={value} disabled={disabled} onChange={(e) => onChange(e.target.value)}>
+          <option value="">{leer}</option>
           {options.map((a) => (
             <option key={a.id} value={a.id}>
               {a.account} {a.name}
@@ -46,5 +54,5 @@ export function EigenesKontoWahl({
 }
 
 /** Das Konto bleibt nur gewählt, wenn es zur (neuen) Kategorie passt */
-export const passendesKonto = (accounts: OwnAccountChoice[], category: string, id: string): string =>
+export const passendesKonto = (accounts: readonly OwnAccountChoice[], category: string, id: string): string =>
   accounts.some((a) => a.id === id && a.parentCategory === category) ? id : "";

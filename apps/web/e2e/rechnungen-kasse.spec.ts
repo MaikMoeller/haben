@@ -19,7 +19,7 @@ import { abzugEinspielen } from "./abzug.ts";
 import { editorAbschnittKopf, editorAbschnittOeffnen } from "./editor-abschnitte.ts";
 import { bezeichnungFeld } from "./positionen.ts";
 import { pickOption } from "./pick-option.ts";
-import { gehe, warteAufSeite } from "./warten.ts";
+import { abgearbeitet, gehe, warteAufSeite } from "./warten.ts";
 
 /**
  * Abschnitt von rechnungen (#1742) mit eigenem Server und eigener Datenbank, parallel zu den anderen Abschnitten:
@@ -134,6 +134,63 @@ test("Kassenbuch: Beleg beim Eintragen und danach, Eigenbeleg als PDF, nach dem 
   await expect(datei).toBeVisible();
 });
 
+test("Kassenbuch: Nach Esc schließt ein Beleg, der noch ankommt, nicht den Dialog der nächsten Zeile (#4267)", async () => {
+  await go("/kasse");
+  const form = page.getByRole("form", { name: "Kassenbuchung eintragen" });
+  const liste = page.getByRole("region", { name: "Kassenbuch" });
+  const zeile = (text: string) =>
+    liste
+      .locator(".table-row")
+      .filter({ hasText: text })
+      .filter({ has: page.getByRole("button", { name: /stornieren$/ }) });
+  for (const text of ["Erste Einlage", "Zweite Einlage"]) {
+    await form.getByLabel("Betrag (€)").fill("10");
+    await form.getByLabel("Anlass (optional)").fill(text);
+    await form.getByRole("button", { name: "Buchen" }).click();
+    await expect(zeile(text)).toBeVisible();
+  }
+  const dialog = page.getByRole("dialog", { name: /^Beleg anhängen: Nr\. / });
+  const oeffnen = async (text: string) => {
+    await zeile(text)
+      .getByRole("button", { name: /^Aktionen für Nr\. \d+$/ })
+      .click();
+    await page.getByRole("menuitem", { name: "Beleg anhängen" }).click();
+    await expect(dialog).toContainText(text);
+  };
+
+  let ankommen = () => {};
+  const gehalten = new Promise<void>((resolve) => {
+    ankommen = resolve;
+  });
+  await page.route("**/_serverFn/**", async (route) => {
+    if (route.request().method() === "POST") await gehalten;
+    await route.fallback();
+  });
+  await oeffnen("Erste Einlage");
+  await dialog.getByLabel("Datei").setInputFiles({ name: "Erster.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4 Erster") });
+  await dialog.getByRole("button", { name: "Anhängen" }).click();
+  await expect(dialog.getByRole("button", { name: "Hänge an …" })).toBeDisabled();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+
+  await oeffnen("Zweite Einlage");
+  ankommen();
+  await expect(page.getByText(/^Beleg an Nr\. \d+ angehängt\.$/)).toBeAttached();
+  await abgearbeitet(page);
+  await expect(dialog).toContainText("Zweite Einlage");
+  await page.unrouteAll({ behavior: "wait" });
+  await dialog.getByRole("button", { name: "Abbrechen" }).click();
+
+  // Die Tests danach rechnen mit dem Bestand davor
+  for (const text of ["Erste Einlage", "Zweite Einlage"]) {
+    await zeile(text)
+      .getByRole("button", { name: /stornieren$/ })
+      .click();
+    await bestaetigen(page, "Stornieren");
+    await expect(zeile(text)).toHaveCount(0);
+  }
+});
+
 test("Kasse: nennt bar bezahlte Belege, die noch nicht gebucht sind, und führt zu ihnen (#3363)", async () => {
   const hinweis = page.getByRole("link", { name: "1 bar bezahlten Beleg", exact: true });
   await go("/kasse");
@@ -146,6 +203,10 @@ test("Kasse: nennt bar bezahlte Belege, die noch nicht gebucht sind, und führt 
     await hinweis.click();
     await expect(page).toHaveURL(/\/belege\?status=pruefen/);
     await expect(page.getByText("Parkhaus Altstadt").first()).toBeVisible();
+    // Beim Zählen erklärt er die Differenz (#3364)
+    await go("/kasse/zaehlen");
+    await expect(page.getByText("1 bar bezahlter Beleg ist noch nicht gebucht")).toBeVisible();
+    await expect(page.getByRole("link", { name: "Parkhaus Altstadt" })).toBeVisible();
   } finally {
     await sql`delete from documents where sha256 = 'e2e-kasse-ungebucht'`;
     await sql.end();
@@ -829,8 +890,95 @@ test("Rechnungsdatum vor der letzten festgeschriebenen Rechnung: Warnung beim Fe
   await expect(page.locator('tr[aria-current="true"]')).toBeFocused();
 });
 
+test("Kasse zählen: Summe und Differenz, geänderter Bestand wird abgelehnt, Protokoll als PDF (#3364)", async () => {
+  await go("/kasse");
+  await page.getByRole("link", { name: "Kasse zählen" }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Kasse zählen");
+  await warteAufSeite(page);
+  const form = page.getByRole("form", { name: "Kasse zählen" });
+  const speichern = form.getByRole("button", { name: "Zählung speichern" });
+  const fuenfhundert = form.getByLabel("Anzahl 500 €", { exact: true });
+
+  await speichern.click();
+  await expect(fuenfhundert).toBeFocused();
+  await expect(fuenfhundert).toHaveAccessibleDescription("Trage mindestens eine Anzahl ein, bei leerer Kasse eine 0.");
+  await fuenfhundert.fill("1,5");
+  await speichern.click();
+  await expect(fuenfhundert).toHaveAccessibleDescription("Trage eine ganze Zahl bis 99999 ein.");
+  await fuenfhundert.fill("1000");
+  await form.getByLabel("Anzahl 50 ct", { exact: true }).fill("3");
+  await expect(form).toContainText(/Gezählt500\.001,50\s€/);
+  await expect(form).toContainText("Differenz (Überschuss)");
+
+  // Eine Buchung in einem anderen Fenster ändert den Bestand: nichts gespeichert, der neue steht da
+  const daneben = await page.context().newPage();
+  await gehe(daneben, "/kasse");
+  const eintragen = daneben.getByRole("form", { name: "Kassenbuchung eintragen" });
+  await eintragen.getByLabel("Betrag (€)").fill("600000");
+  await eintragen.getByRole("button", { name: "Buchen" }).click();
+  await expect(daneben.getByRole("status").filter({ hasText: "gebucht" })).toBeVisible();
+  await daneben.close();
+  await speichern.click();
+  await expect(form.getByRole("alert")).toContainText("Der Bestand laut Kassenbuch hat sich geändert");
+  await expect(form).toContainText("Differenz (Fehlbetrag)");
+  await expect(fuenfhundert).toHaveValue("1000");
+  await expect(speichern).toBeFocused();
+
+  await form.getByLabel("Bemerkung (optional)").fill("Wechselgeld fehlt");
+  await speichern.click();
+  await page.waitForURL(/\/kasse$/);
+  await expect(page.getByText(/^Zuletzt gezählt am .*, Fehlbetrag /)).toBeVisible();
+  const zeile = page.getByRole("region", { name: "Zählungen" }).locator(".table-row").filter({ hasText: "Wechselgeld fehlt" });
+  await expect(zeile).toContainText("500.001,50");
+  const [download] = await Promise.all([page.waitForEvent("download"), zeile.getByRole("link", { name: /^PDF der Zählung vom / }).click()]);
+  expect(download.suggestedFilename()).toMatch(/^Zaehlprotokoll-Kasse-\d{4}-\d{2}-\d{2}-.*\.pdf$/);
+  expect((await page.request.get("/api/zaehlprotokoll/keine-id")).status()).toBe(404);
+});
+
+test("Kasse zählen: Enter geht ins nächste Feld, Verlassen fragt nach, Liste und Formular passen in schmale Fenster (#3364)", async () => {
+  await go("/kasse/zaehlen");
+  const form = page.getByRole("form", { name: "Kasse zählen" });
+  const einCent = form.getByLabel("Anzahl 1 ct", { exact: true });
+  const zweihundert = form.getByLabel("Anzahl 200 €", { exact: true });
+  await zweihundert.fill("2");
+  await form.getByLabel("Anzahl 500 €", { exact: true }).fill("2");
+  await page.keyboard.press("Enter");
+  await expect.soft(zweihundert).toBeFocused();
+  // Wie mit Tab: Tippen ersetzt die Anzahl, statt aus 2 und 3 eine 23 zu machen
+  await page.keyboard.type("3");
+  await expect.soft(zweihundert).toHaveValue("3");
+  await einCent.press("Enter");
+  await expect.soft(form.getByLabel("Bemerkung (optional)")).toBeFocused();
+  await expect.soft(page).toHaveURL(/\/kasse\/zaehlen$/);
+
+  await form.getByRole("link", { name: "Abbrechen" }).click();
+  const rueckfrage = page.getByRole("dialog", { name: "Ohne Speichern verlassen?" });
+  await expect(rueckfrage).toBeVisible();
+  await rueckfrage.getByRole("button", { name: "Ohne Speichern verlassen" }).click();
+  await page.waitForURL(/\/kasse$/);
+
+  // Neben der Seitenleiste (ab 861 px) ist weniger Platz als am Handy
+  const fenster = page.viewportSize()!;
+  const ragtHinaus = (bereich: Locator) =>
+    bereich.evaluate((el) => {
+      const rand = el.getBoundingClientRect().right + 1;
+      return [...el.querySelectorAll("*:not(.visually-hidden)")].some((kind) => kind.getBoundingClientRect().right > rand);
+    });
+  const zaehlungen = page.getByRole("region", { name: "Zählungen" });
+  const name = zaehlungen.locator(".table-row:not(.head) > :nth-child(2)").first();
+  for (const width of [761, 861, 1000]) {
+    await page.setViewportSize({ width, height: fenster.height });
+    expect.soft((await name.boundingBox())!.width, `Spalte „Gezählt von“ bei ${width} px`).toBeGreaterThanOrEqual(160);
+    expect.soft(await ragtHinaus(zaehlungen), `Zählungen bei ${width} px in der Karte`).toBe(false);
+  }
+  await page.setViewportSize({ width: 1101, height: fenster.height });
+  await go("/kasse/zaehlen");
+  expect.soft(await ragtHinaus(page.locator(".zaehlen-gruppen")), "Scheine und Münzen bei 1101 px in der Karte").toBe(false);
+  await page.setViewportSize(fenster);
+});
+
 test("Seiten mit den Daten dieses Abschnitts ohne axe-Verstöße", async () => {
-  await ohneAxeVerstoesse(page, ["/kasse"]);
+  await ohneAxeVerstoesse(page, ["/kasse", "/kasse/zaehlen"]);
 });
 
 test("Keine Fehler im Browser", async () => {

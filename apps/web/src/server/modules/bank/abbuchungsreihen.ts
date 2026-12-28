@@ -7,6 +7,7 @@ import {
   type Abbuchung,
   type Abbuchungsreihe,
   addMonthsAnchored,
+  bekannteIbans,
   dauerbelegPasstZurReihe,
   dauerbelegSummen,
   erkenneAbbuchungen,
@@ -118,16 +119,18 @@ async function bestehendeDauerbelege() {
       supplierName: r.supplierName,
       contactName: schema.contacts.name,
       iban: schema.contacts.iban,
+      bankverbindungen: schema.contacts.bankverbindungen,
       recurrence: r.recurrence,
       nextDate: r.nextDate,
       anchorDay: r.anchorDay,
     })
     .from(r)
     .leftJoin(schema.contacts, eq(schema.contacts.id, r.supplierContactId));
-  return rows.map(({ amounts, supplierName, contactName, ...d }) => ({
+  return rows.map(({ amounts, supplierName, contactName, iban, bankverbindungen, ...d }) => ({
     ...d,
     amount: dauerbelegSummen(amounts).gross,
     namen: [supplierName, contactName ?? ""],
+    ibans: bekannteIbans({ iban, bankverbindungen }),
   }));
 }
 

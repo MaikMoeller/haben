@@ -51,6 +51,7 @@ import { abrechnungBetragIssues, abrechnungKontierung } from "./abrechnung-buchu
 import { einfuhrumsatzsteuerProbleme } from "./buchungsreife-einfuhr.ts";
 import { anlageDerKontierung, anlagenDesBelegs, anlagenZuordnungIssues } from "./anlagen-des-belegs.ts";
 import { type Belegposition, belegKategorie, ganzPrivat, istEntnahme } from "./positionen.ts";
+import { nachtragHinweise } from "./vorhandene-anlagen.ts";
 import { splitBookingIssues, splitLines } from "./splits.ts";
 import { VORLAGE_BUCHEN_TEXT, vorlagegrundlageInTx } from "./vorlagegrundlage.ts";
 
@@ -278,7 +279,8 @@ export function bookingIssueList(
 
 /** Je Anlage, was gegen ihre Abschreibung spricht (GWG-Grenze, Nutzungsdauer); mit mehreren steht der Name davor (#1469) */
 function anlagenIssues(doc: Document, positionen: readonly Belegposition[], belegNetto: Cents, tag: string): string[] {
-  const anlagen = anlagenDesBelegs(doc, positionen).filter((a) => a.positionen.length > 0);
+  // Vorhandene Anlagen prüft nachtragHinweise mit ihrem Plan
+  const anlagen = anlagenDesBelegs(doc, positionen).filter((a) => a.positionen.length > 0 && !a.asset.assetId);
   return anlagen.flatMap(({ asset, positionen: eigene }) => {
     // Eine Abrechnung über einen Zeitraum bucht die Differenz, nicht ihre Positionen (#3005)
     const net = doc.abrechnung ? belegNetto : eigene.reduce((s, p) => s + p.net, 0);
@@ -357,6 +359,7 @@ export async function pruefeBuchungsreife(
   const vollerAbzug = wirksameBetraege.every((a) => a.vorsteuerAnteil === VOLLER_ABZUG);
   if (anlagenDesBelegs(doc, positionen).some((a) => a.asset.method === "elektro") && !elektroAvailable(company.rechtsform))
     amFeld("asset", ELEKTRO_NUR_EINZELUNTERNEHMEN);
+  if (buchungstag && !assetDateIssue(buchungstag)) amFeld("asset", ...(await nachtragHinweise(tx, doc, positionen, company, buchungstag)));
   amFeld("reverseCharge", ...igErwerbFirmaIssues(doc, category, company, vollerAbzug));
   issues.push(...einfuhrumsatzsteuerProbleme(doc, amounts, positionen, vollerAbzug));
   // Gutschrift, die bereits Bezahltes erstattet (#786): nur an einer Gutschrift und nur im noch nicht gemeldeten Zeitraum

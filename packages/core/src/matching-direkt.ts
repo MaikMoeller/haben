@@ -1,4 +1,5 @@
 import { aufladungFehler, kategorieFehler, type KategorieAngabe } from "./direkt-kategorie.ts";
+import type { DirectSuggestion } from "./direkt-vorschlag.ts";
 import { istKartenausgleichSeite } from "./geldtransit.ts";
 import { amazonAusgleichMarktplatz } from "./matching-amazon.ts";
 import { daysBetween, OTHER_TAX_PURPOSE, SVZ_PURPOSE, TAX_OFFICE, VAT_PURPOSE, type MatchTransaction } from "./matching.ts";
@@ -93,38 +94,6 @@ export function providerMatcher(account: Pick<OwnAccount, "provider">): Provider
   if (!pattern) return null;
   const purpose = account.provider === "appstore" ? APP_STORE_PAYOUT_PURPOSE : null;
   return (bank) => pattern.test(bank.counterpartyName ?? "") || (purpose?.test(bank.purpose ?? "") ?? false);
-}
-
-export interface DirectSuggestion {
-  kind:
-    | "privat"
-    | "spende"
-    | "geldtransit"
-    | "ustVorauszahlung"
-    | "sondervorauszahlung"
-    | "gebuehren"
-    | "mahnerloes"
-    | "mahngebuehrGezahlt"
-    | "verzugszinsGezahlt"
-    | "lohnsteuer"
-    | "sozialversicherung"
-    | "zinsertrag"
-    | "kategorie"
-    | "aufladung";
-  reasons: string[];
-  /** Nur bei „kategorie“ und „aufladung“: Kategorie und Steuersatz, wie früher gebucht (#324, #1356) */
-  kategorie?: KategorieAngabe;
-  /** Alle KOST1, mit denen diese Art früher gebucht wurde; nur mit eingeschalteten Sphären (#3325) */
-  kost1Ids?: readonly string[];
-  /**
-   * Nur mit Gegenbuchung vorschlagen: Gegenpartei „PayPal“ auf der Bank kann auch ein mit PayPal bezahlter Einkauf sein;
-   * Geldtransit ist es erst, wenn im Konto des Dienstleisters die passende Auszahlung steht.
-   */
-  requiresCounterpart?: boolean;
-  /** Ausgleich der Kreditkartenabrechnung: Die Gegenbuchung sucht `kartenausgleichGegenkonten` (#521) */
-  kartenausgleich?: boolean;
-  /** Bei Geldtransit: das eigene Konto auf der Gegenseite */
-  counterAccountId?: string;
 }
 
 /**

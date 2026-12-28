@@ -1,7 +1,8 @@
 import { computeInvoiceTotals, formatEuro, groupedQuoteLineNumbers, discountedLineAmount, lineSubtotals, type PriceMode } from "@haben/core";
 import { useState } from "react";
 import type { PlaceholderGroup } from "../lib/placeholders.ts";
-import { insertCatalogLine, lineWithArticle, newLineKey, positionsSchluessel, updateEditorLine } from "../lib/editor-lines.ts";
+import { insertCatalogLine, lineWithArticle } from "../lib/artikel-position.ts";
+import { newLineKey, positionsSchluessel, updateEditorLine } from "../lib/editor-lines.ts";
 import { type ArticleOption, CatalogCombobox } from "./ArticleCombobox.tsx";
 import { duplizierePositionOhneWerte, ohneVorgaben } from "../lib/pflichtfelder-editor.ts";
 import { ohneRabatt, rabattNichtUebernommen } from "../lib/serien-artikel.ts";

@@ -375,16 +375,18 @@ describe("eigenes Aufwandskonto (#270)", () => {
     expect(mit.map((l) => [l.debit, l.credit, l.taxCode])).toEqual(ohne.map((l) => [l.debit, l.credit, l.taxCode]));
   });
 
-  it("gibt es nur bei Ausgaben, nicht bei einer Einnahme", () => {
+  it("geht nicht bei einer Einnahme", () => {
     const einnahme: KategorieAngabe = { ...erloese19, ownAccount: eigenesKonto };
-    expect(kategorieFehler(einnahme, false)).toBe("Ein eigenes Aufwandskonto gibt es nur bei Ausgaben.");
-    expect(() => kategoriePosting(einnahme, 119_00, "SKR03")).toThrow(/nur bei Ausgaben/);
+    expect(kategorieFehler(einnahme, false)).toBe("Das eigene Konto passt nicht zu Kategorie und Steuersatz dieser Einnahme.");
+    expect(() => kategoriePosting(einnahme, 119_00, "SKR03")).toThrow(/passt nicht/);
   });
 
   it("weist ein eigenes Aufwandskonto auch bei einem gültigen steuerfreien Erlös ab", () => {
     const steuerfrei: KategorieAngabe = { kategorie: "steuerfrei", steuersatz: 0, exemption: { number: "14", letter: "a" } };
     expect(kategorieFehler(steuerfrei, false)).toBeNull();
-    expect(kategorieFehler({ ...steuerfrei, ownAccount: eigenesKonto }, false)).toBe("Ein eigenes Aufwandskonto gibt es nur bei Ausgaben.");
+    expect(kategorieFehler({ ...steuerfrei, ownAccount: eigenesKonto }, false)).toBe(
+      "Das eigene Konto passt nicht zu Kategorie und Steuersatz dieser Einnahme.",
+    );
   });
 
   it("steht in Anzeige und Buchungsvorschlag mit Nummer und Namen, der Buchungstext bleibt die Kategorie", () => {

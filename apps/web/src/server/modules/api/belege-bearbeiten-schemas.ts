@@ -51,6 +51,12 @@ const anlage = z
     kind: z.enum(ASSET_KIND_KEYS),
     method: z.enum(ASSET_METHOD_KEYS),
     usefulLifeMonths: z.number().int().min(1).max(600).nullable(),
+    assetId: z
+      .uuid()
+      .optional()
+      .describe(
+        "Vorhandene Anlage (GET /anlagen), deren Anschaffungskosten der Beleg erhöht, statt eine neue anzulegen; die übrigen Angaben kommen dann von ihr",
+      ),
   })
   .strict();
 
@@ -200,6 +206,10 @@ export const documentBookingPreviewSchema = z
         ),
       }),
     ),
+    hospitalityNotice: z
+      .string()
+      .nullable()
+      .describe("Was zu einer Bewirtung von Geschäftspartnern noch fehlt oder nicht bestätigt ist (Anlass, Teilnehmer, Ort, Tag); hält das Buchen nicht auf"),
     hint: z.string().nullable().describe("Was nach dem Buchen noch folgt, etwa die Freigabe der Vorsteuer im Monat der Ausführung"),
     duplicates: z
       .array(

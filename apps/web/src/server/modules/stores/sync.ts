@@ -101,7 +101,6 @@ export async function syncStore(actor: string, store: Store, now = new Date()): 
   const currentMonth = todayInGermany(now).slice(0, 7);
   const lastMonth = addReportMonths(currentMonth, -1);
   let fetchFrom = connection.fetchFrom;
-  let coveredTo = connection.coveredTo;
 
   const record = async (report: FetchedReport) => {
     if (await saveReport(actor, store, report)) result.added.push({ period: report.period, part: report.part, filename: report.filename });
@@ -136,15 +135,14 @@ export async function syncStore(actor: string, store: Store, now = new Date()): 
       const open = missing.find((month) => month >= cutoff);
       // Ältere Monate ohne Bericht gelten als ohne Verkäufe; der nächste Abruf beginnt beim ersten noch offenen
       const next = open ?? addReportMonths(lastMonth, 1);
-      if (next > from) {
-        fetchFrom = `${next}-01`;
-        // Nur was lückenlos an den bisherigen Stand anschließt, zählt als abgedeckt: Wählt die Person einen späteren ersten
-        // Monat, bleibt dazwischen eine Lücke, und der Abruf ohne Berichte schließt sie nicht (#2096)
-        const bis = addDays(fetchFrom, -1);
-        if (!coveredTo || (from <= addReportMonths(coveredTo.slice(0, 7), 1) && bis > coveredTo)) coveredTo = bis;
-      }
+      if (next > from) fetchFrom = `${next}-01`;
     }
-    await update(actor, store, { lastSyncAt: now, lastError: null, fetchFrom, coveredTo });
+    // Nur was lückenlos an den bisherigen Stand anschließt, zählt als abgedeckt: Wählt die Person einen späteren ersten
+    // Monat, bleibt dazwischen eine Lücke, und der Abruf ohne Berichte schließt sie nicht (#2096)
+    const bis = fetchFrom > connection.fetchFrom ? addDays(fetchFrom, -1) : null;
+    const { coveredTo } = connection;
+    const weiter = bis && (!coveredTo || (from <= addReportMonths(coveredTo.slice(0, 7), 1) && bis > coveredTo));
+    await update(actor, store, { lastSyncAt: now, lastError: null, fetchFrom, coveredTo: weiter ? bis : coveredTo });
   } catch (error) {
     const message = `Abruf fehlgeschlagen: ${fehlertext(error)}`;
     await update(actor, store, { lastError: message, fetchFrom });

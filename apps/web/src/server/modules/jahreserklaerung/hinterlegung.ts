@@ -45,7 +45,7 @@ export interface HinterlegungStand {
   festgestelltAm: string | null;
 }
 
-function firmaOf(company: Company): HinterlegungFirma {
+export function firmaOf(company: Company): HinterlegungFirma {
   return { name: company.name, sitz: company.sitz || company.ort, registergericht: company.registergericht, registernummer: company.registernummer };
 }
 

@@ -1,5 +1,6 @@
 import {
   ACCOUNTS,
+  elternkonto,
   invoiceRevenueShares,
   istAnlagenabgangKonto,
   istRechnungsErloesKonto,
@@ -21,17 +22,26 @@ import type { Db, Tx } from "../../db/index.ts";
 export const fruehereVerteilung = (positionen: readonly InvoiceRevenuePosition[]): InvoiceRevenuePosition[] =>
   positionen.map(({ discount: _, ...position }) => position);
 
-type Erloeszeile = { kost1?: string | null; kost2?: string | null; betrag: number };
+/** `satz` hält die Steuersätze auseinander: In Satz und Kostenstelle zählen das eingebaute und die eigenen Erlöskonten zusammen */
+type Erloeszeile = { kost1?: string | null; kost2?: string | null; satz: string; betrag: number };
 
-const kennung = (zeilen: Erloeszeile[]) =>
-  zeilen
+/** Eigene Erlöskonten (#1281) gibt es erst seit der heutigen Verteilung, sie unterscheiden also keine frühere von ihr */
+function kennung(zeilen: Erloeszeile[]): string {
+  const summen = new Map<string, Erloeszeile>();
+  for (const zeile of zeilen) {
+    const key = JSON.stringify([zeile.satz, zeile.kost1 ?? null, zeile.kost2 ?? null]);
+    summen.set(key, { ...zeile, betrag: zeile.betrag + (summen.get(key)?.betrag ?? 0) });
+  }
+  return [...summen.values()]
+    .filter(({ betrag }) => betrag !== 0)
     .map(({ kost1, kost2, betrag }) => JSON.stringify([kost1 ?? null, kost2 ?? null, betrag]))
     .sort()
     .join();
+}
 
 /** Vergleichbar mit `gebuchteErloese`; für ein Storno mit umgekehrtem Vorzeichen */
 export const erloesKennung = (positionen: readonly InvoiceRevenuePosition[], vorzeichen: 1 | -1 = 1) =>
-  kennung(positionen.map(({ kost1, kost2, net }) => ({ kost1, kost2, betrag: vorzeichen * net })));
+  kennung(positionen.map(({ taxRate, kost1, kost2, net }) => ({ satz: String(taxRate), kost1, kost2, betrag: vorzeichen * net })));
 
 /** Jedes Konto, auf das invoicePosting einen Erlös bucht; nicht steuerbare stehen auf dem für Schadenersatz */
 const istErloeskonto = (kontenrahmen: Kontenrahmen, konto: string) =>
@@ -39,14 +49,27 @@ const istErloeskonto = (kontenrahmen: Kontenrahmen, konto: string) =>
 
 /** Die Erlöszeilen jeder einzelnen Buchung zu diesem Beleg, in der Reihenfolge des Buchens */
 export async function gebuchteErloese(q: Db | Tx, belegId: string): Promise<string[]> {
-  const rows = await q.execute<{ id: string; kontenrahmen: Kontenrahmen; account: string; kost1: string | null; kost2: string | null; betrag: number }>(sql`
-    select e.id, e.kontenrahmen, l.account, l.kost1, l.kost2, (l.credit - l.debit)::bigint as betrag
+  const rows = await q.execute<{
+    id: string;
+    kontenrahmen: Kontenrahmen;
+    account: string;
+    parent: string | null;
+    tax_code: string | null;
+    kost1: string | null;
+    kost2: string | null;
+    betrag: number;
+  }>(sql`
+    select e.id, e.kontenrahmen, l.account, o.parent_category as parent, l.tax_code, l.kost1, l.kost2, (l.credit - l.debit)::bigint as betrag
       from journal_entries e join journal_lines l on l.entry_id = e.id
+      left join own_accounts o on o.kontenrahmen = e.kontenrahmen and o.account = l.account
      where e.source_type = 'invoice' and e.source_id = ${belegId} and l.credit <> l.debit
      order by e.created_at, e.id`);
-  const erloese = [...rows].filter((r) => istErloeskonto(r.kontenrahmen, r.account));
+  const erloese = [...rows].flatMap((r) => {
+    const account = elternkonto(r.kontenrahmen, r.account, r.parent);
+    return istErloeskonto(r.kontenrahmen, account) ? [{ ...r, satz: `${account} ${r.tax_code}`, betrag: Number(r.betrag) }] : [];
+  });
   const buchungen = [...new Set(erloese.map((r) => r.id))];
-  return buchungen.map((id) => kennung(erloese.filter((r) => r.id === id).map((r) => ({ ...r, betrag: Number(r.betrag) }))));
+  return buchungen.map((id) => kennung(erloese.filter((r) => r.id === id)));
 }
 
 /** Netto je Satz und Kostenstelle in Euro, wie die Buchung des Belegs es trägt */

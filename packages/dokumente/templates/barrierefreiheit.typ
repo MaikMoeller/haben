@@ -22,3 +22,13 @@
   let hoch = image(datei, height: hoehe, alt: name)
   if measure(hoch).width > breite { image(datei, width: breite, alt: name) } else { hoch }
 }
+
+// Bild des Artikels im Angebot (#3342) unter der Bezeichnung, die auch sein Alternativtext ist: höchstens 30 mm hoch und
+// 40 mm breit, nie breiter als die Spalte. Die Bezeichnung und die Kennzeilen über ihr (teile) bleiben mit ihm auf einer
+// Seite, der Text zur Position läuft darunter weiter
+#let mit-bild(l, teile, abstand) = {
+  let datei = l.at("image", default: none)
+  if datei == none { return teile }
+  let bild = layout(platz => logo-bild(datei, l.description, 30mm, calc.min(40mm.to-absolute(), platz.width)))
+  (block(breakable: false, stack(spacing: abstand, ..teile, pad(y: 0.6mm, bild))),)
+}

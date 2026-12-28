@@ -6,6 +6,7 @@ import { euerAbgegebeneJahre } from "../auswertungen/index.ts";
 import { gbrGewstPflicht } from "../jahreserklaerung/index.ts";
 import { openAppealDeadlines } from "./postfach.ts";
 import { loadActiveCertificate } from "../elster/index.ts";
+import { vertragsFristen } from "./fristen-vertraege.ts";
 import { zugangsFristen } from "./fristen-zugaenge.ts";
 import { ersterBuchungsmonat, loadDauerfrist, loadFrequencies } from "../umsatzsteuer/index.ts";
 import {
@@ -19,7 +20,7 @@ import {
   zmFristen,
 } from "./fristen-arten.ts";
 
-export type FristArt = "ustva" | "zm" | "kapest" | "lsta" | "lstb" | "erklaerung" | "vorauszahlung" | "einspruch" | "zertifikat" | "sv" | "zugang";
+export type FristArt = "ustva" | "zm" | "kapest" | "lsta" | "lstb" | "erklaerung" | "vorauszahlung" | "einspruch" | "zertifikat" | "sv" | "zugang" | "vertrag";
 
 export interface Frist {
   /** stabil je Dokument (Bereitstellung), nicht je Steuerfall; dient auch als UID im Kalender */
@@ -33,6 +34,8 @@ export interface Frist {
   status: "offen" | "erledigt" | "hinweis";
   /** Seite in Haben, auf der sich die Frist erledigen lässt */
   link: string;
+  /** Nur bei Art `vertrag`: Name der Vorlage und letzter Tag der Laufzeit, zu dem gekündigt wird */
+  vertrag?: { name: string; ende: string };
 }
 
 const TAG = 86_400_000;
@@ -107,9 +110,12 @@ export async function listFristen(today: string): Promise<Frist[]> {
     });
   }
 
-  fristen.push(...(await zugangsFristen(bis)));
+  fristen.push(...(await zugangsFristen(bis)), ...(await vertragsFristen(today, bis)));
   return fristen.sort((a, b) => a.datum.localeCompare(b.datum) || a.titel.localeCompare(b.titel));
 }
+
+/** Vertragsfristen und Freigaben zum Kontoabruf sind keine Steuerfristen; danach heißen Kalender und Mail */
+export const istSteuerfrist = (frist: Frist) => frist.art !== "vertrag" && frist.art !== "zugang";
 
 /**
  * Überfällige Fristen für „Zu erledigen“ auf der Übersicht (#2103), wie auf der Seite Fristen (`fristUeberfaellig`), ohne
@@ -140,7 +146,7 @@ export function fristenToIcs(fristen: Frist[], baseUrl: string, now = new Date()
     "VERSION:2.0",
     "PRODID:-//Haben//Fristen//DE",
     "CALSCALE:GREGORIAN",
-    "X-WR-CALNAME:Haben Steuerfristen",
+    `X-WR-CALNAME:Haben ${fristen.every(istSteuerfrist) ? "Steuerfristen" : "Fristen"}`,
     "X-PUBLISHED-TTL:PT6H",
   ];
   for (const frist of fristen.filter((f) => f.status !== "erledigt")) {
@@ -155,6 +161,7 @@ export function fristenToIcs(fristen: Frist[], baseUrl: string, now = new Date()
       `SUMMARY:${textWert(frist.titel)}`,
       `DESCRIPTION:${textWert(frist.detail)}`,
       `URL:${baseUrl}${frist.link}`,
+      ...(frist.art === "vertrag" ? ["CATEGORIES:Vertragsfrist"] : []),
       "TRANSP:TRANSPARENT",
       "BEGIN:VALARM",
       "ACTION:DISPLAY",

@@ -1,6 +1,5 @@
 import {
   arbeitsanteilProblem,
-  arbeitskostenImBeleg,
   computeInvoice,
   documentDiscountProblem,
   formatEuro,
@@ -37,7 +36,7 @@ import { bestaetigungMitPlatzhaltern } from "./beleg-platzhalter.ts";
 import { invoiceDraftLineSchema } from "./draft-line.ts";
 import { effectivePriceMode } from "./draft-schema.ts";
 import type { ExternalReference } from "./external-reference.ts";
-import { buyerFrom, draftSeller, lineLayoutOf } from "./invoice-document.ts";
+import { buyerFrom, draftSeller, enteredLines } from "./invoice-document.ts";
 import { confirmedQuantities, positionsWithOtherVariant, selectionProblem, type SelectedQuantity } from "./confirmation-selection.ts";
 import { orderLines } from "./quote-calculation.ts";
 import { acceptedQuote, confirmationQuoteDocument } from "./order-documents.ts";
@@ -52,7 +51,11 @@ const fields = quoteDraftSchema.shape;
 export const directConfirmationSchema = z.strictObject({
   issueDate: issueDate.optional(),
   contactId: z.uuid(),
-  lines: z.array(invoiceDraftLineSchema.strict()).min(1, "Mindestens eine Position eintragen.").max(200),
+  // Kostenstellen trägt erst die Rechnung; das strenge Schema lehnt sie ab, statt sie zu verwerfen
+  lines: z
+    .array(invoiceDraftLineSchema.omit({ kost1Id: true, kost2Id: true, ownAccountId: true }).strict())
+    .min(1, "Mindestens eine Position eintragen.")
+    .max(200),
   serviceFrom: fields.serviceFrom.optional(),
   serviceTo: fields.serviceTo.optional(),
   buyerOrderReference: fields.buyerOrderReference,
@@ -150,21 +153,7 @@ async function directContent(tx: Tx, company: Company, standard: { kopf: string;
     ...documentReferences({ ...input, despatchAdviceReference: "" }),
     intro: input.intro ?? standard.kopf,
     note: input.note ?? standard.fuss,
-    // Wie quoteDocumentFor: leere Angaben fehlen im Beleg, Überschrift, Zwischensumme und ausgeblendeter Preis über lineLayoutOf (#2084)
-    lines: input.lines.map((line, index) => ({
-      position: index + 1,
-      description: line.description,
-      ...(line.detail ? { detail: line.detail } : {}),
-      ...(line.itemNumber ? { itemNumber: line.itemNumber } : {}),
-      quantity: line.quantity,
-      unit: line.unit,
-      unitPrice: line.unitPrice,
-      taxRate: line.taxRate,
-      net: lineNets[index]!,
-      ...(line.discount ? { discount: line.discount } : {}),
-      ...arbeitskostenImBeleg(line),
-      ...lineLayoutOf(line),
-    })),
+    lines: enteredLines(input.lines, lineNets),
     ...(input.discount ? { discount: input.discount } : {}),
     totals,
   };

@@ -1,14 +1,16 @@
 import { tabTitel } from "../../../lib/tab-titel.ts";
-import { discountLabel, formatDuration } from "@haben/core";
+import { discountLabel, formatDuration, formatEuro, kontaktBankverbindungen } from "@haben/core";
 import { Link, createFileRoute, useNavigate, useRouter } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { useEffect, useState } from "react";
 import { z } from "zod/mini";
+import { ContactFilesCard } from "../../../components/ContactFilesCard.tsx";
 import { ContactForm } from "../../../components/ContactForm.tsx";
 import { ContactHistory } from "../../../components/ContactHistory.tsx";
 import { ContactNotes } from "../../../components/ContactNotes.tsx";
 import { ContactPersonsCard } from "../../../components/ContactPersonsCard.tsx";
 import { DeleteContactButton } from "../../../components/DeleteContactButton.tsx";
+import { KontaktBankverbindungenCard } from "../../../components/KontaktBankverbindungenCard.tsx";
 import { LieferanschriftenCard } from "../../../components/LieferanschriftenCard.tsx";
 import { MandateCard } from "../../../components/MandateCard.tsx";
 import { NoticeBanner } from "../../../components/NoticeBanner.tsx";
@@ -16,21 +18,25 @@ import { NumberingCard } from "../../../components/NumberingCard.tsx";
 import { TagList } from "../../../components/TagList.tsx";
 import { TrimmedList } from "../../../components/TrimmedList.tsx";
 import { UstIdBestaetigungCard } from "../../../components/UstIdBestaetigungCard.tsx";
+import { WeiterberechnungenAbrechnen } from "../../../components/WeiterberechnungenAbrechnen.tsx";
 import { formatDateTime } from "../../../lib/format.ts";
 import { ERSTES_JAHR, LETZTES_JAHR } from "../../../lib/jahre.ts";
 import { useAction } from "../../../lib/use-action.ts";
 import { useBereichAktiv } from "../../../lib/use-bereich.ts";
+import { rechargeAmounts } from "../../../lib/weiterberechnung.ts";
 import { getArticleDiscounts } from "../../../server/functions/articles.ts";
 import { getBankverbindungAuswahl } from "../../../server/functions/bankverbindungen.ts";
 import { getMarkenprofilAuswahl } from "../../../server/functions/markenprofile.ts";
 import { getKontaktVorgaben } from "../../../server/functions/company.ts";
 import { archiveContact, getContactDetail, getContactHistory } from "../../../server/functions/contacts.ts";
+import { getContactFiles } from "../../../server/functions/contact-files.ts";
 import { getContactNotes } from "../../../server/functions/contact-notes.ts";
 import { getContactPersons } from "../../../server/functions/contact-persons.ts";
 import { getCustomerNumbering } from "../../../server/functions/invoices.ts";
 import { getContactServiceSummary } from "../../../server/functions/leistungen.ts";
 import { getMandates } from "../../../server/functions/mandate.ts";
 import { getUstIdBestaetigungen } from "../../../server/functions/ustid-bestaetigung.ts";
+import { getOpenRecharges } from "../../../server/functions/weiterberechnung.ts";
 import chartStyles from "../../../styles/auswertungen.css?url";
 import styles from "../../../styles/kontakte.css?url";
 
@@ -43,21 +49,39 @@ export const Route = createFileRoute("/_app/kontakte/$id")({
   }),
   loaderDeps: ({ search }) => ({ jahr: search.jahr }),
   loader: async ({ params, deps }) => {
-    const [detail, mandates, personen, notizen, history, ustid, kreise, service, bankverbindungen, rabatte, vorgaben, markenprofile] = await Promise.all([
-      getContactDetail({ data: params.id }),
-      getMandates({ data: params.id }),
-      getContactPersons({ data: params.id }),
-      getContactNotes({ data: params.id }),
-      getContactHistory({ data: { id: params.id, year: deps.jahr } }),
-      getUstIdBestaetigungen({ data: params.id }),
-      getCustomerNumbering({ data: { contactId: params.id } }),
-      getContactServiceSummary({ data: params.id }),
-      getBankverbindungAuswahl(),
-      getArticleDiscounts({ data: params.id }),
-      getKontaktVorgaben(),
-      getMarkenprofilAuswahl(),
-    ]);
-    return { ...detail, ...mandates, ...personen, ...notizen, history, ustid, kreise, service, bankverbindungen, rabatte, ...vorgaben, markenprofile };
+    const [detail, mandates, personen, notizen, unterlagen, history, ustid, kreise, service, bankverbindungen, rabatte, vorgaben, markenprofile, recharges] =
+      await Promise.all([
+        getContactDetail({ data: params.id }),
+        getMandates({ data: params.id }),
+        getContactPersons({ data: params.id }),
+        getContactNotes({ data: params.id }),
+        getContactFiles({ data: params.id }),
+        getContactHistory({ data: { id: params.id, year: deps.jahr } }),
+        getUstIdBestaetigungen({ data: params.id }),
+        getCustomerNumbering({ data: { contactId: params.id } }),
+        getContactServiceSummary({ data: params.id }),
+        getBankverbindungAuswahl(),
+        getArticleDiscounts({ data: params.id }),
+        getKontaktVorgaben(),
+        getMarkenprofilAuswahl(),
+        getOpenRecharges({ data: params.id }),
+      ]);
+    return {
+      ...detail,
+      ...mandates,
+      ...personen,
+      ...notizen,
+      ...unterlagen,
+      history,
+      ustid,
+      kreise,
+      service,
+      bankverbindungen,
+      rabatte,
+      ...vorgaben,
+      markenprofile,
+      recharges,
+    };
   },
   head: ({ loaderData }) => ({
     meta: [{ title: tabTitel(loaderData?.contact.name ?? "Kontakt") }],
@@ -71,22 +95,17 @@ export const Route = createFileRoute("/_app/kontakte/$id")({
 });
 
 function ContactPage() {
-  const { contact, deletable, notes, tags, allTags, history, service, bankverbindungen, markenprofile, kleinunternehmer, firmenZahlungsziel } =
-    Route.useLoaderData();
+  const { contact, notes, tags, allTags, history, bankverbindungen, markenprofile, kleinunternehmer, firmenZahlungsziel } = Route.useLoaderData();
   const { bestaetigen } = Route.useSearch();
-  const router = useRouter();
   const navigate = useNavigate({ from: Route.fullPath });
-  const archive = useServerFn(archiveContact);
   const { busy, notice, setNotice, run } = useAction();
   // Gerade gespeichert; das Formular entsteht danach mit dem neuen Stand neu (key) und zeigt die Meldung von hier
   const [saved, setSaved] = useState(false);
-  // Nur das eigene Speichern baut das Formular neu auf, nicht jede neue Version: Speichert eine Karte daneben (Lieferanschriften,
-  // Archivieren), bleibt Getipptes stehen
+  // Nur das eigene Speichern baut das Formular neu auf, nicht jede neue Version: Speichert eine Karte daneben (Bankverbindungen,
+  // Lieferanschriften, Archivieren), bleibt Getipptes stehen
   const [formStand, setFormStand] = useState(0);
   // Nach dem Anlegen (Suchparameter) oder Speichern einmal beim BZSt nachfragen
   const [pruefen, setPruefen] = useState(false);
-  const schreiben = useBereichAktiv("rechnungserstellung");
-  const zeiteintraege = useBereichAktiv("/leistungen");
   // Den Suchparameter gleich nehmen, solange die Seite den Kontakt zeigt; später träfe die Navigation die Seite, auf der man dann ist
   useEffect(() => {
     if (!bestaetigen) return;
@@ -95,42 +114,7 @@ function ContactPage() {
   }, [bestaetigen, navigate]);
   return (
     <>
-      <div className="page-head">
-        <div>
-          <div className="eyebrow">
-            <Link to="/kontakte">Kontakte</Link>
-          </div>
-          <h1>{contact.name}</h1>
-          <TagList tags={tags} />
-        </div>
-        <div className="actions">
-          {/* Zeiteinträge bei Kunden und bei jedem Kontakt mit Einträgen (#1557); offene führen gleich zum Stand „offen“ */}
-          {zeiteintraege && (contact.isCustomer || service.entries > 0) && (
-            <Link to="/leistungen" search={{ kunde: contact.id, stand: service.openMinutes > 0 ? "offen" : undefined }} className="btn">
-              Zeiteinträge{service.openMinutes > 0 && ` · ${formatDuration(service.openMinutes)} offen`}
-            </Link>
-          )}
-          {schreiben && (
-            <Link to="/rechnungen/neu" search={contact.isCustomer && !contact.archivedAt ? { kunde: contact.id } : {}} className="btn">
-              Rechnung schreiben
-            </Link>
-          )}
-          <button
-            type="button"
-            className="btn"
-            disabled={busy}
-            onClick={() =>
-              void run(async () => {
-                await archive({ data: { id: contact.id, archived: !contact.archivedAt } });
-                await router.invalidate();
-              })
-            }
-          >
-            {contact.archivedAt ? "Wiederherstellen" : "Archivieren"}
-          </button>
-          {deletable && <DeleteContactButton contact={contact} busy={busy} run={run} setNotice={setNotice} />}
-        </div>
-      </div>
+      <ContactHead busy={busy} run={run} setNotice={setNotice} />
       <NoticeBanner notice={notice} />
       <div className="grid-main">
         <ContactForm
@@ -142,6 +126,7 @@ function ContactPage() {
           kleinunternehmer={kleinunternehmer}
           firmenZahlungsziel={firmenZahlungsziel}
           tags={{ options: allTags, initial: tags.map((tag) => tag.name) }}
+          bankInKarte
           onUpdated={() => {
             setSaved(true);
             setPruefen(true);
@@ -156,9 +141,69 @@ function ContactPage() {
   );
 }
 
+/** Seitenkopf: Name, Tags und was man vom Kontakt aus tut */
+function ContactHead({ busy, run, setNotice }: Pick<ReturnType<typeof useAction>, "busy" | "run" | "setNotice">) {
+  const { contact, deletable, offeneRechnungen, uebersichtVerschickt, tags, service, recharges } = Route.useLoaderData();
+  const [abrechnen, setAbrechnen] = useState(false);
+  const router = useRouter();
+  const archive = useServerFn(archiveContact);
+  const schreiben = useBereichAktiv("rechnungserstellung");
+  const zeiteintraege = useBereichAktiv("/leistungen");
+  return (
+    <div className="page-head">
+      <div>
+        <div className="eyebrow">
+          <Link to="/kontakte">Kontakte</Link>
+        </div>
+        <h1>{contact.name}</h1>
+        <TagList tags={tags} />
+      </div>
+      <div className="actions">
+        {/* Zeiteinträge bei Kunden und bei jedem Kontakt mit Einträgen (#1557); offene führen gleich zum Stand „offen“ */}
+        {zeiteintraege && (contact.isCustomer || service.entries > 0) && (
+          <Link to="/leistungen" search={{ kunde: contact.id, stand: service.openMinutes > 0 ? "offen" : undefined }} className="btn">
+            Zeiteinträge{service.openMinutes > 0 && ` · ${formatDuration(service.openMinutes)} offen`}
+          </Link>
+        )}
+        {/* Offene Weiterberechnungen aus Belegen (#1519), zum Abrechnen in einem Rechnungsentwurf */}
+        {schreiben && recharges.length > 0 && (
+          <button type="button" className="btn" onClick={() => setAbrechnen(true)}>
+            Weiterberechnungen · {formatEuro(rechargeAmounts(recharges))} offen
+          </button>
+        )}
+        {(offeneRechnungen || uebersichtVerschickt) && (
+          <Link to="/kontakte/$id/offene-rechnungen" params={{ id: contact.id }} className="btn">
+            {offeneRechnungen ? "Offene Rechnungen senden" : "Gesendete Übersichten"}
+          </Link>
+        )}
+        {schreiben && (
+          <Link to="/rechnungen/neu" search={contact.isCustomer && !contact.archivedAt ? { kunde: contact.id } : {}} className="btn">
+            Rechnung schreiben
+          </Link>
+        )}
+        <button
+          type="button"
+          className="btn"
+          disabled={busy}
+          onClick={() =>
+            void run(async () => {
+              await archive({ data: { id: contact.id, archived: !contact.archivedAt } });
+              await router.invalidate();
+            })
+          }
+        >
+          {contact.archivedAt ? "Wiederherstellen" : "Archivieren"}
+        </button>
+        {deletable && <DeleteContactButton contact={contact} busy={busy} run={run} setNotice={setNotice} />}
+      </div>
+      {abrechnen && <WeiterberechnungenAbrechnen contact={contact} onClose={() => setAbrechnen(false)} />}
+    </div>
+  );
+}
+
 /** Karten neben dem Formular; nachSpeichern: nach dem Anlegen oder Speichern einmal beim BZSt nachfragen (#1385) */
 function ContactCards({ nachSpeichern, onNachSpeichernErledigt }: { nachSpeichern: boolean; onNachSpeichernErledigt: () => void }) {
-  const { contact, versions, mandates, persons, today, ustid, kreise, rabatte } = Route.useLoaderData();
+  const { contact, versions, mandates, persons, files, today, ustid, kreise, rabatte, ibansMitUeberweisung } = Route.useLoaderData();
   const artikel = useBereichAktiv("/artikel");
   return (
     <div className="stack">
@@ -197,7 +242,9 @@ function ContactCards({ nachSpeichern, onNachSpeichernErledigt }: { nachSpeicher
         </section>
       )}
       <ContactPersonsCard contactId={contact.id} persons={persons} />
+      <KontaktBankverbindungenCard contact={contact} bankverbindungen={kontaktBankverbindungen(contact)} ibansMitUeberweisung={ibansMitUeberweisung} />
       {contact.isCustomer && <LieferanschriftenCard contactId={contact.id} lieferanschriften={contact.lieferanschriften} />}
+      <ContactFilesCard key={contact.id} contactId={contact.id} files={files} today={today} />
       <MandateCard
         contactId={contact.id}
         contactName={contact.name}

@@ -1,7 +1,7 @@
 import { Link, useNavigate, useRouter } from "@tanstack/react-router";
 import { land as installationsland } from "../lib/land.ts";
 import { useServerFn } from "@tanstack/react-start";
-import { evatrPruefbar, gespeicherteKontaktVorgabe, type KommunikationEintrag, kontaktwege } from "@haben/core";
+import { evatrPruefbar, gespeicherteKontaktVorgabe, type KommunikationEintrag } from "@haben/core";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { UstIdHinweis } from "./UstIdHinweis.tsx";
 import { ibanAnzeige } from "./IbanInput.tsx";
@@ -20,6 +20,7 @@ import { useFokusNachSperre } from "../lib/use-fokus-nach-sperre.ts";
 import { VerlassenNachfragen } from "./VerlassenNachfragen.tsx";
 import { ibanFehler, plzFehler, ustIdFehler } from "./contact-form-pruefung.ts";
 import { kontaktEingaben, personenkontenZuVergeben } from "./contact-form-eingaben.ts";
+import { useKommunikation } from "./use-kommunikation.ts";
 import { usePersonenkonten } from "./use-personenkonten.ts";
 import type { TagChoice } from "./TagCombobox.tsx";
 
@@ -106,6 +107,8 @@ interface ContactFormProps {
   anlegenText?: string;
   /** Vorhandene Tags und die des Kontakts (#2377); ohne steht kein Feld „Tags“ da */
   tags?: { options: readonly TagChoice[]; initial: readonly string[] };
+  /** Kontaktseite: Die IBANs stehen in der Karte „Bankverbindungen“ (#915), das Formular zeigt und speichert keine */
+  bankInKarte?: boolean;
 }
 
 /**
@@ -130,6 +133,7 @@ export function ContactForm({
   firmenZahlungsziel,
   anlegenText = "Kontakt anlegen",
   tags,
+  bankInKarte = false,
 }: ContactFormProps) {
   const [ustId, setUstId] = useState(contact?.ustId ?? prefill?.ustId ?? "");
   // Skonto: null = Vorgabe aus den Einstellungen; eigene Stufen, leer = ohne Skonto
@@ -143,26 +147,12 @@ export function ContactForm({
   };
   const [weitereOffen, setWeitereOffen] = useState(false);
   const initial = initialValues(contact, prefill);
-  const personenkonten = usePersonenkonten(initial, weitereOffen);
-  // Kontaktwege (#912): beim Bearbeiten die gespeicherte Liste, beim Anlegen aus den Vorgaben; Vergleich ohne leere Zeilen, damit Zurückleeren nicht als Änderung zählt
-  const [kommunikation, setKommunikationState] = useState<KommunikationEintrag[]>(() => kontaktwege(initial));
-  const [ausgangsKommunikation] = useState(() => kommunikationStand(kommunikation));
-  const setKommunikation = (liste: KommunikationEintrag[]) => {
-    setKommunikationState(liste);
-    setKommunikationGeaendert(kommunikationStand(liste) !== ausgangsKommunikation);
-  };
+  const personenkonten = usePersonenkonten(initial, weitereOffen, !contact);
+  const [kommunikation, setKommunikation] = useKommunikation(initial, setKommunikationGeaendert);
   const address = useContactAddress(initial, contact, () => setAndereGeaendert(true));
   const onOrt = (ort: string) => setOrtGeaendert(ort !== initial.ort);
-  const [iban, setIban] = useState(ibanAnzeige(initial.iban));
-  const pruefung = useSubmitCheck(
-    {
-      plz: plzFehler(contact, address.land, address.plz),
-      vatTerritory: address.bestaetigungsProblem,
-      ustId: ustIdFehler(contact, ustId),
-      iban: ibanFehler(contact, iban),
-    },
-    { feldregeln: true },
-  );
+  const [iban, setIban] = useState(ibanAnzeige(initial.iban ?? ""));
+  const pruefung = useKontaktPruefung(contact, address, ustId, bankInKarte ? null : iban);
   const { busy, notice, versucht, form, onSubmit } = useKontaktSpeichern({
     contact,
     onSaved,
@@ -179,7 +169,10 @@ export function ContactForm({
   return (
     <form
       noValidate
-      {...beiEingabe((event) => setFelderGeaendert(formularStand(event.currentTarget) !== ausgangsstand.current))}
+      {...beiEingabe((event) => {
+        setFelderGeaendert(formularStand(event.currentTarget) !== ausgangsstand.current);
+        personenkonten.nummernLesen(event.currentTarget);
+      })}
       ref={(element) => {
         form.current = element;
         if (element) ausgangsstand.current ??= formularStand(element);
@@ -202,6 +195,7 @@ export function ContactForm({
           onKommunikation={setKommunikation}
           rollen={personenkonten.rollen}
           onRollen={personenkonten.setRollen}
+          onGeaendert={() => setAndereGeaendert(true)}
           tags={tags && { ...tags, onGeaendert: setTagsGeaendert }}
         />
         <ContactAddressFields
@@ -211,7 +205,12 @@ export function ContactForm({
           plzFehler={pruefung.error("plz")}
           bestaetigungsFehler={pruefung.error("vatTerritory")}
         />
-        <ContactTax ustId={ustId} onUstId={setUstId} iban={iban} onIban={setIban} error={pruefung.error} ibanSuggestion={ibanSuggestion} />
+        <ContactTax
+          ustId={ustId}
+          onUstId={setUstId}
+          iban={bankInKarte ? null : { value: iban, onChange: setIban, suggestion: ibanSuggestion }}
+          error={pruefung.error}
+        />
         <ContactInvoices initial={initial} />
         <ContactWeitereAngaben
           initial={initial}
@@ -242,6 +241,19 @@ export function ContactForm({
   );
 }
 
+/** Die Prüfungen vor dem Absenden, deren Meldung am Feld steht; `iban` ist null, wenn das Formular keine zeigt (#915) */
+function useKontaktPruefung(contact: Parameters<typeof plzFehler>[0], address: ReturnType<typeof useContactAddress>, ustId: string, iban: string | null) {
+  return useSubmitCheck(
+    {
+      plz: plzFehler(contact, address.land, address.plz),
+      vatTerritory: address.bestaetigungsProblem,
+      ustId: ustIdFehler(contact, ustId),
+      iban: iban === null ? null : ibanFehler(contact, iban),
+    },
+    { feldregeln: true },
+  );
+}
+
 function FormularKnoepfe({ onCancel, busy, speichernText }: { onCancel: (() => void) | undefined; busy: boolean; speichernText: string }) {
   return (
     <div className="actions form-footer">
@@ -267,11 +279,6 @@ function formularStand(form: HTMLFormElement): string {
   // Ebenso die Tags, sie zählen über ContactTagsField
   const felder = Array.from(new FormData(form)).filter(([name]) => name !== "ort" && name !== "tags");
   return JSON.stringify(felder.map(([name, wert]) => [name, typeof wert === "string" ? wert : wert.name]));
-}
-
-/** Kontaktwege mit Inhalt als Text, zum Vergleichen mit dem Stand beim Öffnen; leere Zeilen zählen noch nicht als Änderung */
-export function kommunikationStand(liste: readonly KommunikationEintrag[]): string {
-  return JSON.stringify(liste.filter((e) => e.wert.trim() !== "").map(({ art, zweck, wert }) => [art, zweck, wert.trim()]));
 }
 
 /** Die Felder zu Beginn: der gespeicherte Kontakt (eine gesperrte Umsatzsteuer-Vorgabe als keine, #2512) oder, beim Anlegen, prefill */
@@ -347,7 +354,7 @@ function useKontaktSpeichern({
     setVersucht(true);
     if (!check()) return;
     const daten = new FormData(event.currentTarget);
-    const eingaben = kontaktEingaben(daten, ownSkonto, skontoRows, kommunikation);
+    const eingaben = kontaktEingaben(daten, ownSkonto, skontoRows, kommunikation, contact?.iban);
     personenkonten.zuruecksetzen();
     if (eingaben instanceof Error) {
       setNotice(personenkonten.zeigen(eingaben) ? null : { tone: "danger", text: eingaben.message });

@@ -1,4 +1,13 @@
-import { BEISPIEL_PNG, fehlendeAngaben, layoutBeispiele, type Letterhead, type RenderClient, type RenderFont, ungenutztePflichtfelder } from "@haben/dokumente";
+import {
+  BEISPIEL_DATEIEN,
+  BEISPIEL_PNG,
+  fehlendeAngaben,
+  layoutBeispiele,
+  type Letterhead,
+  type RenderClient,
+  type RenderFont,
+  ungenutztePflichtfelder,
+} from "@haben/dokumente";
 import { isPdfError } from "@speicherstadt/pdf";
 import { UserError } from "../../errors.ts";
 import { layoutSeiten } from "./layout-pdf.ts";
@@ -80,7 +89,8 @@ export function typstMeldung(error: unknown): string {
   return text.slice(0, 300);
 }
 
-const probeLetterhead: Letterhead = { logo: { data: BEISPIEL_PNG, format: "png" }, background: { data: BEISPIEL_PNG, format: "png" } };
+/** Alle Dateien der Beispiele, auch das Artikelbild (#3342) */
+const probeLetterhead: Letterhead = { bilder: BEISPIEL_DATEIEN.map((name) => ({ name, data: BEISPIEL_PNG })) };
 
 /**
  * Schriftfamilien, die das Layout nennt, die Haben aber nicht hat (#1376), aus den Warnungen von Typst beim ersten Beispiel

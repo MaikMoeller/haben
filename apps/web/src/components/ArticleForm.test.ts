@@ -8,6 +8,7 @@ vi.mock("@tanstack/react-router", async (original) => ({ ...(await original<type
 vi.mock("@tanstack/react-start", async (original) => ({ ...(await original<typeof import("@tanstack/react-start")>()), useServerFn: () => vi.fn() }));
 
 const { ArticleForm } = await import("./ArticleForm.tsx");
+const { imageInput } = await import("./ArticleImageField.tsx");
 
 const formular = (prefill: ArticlePrefill) => renderToStaticMarkup(createElement(ArticleForm, { article: null, prefill, onDone: () => undefined }));
 
@@ -20,5 +21,14 @@ describe("Neuer Artikel aus einer Position (#3620)", () => {
     }
     expect(formular({ arbeitskosten: true, arbeitsanteil: null })).toContain('<option value="ja" selected="">');
     expect(formular({})).toContain('<option value="nein" selected="">');
+  });
+});
+
+describe("Bild des Artikels beim Speichern (#3342)", () => {
+  it("löscht nur nach „Bild entfernen“ und ersetzt nur mit einem neuen Bild", () => {
+    expect(imageInput({ entfernt: false, fehler: null })).toBeUndefined();
+    expect(imageInput({ entfernt: true, fehler: null })).toBeNull();
+    expect(imageInput({ entfernt: false, neu: "data:image/png;base64,QUJD", fehler: null })).toBe("QUJD");
+    expect(imageInput({ entfernt: true, neu: "data:image/png;base64,QUJD", fehler: null })).toBe("QUJD");
   });
 });

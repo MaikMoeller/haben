@@ -4,7 +4,7 @@ import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import type { Entwurf, Freigabe, LaufDaten, zusammen } from "../lib/freigabe.ts";
 import { ConfirmDialog } from "./ConfirmDialog.tsx";
 import { ZAHLUNGSART } from "./invoice-editor-abschnitte.ts";
-import type { Fortschritt } from "./use-freigabe.ts";
+import type { Fortschritt } from "./use-arbeit.ts";
 
 /* Bausteine der Seite „Entwürfe freigeben“ (#2638) */
 
@@ -23,7 +23,16 @@ function RechnungLink({ id, kunde, zeile }: { id: string; kunde: string; zeile: 
 }
 
 /** Balken mit Zahl und „Anhalten“; bekommt den Fokus, weil die Auswahl solange weicht. Angesagt wird nur, was läuft, nicht jeder Schritt */
-export function FreigabeFortschritt({ stand: { text, fertig, gesamt, haeltAn }, onAnhalten }: { stand: Fortschritt; onAnhalten: () => void }) {
+export function FreigabeFortschritt({
+  stand: { text, fertig, gesamt, haeltAn },
+  bleibt = "Was schon festgeschrieben ist, bleibt es auch, wenn du anhältst.",
+  onAnhalten,
+}: {
+  stand: Fortschritt;
+  /** Was beim Anhalten schon geschehen ist */
+  bleibt?: string;
+  onAnhalten: () => void;
+}) {
   const karte = useRef<HTMLElement>(null);
   useEffect(() => karte.current?.focus(), []);
   return (
@@ -41,7 +50,7 @@ export function FreigabeFortschritt({ stand: { text, fertig, gesamt, haeltAn }, 
       </div>
       <progress value={fertig} max={gesamt} aria-label={text} />
       <p className="small muted" style={{ margin: 0 }}>
-        Lass die Seite offen. Was schon festgeschrieben ist, bleibt es auch, wenn du anhältst.
+        Lass die Seite offen. {bleibt}
       </p>
     </section>
   );

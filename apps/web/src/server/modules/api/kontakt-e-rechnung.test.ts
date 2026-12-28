@@ -2,9 +2,9 @@ import type postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
 
-/* Vermerk zur E-Rechnung am Lieferanten (#4058) über die REST-API. Alle Daten sind erfunden. */
+/* Vermerk zur E-Rechnung (#4058) und Schalter für Zahlungserinnerungen (#4064) am Kontakt über die REST-API. Alle Daten sind erfunden. */
 
-describe.skipIf(!testDatabaseUrl)("REST-API: Vermerk zur E-Rechnung am Lieferanten (Postgres, #4058)", () => {
+describe.skipIf(!testDatabaseUrl)("REST-API: Vermerk und Schalter am Kontakt (Postgres)", () => {
   let api: typeof import("./index.ts");
   let sql: postgres.Sql;
   let token: string;
@@ -30,7 +30,7 @@ describe.skipIf(!testDatabaseUrl)("REST-API: Vermerk zur E-Rechnung am Lieferant
     return { status: response.status, body: await response.json() };
   }
 
-  it("wird gesetzt, gelesen und geleert; ohne das Feld bleibt er, einen anderen Wert lehnt die API ab", async () => {
+  it("Vermerk zur E-Rechnung (#4058): wird gesetzt, gelesen und geleert; ohne das Feld bleibt er, einen anderen Wert lehnt die API ab", async () => {
     const neu = await call("POST", "/kontakte", { name: "Bürobedarf Schmidt KG", isCustomer: false, isSupplier: true, eInvoiceExemption: "uebergang_2027" });
     expect(neu).toMatchObject({ status: 201, body: { eInvoiceExemption: "uebergang_2027" } });
     const pfad = `/kontakte/${neu.body.id}`;
@@ -41,5 +41,15 @@ describe.skipIf(!testDatabaseUrl)("REST-API: Vermerk zur E-Rechnung am Lieferant
     expect((await call("PATCH", pfad, { eInvoiceExemption: null })).body).toMatchObject({ eInvoiceExemption: null });
     const versionen = await sql`select data ->> 'e_invoice_exemption' as vermerk from contact_versions where contact_id = ${neu.body.id} order by version`;
     expect(versionen.map((v) => v.vermerk)).toContain("uebergang_2027");
+  });
+
+  it("Zahlungserinnerungen vorbereiten (#4064): ab Werk aus; ohne das Feld bleibt der Schalter", async () => {
+    const neu = await call("POST", "/kontakte", { name: "Nordwerk Software GmbH" });
+    expect(neu).toMatchObject({ status: 201, body: { paymentReminders: false } });
+    const pfad = `/kontakte/${neu.body.id}`;
+    expect((await call("PATCH", pfad, { paymentReminders: true })).body).toMatchObject({ paymentReminders: true });
+    expect((await call("PATCH", pfad, { ort: "Regensburg" })).body).toMatchObject({ paymentReminders: true });
+    expect((await call("PATCH", pfad, { paymentReminders: "ja" })).status).toBe(400);
+    expect((await call("GET", pfad)).body).toMatchObject({ paymentReminders: true });
   });
 });

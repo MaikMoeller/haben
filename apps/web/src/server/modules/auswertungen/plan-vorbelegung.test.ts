@@ -48,7 +48,7 @@ describe.skipIf(!testDatabaseUrl)("Vorbelegung des Plans (Postgres, #1611)", () 
   async function reset(versteuerung: "ist" | "soll", kontenrahmen: "SKR03" | "SKR04", rechtsform = "einzelunternehmen") {
     await leeren(
       sql,
-    )`truncate leased_vehicles, accounting_transitions, year_closings, business_plan_values, business_plans, own_accounts, document_settlements, asset_depreciations, assets, pauschalen, allocations, bank_transactions, bank_imports,
+    )`truncate trip_log_postings, trips, vehicles, leased_vehicles, accounting_transitions, year_closings, business_plan_values, business_plans, own_accounts, document_settlements, asset_depreciations, assets, pauschalen, allocations, bank_transactions, bank_imports,
       bank_accounts, cash_entries, write_offs, journal_lines, journal_entries, document_splits, document_amounts, documents, invoice_lines, invoices,
       invoice_number_counters, contact_versions, contacts, company cascade`;
     await sql`insert into company (id, name, strasse, plz, ort, email, telefon, steuernummer, ust_id, bundesland, iban, versteuerung, kontenrahmen, rechtsform)
@@ -223,7 +223,17 @@ describe.skipIf(!testDatabaseUrl)("Vorbelegung des Plans (Postgres, #1611)", () 
     expect(kurz(zeilen)).toEqual(["neutralAufwand – einmalig 5000", "zinsaufwand – laufend 4000"]);
   });
 
-  it("Buchungen aus dem Anlagenverzeichnis sind kein Beginn: Der Vorschlag bleibt nach dem Buchen der AfA derselbe", async () => {
+  async function privatanteilJanuar2026() {
+    const fahrtenbuch = await import("../fahrtenbuch/index.ts");
+    const vehicle = { name: "Kombi", licensePlate: "XX-HB 123", assignment: "betrieblich", assetId: null, leasedVehicleId: null } as const;
+    const { id: vehicleId } = await fahrtenbuch.createVehicle(actor, vehicle);
+    const day = "2026-01-10";
+    await fahrtenbuch.createTrip(actor, { kind: "privat", vehicleId, startDate: day, endDate: day, startKm: 0, endKm: 100 }, uhr.heute);
+    const costs = { runningWithVat: 10_000, runningWithoutVat: 0, leasingWithVat: 0, leasingWithoutVat: 0 };
+    await fahrtenbuch.bookPrivateUse(actor, { vehicleId, year: 2026, month: 1, costs, costShare: 10_000, inputVat: false, note: "Kontenliste" }, uhr.heute);
+  }
+
+  it("Buchungen aus dem Anlagenverzeichnis und dem Fahrtenbuch sind kein Beginn: Der Vorschlag bleibt danach derselbe", async () => {
     await reset("ist", "SKR03");
     await assets.createAsset(actor, { ...maschine, openingDate: "2025-02-01", openingBookValue: 595_000, disposalDate: null } as unknown as AssetInput);
     for (const monat of ["2026-07", "2026-08", "2026-09", "2026-10", "2026-11", "2026-12", "2027-01"])
@@ -235,6 +245,8 @@ describe.skipIf(!testDatabaseUrl)("Vorbelegung des Plans (Postgres, #1611)", () 
     };
     await pruefen();
     for (const jahr of [2025, 2026]) await assets.bookDepreciation(actor, jahr, uhr.heute);
+    await pruefen();
+    await privatanteilJanuar2026();
     await pruefen();
   });
 

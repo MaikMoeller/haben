@@ -51,7 +51,11 @@ describe.skipIf(!testDatabaseUrl)("REST-API GET /anlagen (Postgres, #3467)", () 
 
   let receipt = 10;
   /** Gebuchter Beleg mit der Kategorie Anlagegut; gibt Beleg und daraus entstandene Anlage zurück */
-  async function kaufMitBeleg(date: string, net: number, asset: { name: string; kind: "sonstiges"; method: "linear" | "degressiv"; usefulLifeMonths: number }) {
+  async function kaufMitBeleg(
+    date: string,
+    net: number,
+    asset: { name: string; kind: "sonstiges"; method: "linear" | "degressiv"; usefulLifeMonths: number; assetId?: string },
+  ) {
     const { id } = await documents.uploadDocument(actor, { bytes: new Uint8Array([0xff, 0xd8, 0xff, 0xe0, receipt++]), filename: `${asset.name}.jpg` });
     await documents.updateDocument(
       actor,
@@ -71,7 +75,7 @@ describe.skipIf(!testDatabaseUrl)("REST-API GET /anlagen (Postgres, #3467)", () 
     );
     await documents.bookDocument(actor, id);
     const [created] = await sql`select id from assets where document_id = ${id}`;
-    return { documentId: id, assetId: created!.id as string };
+    return { documentId: id, assetId: (created?.id ?? asset.assetId) as string };
   }
 
   it("verlangt das Recht anlagen:lesen; Belege lesen oder das Recht für KI-Assistenten reicht nicht", async () => {
@@ -195,6 +199,20 @@ describe.skipIf(!testDatabaseUrl)("REST-API GET /anlagen (Postgres, #3467)", () 
     expect((await get(t, `/belege/${ohneAnlage}`)).json).toMatchObject({ id: ohneAnlage, assetId: null });
 
     expect((await get(t, "/anlagen/00000000-0000-4000-8000-000000000000")).status).toBe(404);
+  });
+
+  it("nennt nachträgliche Anschaffungskosten mit ihrem Beleg, in der Liste nur bis zum Jahr (#3938)", async () => {
+    const angaben = { name: "Automat", kind: "sonstiges", method: "linear", usefulLifeMonths: 60 } as const;
+    const { assetId } = await kaufMitBeleg("2025-07-10", 300_000, angaben);
+    const { documentId } = await kaufMitBeleg("2026-11-12", 60_000, { ...angaben, assetId });
+    const t = await token(["anlagen:lesen", "belege:lesen"]);
+    const nachtrag = { cost: 360_000, additions: [{ date: "2026-11-12", amount: 60_000, documentId }] };
+    const detail = schemas.assetDetailSchema.parse((await get(t, `/anlagen/${assetId}`)).json);
+    expect(detail).toMatchObject(nachtrag);
+    const liste = async (jahr: number) => schemas.assetListSchema.parse((await get(t, `/anlagen?year=${jahr}`)).json).data;
+    expect(await liste(2025)).toMatchObject([{ cost: 300_000, additions: [] }]);
+    expect(await liste(2026)).toMatchObject([{ ...nachtrag, fiscalYear: { addition: 60_000, depreciation: 73_333 } }]);
+    expect((await get(t, `/belege/${documentId}`)).json).toMatchObject({ asset: { assetId }, assetId, assetIds: [assetId] });
   });
 
   it("filtert nach Stand: im Bestand oder abgegangen", async () => {

@@ -676,7 +676,7 @@ describe.skipIf(!testDatabaseUrl)("Bankabgleich (Postgres)", () => {
     const [tx] = await sql`select id from bank_transactions`;
     await expect(
       bank.allocateWithRest(actor, { transactionId: tx!.id, target: { kind: "invoice", invoiceId: invoice.id }, rest: "skontoErhalten" }),
-    ).rejects.toThrow(/Skonto erhalten gilt für Belege/);
+    ).rejects.toThrow(/Skonto erhalten und Nachlass eines Dritten gelten für Belege/);
     await bank.allocateWithRest(actor, { transactionId: tx!.id, target: { kind: "invoice", invoiceId: invoice.id }, rest: "skonto" });
     expect((await invoices.listInvoices("2026-10-02")).find((i) => i.id === invoice.id)).toMatchObject({ listStatus: "bezahlt", open: 0 });
     const balances = async () =>

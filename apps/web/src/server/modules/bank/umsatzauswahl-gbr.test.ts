@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 
 // bestaetigungFuer liest nichts aus der Datenbank; die Module daneben brauchen sie nur für mitHinweisen
 vi.mock("../../db/index.ts", () => ({}));
+vi.mock("../buchhaltung/index.ts", () => ({}));
 vi.mock("../kostenstellen/index.ts", () => ({}));
 vi.mock("../lohn/index.ts", () => ({}));
 vi.mock("../stammdaten/index.ts", () => ({}));

@@ -1,19 +1,21 @@
 import type { schema } from "../../db/index.ts";
 import { type AbrufAusloeser, bewerteUmsatzlauf, mitAbrufprotokoll } from "../abrufprotokoll/index.ts";
 import type { SyncResult } from "./bank-sync.ts";
+import { abzurufendeKonten } from "./konto-stilllegen.ts";
 
 /**
  * Rahmen um einen Kontenabruf: Bewertung und Bezug fürs Abrufprotokoll (#2874), getrennt von der langen Abrufstrecke
  * in bank-sync.ts.
  */
-export function protokolliereBankSync(
+export async function protokolliereBankSync(
   actor: string,
   connection: typeof schema.bankConnections.$inferSelect,
   connectionId: string,
   ausloeser: AbrufAusloeser,
   lauf: () => Promise<SyncResult>,
 ): Promise<SyncResult> {
-  return mitAbrufprotokoll(actor, { anbieter: "bank", verbindungId: connectionId, verbindungName: connection.aspspName, ausloeser }, lauf, (result) =>
+  const konten = await abzurufendeKonten(connection.accounts);
+  return mitAbrufprotokoll(actor, { anbieter: "bank", verbindungId: connectionId, verbindungName: connection.aspspName, ausloeser, konten }, lauf, (result) =>
     bewerteUmsatzlauf({
       neu: result.added,
       fehler: result.error !== null && !result.konflikt,

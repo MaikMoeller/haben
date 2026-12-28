@@ -333,7 +333,7 @@ describe.skipIf(!testDatabaseUrl)("Gesamtrabatt je Kostenstelle bei gegenläufig
       { discount: null, datum: "2026-10-13", leistung: "2026-09-01", replacesInvoiceId: original.id },
     );
     await expect(u.invoices.finalizeInvoice(actor, id, kleinunternehmerStand)).rejects.toThrow(
-      "Die Erlöse je Kostenstelle müssen beim Rechnungsaustausch unverändert bleiben.",
+      "Die Erlöse je Kostenstelle und Erlöskonto müssen beim Rechnungsaustausch unverändert bleiben.",
     );
   });
 
@@ -348,7 +348,7 @@ describe.skipIf(!testDatabaseUrl)("Gesamtrabatt je Kostenstelle bei gegenläufig
       replacesInvoiceId: original.id,
     });
     await expect(u.invoices.finalizeInvoice(actor, id, kleinunternehmerStand)).rejects.toThrow(
-      "Die Erlöse je Kostenstelle müssen beim Rechnungsaustausch unverändert bleiben.",
+      "Die Erlöse je Kostenstelle und Erlöskonto müssen beim Rechnungsaustausch unverändert bleiben.",
     );
   });
 

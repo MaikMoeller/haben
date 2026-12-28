@@ -53,6 +53,9 @@ export interface PostfachBereitstellung {
   veranlagungszeitraum: string;
   steuernummer: string;
   bescheiddatum: string;
+  /** Unverändert wie geliefert; fehlen, wenn ELSTER sie nicht mitschickt (SSb ElsterDatenabholung V32, Kap. 9.3) */
+  unterfallart?: string;
+  aenderungsdokument?: string;
   anhaenge: PostfachAnhang[];
 }
 
@@ -131,7 +134,12 @@ export function parsePostfachAntwort(serverResponseXml: string): PostfachBereits
     for (const bs of findDeep(dab, "Bereitstellung")) {
       const id = text(bs["@id"]);
       if (!id) continue;
-      const meta = (name: string) => text(findDeep(bs, "Meta").find((m) => text(m["@name"]) === name));
+      const metas = findDeep(bs, "Meta");
+      const geliefert = (name: string) => {
+        const element = metas.find((m) => text(m["@name"]) === name);
+        return element && text(element);
+      };
+      const meta = (name: string) => geliefert(name) ?? "";
       result.push({
         id,
         datenart,
@@ -139,6 +147,8 @@ export function parsePostfachAntwort(serverResponseXml: string): PostfachBereits
         veranlagungszeitraum: meta("veranlagungszeitraum"),
         steuernummer: meta("steuernummer"),
         bescheiddatum: meta("bescheiddatum"),
+        unterfallart: geliefert("unterfallart"),
+        aenderungsdokument: geliefert("aenderungsdokument"),
         anhaenge: findDeep(bs, "Anhang")
           .map((a) => ({
             dateibezeichnung: text(a.Dateibezeichnung),

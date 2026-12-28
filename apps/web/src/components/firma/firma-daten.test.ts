@@ -47,6 +47,8 @@ function frueher({ form, company, rechtsform, skonto, fees, privatanteile }: Ein
     // Nach der Teilung dazugekommen: eigener Satz unter der Summe (#1211)
     zahlungssatz: text("zahlungssatz"),
     schlusssatzAngebot: text("schlusssatzAngebot"),
+    zahlungslink: text("zahlungslink"),
+    zahlungslinkText: text("zahlungslinkText"),
     defaultFormat: text("defaultFormat") || "zugferd",
     kleinunternehmer: form.get("kleinunternehmer") === "on",
     foundedOn: text("foundedOn") || null,
@@ -63,6 +65,8 @@ function frueher({ form, company, rechtsform, skonto, fees, privatanteile }: Ein
       fees: { "1": parseEuro(fees["1"] || "0") ?? 0, "2": parseEuro(fees["2"] || "0") ?? 0, "3": parseEuro(fees["3"] || "0") ?? 0 },
       deadlineDays: Number(text("dunning-deadlineDays") || 10),
       autoBaseRate: form.get("dunning-autoBaseRate") === "on",
+      // Nach der Teilung dazugekommen: Tage bis zur Zahlungserinnerung (#4064)
+      reminderAfterDays: Number(text("dunning-reminderAfterDays") || 7),
     },
     privateShares: privatanteilWerte(privatanteile, gesellschaft),
   };
@@ -96,9 +100,12 @@ const felder = {
   bic: "coba de ff",
   "dunning-baseRate": "2,27",
   "dunning-deadlineDays": "14",
+  "dunning-reminderAfterDays": "21",
   paymentTermDays: "",
   zahlungssatz: "Bitte zahle bis {faellig}.",
   schlusssatzAngebot: "Gilt bis {gueltig}.",
+  zahlungslink: "https://paypal.me/muster/{betrag}{waehrung}",
+  zahlungslinkText: "Bezahlen per PayPal",
   kontenrahmen: "SKR04",
   versteuerung: "soll",
   einkunftsart: "gewerbe",
@@ -132,6 +139,11 @@ describe("Angaben der Firmendaten zum Speichern (#1253)", () => {
   ] as const)("%s: dasselbe wie vor der Teilung", (_, rechtsform, werte) => {
     const e = eingabe(rechtsform, werte);
     expect(firmaDaten(e)).toEqual(frueher(e));
+  });
+
+  it("nimmt für Tage nur aus Leerzeichen die Vorgabe wie bei einem leeren Feld, so wie dunningDaysError es durchlässt (#4064)", () => {
+    const leer = { ...felder, "dunning-deadlineDays": " ", "dunning-reminderAfterDays": " " };
+    expect(firmaDaten(eingabe("einzelunternehmen", leer)).dunning).toMatchObject({ deadlineDays: 10, reminderAfterDays: 7 });
   });
 
   it("schickt keinen Tageskurs: Er steht unter Einstellungen › Fremdwährung und bleibt beim Speichern, wie er war (#2459)", () => {

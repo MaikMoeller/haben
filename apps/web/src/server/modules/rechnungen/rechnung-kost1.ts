@@ -1,6 +1,7 @@
 // KOST1 der Folgebuchungen auf eine Rechnung (#484): Gewichte aus den Erlöszeilen ihrer eigenen Buchung im Journal
 
 import {
+  elternkonto,
   folgeKost1,
   invoiceRevenueShares,
   type Erloeswaehrung,
@@ -28,35 +29,73 @@ import { eq, sql } from "drizzle-orm";
 import { schema, type Db, type Tx } from "../../db/index.ts";
 import { invoicePaymentGroup } from "./advance-payment-group.ts";
 import { family } from "./advance-vat-kette.ts";
+import { abgegrenzteErloese } from "./bilanz-kost1.ts";
 import { invoiceTotalsById } from "./invoice-taxes.ts";
 import { gebuchteAusbuchungen, gebuchteBelegsteuer, gebuchteUmbuchungen, gebuchteZahlungen, satzZumErloesSchluessel } from "./kost1-gebucht.ts";
 import { korrekturenVon } from "./offene-korrekturen.ts";
+import { anzahlungenNachLeistung, korrekturNachLeistung } from "./schluss-verteilung.ts";
 import { verrechnetJeGegenrechnung, verrechnungsZeilen } from "./verrechnung-steuermix.ts";
 
 type Gewichte = Map<BasisPoints, readonly Kost1Betrag[]>;
 
 /**
+ * Skonto oder Forderungsausfall auf die Rechnung, den derselbe Schritt gleich nach einer Zahlung bucht: Anteile je Satz und, falls
+ * die Erlöse eine KOST1 tragen, deren Teile (ausbuchungKost1)
+ */
+export interface Ausfall {
+  invoiceId: string;
+  shares: TaxShare[];
+  kost1?: Kost1JeSatz | undefined;
+}
+
+/**
  * Die Erlöse der Rechnung je Satz und KOST1, wie ihre eigene Buchung sie trägt: Zeilen auf Erlös- und Anlagenabgangskonten
  * mit Steuerschlüssel, mit dem Vorzeichen von Haben minus Soll. Eine Ersatzrechnung bucht nur die Gegenbuchung des
  * Papierstornos (restorePaperCancellation); deren Zeilen sind ihre Erlöse und zählen mit. Die Abgrenzung bei Bilanz und die
- * Zeilen der Anzahlung fallen weg: Sie tragen keinen Steuerschlüssel an den Erlösen.
+ * Zeilen der Anzahlung fallen weg: Sie tragen keinen Steuerschlüssel an den Erlösen. Bucht eine Rechnung nur die Abgrenzung,
+ * kommen ihre Erlöse von dort (abgegrenzteErloese).
  */
 async function buchungsErloese(q: Db | Tx, invoiceId: string): Promise<Map<BasisPoints, Kost1Betrag[]>> {
-  const rows = await q.execute<{ kontenrahmen: string; account: string; tax_code: string; kost1: string | null; betrag: number }>(sql`
-    select e.kontenrahmen, l.account, l.tax_code, l.kost1, sum(l.credit - l.debit)::bigint as betrag
+  const rows = await q.execute<{ kontenrahmen: string; account: string; parent: string | null; tax_code: string; kost1: string | null; betrag: number }>(sql`
+    select e.kontenrahmen, l.account, o.parent_category as parent, l.tax_code, l.kost1, sum(l.credit - l.debit)::bigint as betrag
       from journal_lines l
       join journal_entries e on e.id = l.entry_id
+      left join own_accounts o on o.kontenrahmen = e.kontenrahmen and o.account = l.account
      where e.source_type = 'invoice' and e.source_id = ${invoiceId} and l.tax_code is not null
-     group by e.kontenrahmen, l.account, l.tax_code, l.kost1`);
+     group by e.kontenrahmen, l.account, o.parent_category, l.tax_code, l.kost1`);
   const gewichte = new Map<BasisPoints, Kost1Betrag[]>();
   for (const r of rows) {
     const kr = r.kontenrahmen as Kontenrahmen;
     const betrag = Number(r.betrag);
-    if (betrag === 0 || !(istRechnungsErloesKonto(kr, r.account) || istAnlagenabgangKonto(kr, r.account))) continue;
+    const konto = elternkonto(kr, r.account, r.parent);
+    if (betrag === 0 || !(istRechnungsErloesKonto(kr, konto) || istAnlagenabgangKonto(kr, konto))) continue;
     const rate = satzZumErloesSchluessel(r.tax_code);
     gewichte.set(rate, [...(gewichte.get(rate) ?? []), { kost1: r.kost1, betrag }]);
   }
-  return gewichte;
+  return gewichte.size > 0 ? gewichte : abgegrenzteErloese(q, invoiceId);
+}
+
+/**
+ * Die Erlöse des Belegs je Satz und KOST1, wie sie im Monat der Leistung zählen: gebucht, bei einer Schlussrechnung und ihrem
+ * Storno samt den abgezogenen Anzahlungen (alle zu 0 %), bei ihrer Korrektur nach korrekturNachLeistung
+ */
+async function erloeseNachLeistung(q: Db | Tx, invoiceId: string): Promise<Gewichte> {
+  const korrektur = await korrekturNachLeistung(q, invoiceId);
+  if (!korrektur) {
+    const erloese = await buchungsErloese(q, invoiceId);
+    const anzahlungen = await anzahlungenNachLeistung(q, invoiceId);
+    return anzahlungen.length > 0 ? new Map([...erloese, [0, [...(erloese.get(0) ?? []), ...anzahlungen]]]) : erloese;
+  }
+  const teile = (rate: BasisPoints) => korrektur.filter(({ taxRate }) => taxRate === rate).map(({ kost1, net }) => ({ kost1: kost1 ?? null, betrag: net }));
+  return new Map(korrektur.map(({ taxRate }) => [taxRate, teile(taxRate)]));
+}
+
+/** Was die Korrektur einer Schlussrechnung im Monat der Leistung bei einer anderen KOST1 zählt, als sie bucht: zusammen 0, leer für andere Belege */
+export async function korrekturUmgehaengt(q: Db | Tx, invoiceId: string): Promise<Kost1Betrag[]> {
+  const korrektur = await korrekturNachLeistung(q, invoiceId);
+  if (!korrektur) return [];
+  const gebucht = [...(await buchungsErloese(q, invoiceId)).values()].flat();
+  return [...korrektur.map(({ kost1, net }) => ({ kost1: kost1 ?? null, betrag: net })), ...gebucht.map(({ kost1, betrag }) => ({ kost1, betrag: -betrag }))];
 }
 
 /**
@@ -64,10 +103,15 @@ async function buchungsErloese(q: Db | Tx, invoiceId: string): Promise<Map<Basis
  * #877): Eine Verrechnung nimmt den Anteil der Gegenrechnung weg, geteilt nach deren Erlösen, eine Aufhebung gibt ihn zurück.
  * Ohne diesen Schritt teilte die Zahlung den Rest einer Rechnung nach Erlösen, die die Korrektur schon zurückgenommen hat.
  * Mit `alleKorrekturen` geht jede Korrektur ganz ab, auch offen oder erstattet, für eine Ausbuchung: Sie mindert nur, was dem
- * Kunden nach den Korrekturen berechnet bleibt.
+ * Kunden nach den Korrekturen berechnet bleibt. Mit `bis` (ms) zählen nur die Verrechnungen, die es da schon gab.
  */
-export async function gewichteNachVerrechnungen(q: Db | Tx, invoiceId: string, alleKorrekturen = false): Promise<{ entgelt: Gewichte; steuer: Gewichte }> {
-  const weg = verrechnetJeGegenrechnung(await verrechnungsZeilen(await invoicePaymentGroup(invoiceId, q), q));
+export async function gewichteNachVerrechnungen(
+  q: Db | Tx,
+  invoiceId: string,
+  { alleKorrekturen = false, bis = Number.POSITIVE_INFINITY }: { alleKorrekturen?: boolean; bis?: number } = {},
+): Promise<{ entgelt: Gewichte; steuer: Gewichte }> {
+  const verrechnungen = await verrechnungsZeilen(await invoicePaymentGroup(invoiceId, q), q);
+  const weg = verrechnetJeGegenrechnung(verrechnungen.filter(({ createdAt }) => createdAt <= bis));
   const ganz = alleKorrekturen ? await korrekturenVon([invoiceId], q) : [];
   const totals = await invoiceTotalsById([...new Set([invoiceId, ...weg.keys(), ...ganz])], q);
   for (const id of ganz) weg.set(id, -totals.get(id)!.gross);
@@ -97,8 +141,8 @@ export const traegtKost1 = (jeSatz: ReadonlyMap<BasisPoints, readonly { kost1: s
 /**
  * Die Gewichte der Folgebuchungen auf die Rechnung: ihre Erlöse je Satz und KOST1 nach ihren Verrechnungen (gewichteNachVerrechnungen).
  * Trägt keine Zeile eine KOST1, ist das Ergebnis leer, und alle Folgebuchungen buchen wie bisher (D8).
- * Mit `ohneVerrechnung` sind es die Erlöse der Rechnung selbst: für ihren Umsatz im Monat der Leistung, den eine spätere
- * Verrechnung nicht ändert. Mit `auchOhneKost1` bleiben auch Erlöse ganz ohne KOST1 als Gewicht bei `null`, statt eine leere Map
+ * Mit `ohneVerrechnung` sind es die Erlöse der Rechnung selbst: für ihren Umsatz im Monat der Leistung (erloeseNachLeistung), den
+ * eine spätere Verrechnung nicht ändert. Mit `auchOhneKost1` bleiben auch Erlöse ganz ohne KOST1 als Gewicht bei `null`, statt eine leere Map
  * zu ergeben: für Belege, die neben anderen mit KOST1 gewogen werden.
  */
 export async function rechnungKost1Gewichte(
@@ -106,7 +150,7 @@ export async function rechnungKost1Gewichte(
   invoiceId: string,
   { ohneVerrechnung = false, auchOhneKost1 = false }: { ohneVerrechnung?: boolean; auchOhneKost1?: boolean } = {},
 ): Promise<Gewichte> {
-  const gewichte = ohneVerrechnung ? await buchungsErloese(q, invoiceId) : (await gewichteNachVerrechnungen(q, invoiceId)).entgelt;
+  const gewichte = ohneVerrechnung ? await erloeseNachLeistung(q, invoiceId) : (await gewichteNachVerrechnungen(q, invoiceId)).entgelt;
   return auchOhneKost1 || traegtKost1(gewichte) ? gewichte : new Map();
 }
 
@@ -160,7 +204,7 @@ export async function ausbuchungKost1(
 ): Promise<Kost1JeSatz | undefined> {
   const gruppe = await korrigierteRechnungen(q, invoiceId);
   if (!gruppe) return rechnungKost1(q, invoiceId, vorher, anteile);
-  const [davor, danach] = [await gewichteNachVerrechnungen(q, invoiceId), await gewichteNachVerrechnungen(q, invoiceId, true)];
+  const [davor, danach] = [await gewichteNachVerrechnungen(q, invoiceId), await gewichteNachVerrechnungen(q, invoiceId, { alleKorrekturen: true })];
   const bleibt = (rate: BasisPoints) => danach.entgelt.get(rate)?.reduce((summe, { betrag }) => summe + betrag, 0) !== 0;
   const mitRest = (alle: Gewichte, rest: Gewichte): Gewichte => new Map([...alle, ...[...rest].filter(([rate]) => bleibt(rate))]);
   const [entgelt, steuer] = [mitRest(davor.entgelt, danach.entgelt), mitRest(davor.steuer, danach.steuer)];

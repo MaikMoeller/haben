@@ -1,12 +1,14 @@
-import { compactIban, geltendeIban, type IbanEntscheidung } from "@haben/core";
+import { aktiveBankverbindungen, compactIban, geltendeIban, type IbanEntscheidung, type IbanQuellen, type KontaktBankverbindung } from "@haben/core";
 import { eq, inArray, sql } from "drizzle-orm";
 import { zugangName } from "../../zugang-name.ts";
 import { db, schema, type Db, type Tx } from "../../db/index.ts";
 
 /** Woher Haben das Konto eines Lieferanten kennt */
 export interface DocumentPayee {
-  /** IBAN aus dem Kontakt des Lieferanten */
-  contactIban: string | null;
+  /** Aktive Bankverbindungen im Kontakt des Lieferanten, die bevorzugte zuerst (#915) */
+  bankverbindungen: readonly KontaktBankverbindung[];
+  /** Im Kontakt deaktivierte IBANs: An sie geht nichts mehr */
+  deaktivierteIbans: readonly string[];
   /** IBAN aus der E-Rechnung (BT-84) */
   einvoiceIban: string | null;
   /** Zahlungsbedingungen der E-Rechnung (BT-20), darin ggf. Skonto */
@@ -29,6 +31,7 @@ export async function documentPayees(ids: string[], q: Db | Tx = db): Promise<Ma
     .select({
       id: schema.documents.id,
       contactIban: schema.contacts.iban,
+      bankverbindungen: schema.contacts.bankverbindungen,
       einvoiceIban: sql<
         string | null
       >`case when ${schema.documents.extractedBy} in ('zugferd', 'xrechnung') then ${schema.documents.extraction} ->> 'iban' end`,
@@ -49,7 +52,8 @@ export async function documentPayees(ids: string[], q: Db | Tx = db): Promise<Ma
       return [
         r.id,
         {
-          contactIban: blankToNull(r.contactIban),
+          bankverbindungen: aktiveBankverbindungen({ iban: r.contactIban, bankverbindungen: r.bankverbindungen }),
+          deaktivierteIbans: (r.bankverbindungen ?? []).filter((b) => !b.aktiv).map((b) => b.iban),
           einvoiceIban: blankToNull(r.einvoiceIban),
           paymentTerms: r.paymentTerms,
           references: own.map((i) => i.endToEndId),
@@ -58,6 +62,17 @@ export async function documentPayees(ids: string[], q: Db | Tx = db): Promise<Ma
       ];
     }),
   );
+}
+
+/** Was der Abgleich der IBAN (ibanAbgleich, geltendeIban in @haben/core) vom Lieferanten braucht */
+export function ibanQuellen(payee: DocumentPayee | undefined): IbanQuellen {
+  const bekannt = payee?.bankverbindungen ?? [];
+  return {
+    kontaktIban: bekannt.find((b) => b.bevorzugt)?.iban ?? null,
+    weitereIbans: bekannt.filter((b) => !b.bevorzugt).map((b) => b.iban),
+    deaktivierteIbans: payee?.deaktivierteIbans ?? [],
+    rechnungsIban: payee?.einvoiceIban ?? null,
+  };
 }
 
 /** Entscheidungen je Beleg, mit dem Namen der Person (sonst ihrer Kennung) */
@@ -82,13 +97,13 @@ export async function ibanDecisions(ids: string[], q: Db | Tx = db): Promise<Map
 }
 
 /**
- * IBANs, die der Bankabgleich als IBAN des Lieferanten wertet: die des Kontakts, die der E-Rechnung nur nach derselben
+ * IBANs, die der Bankabgleich als IBAN des Lieferanten wertet: alle aktiven des Kontakts, die der E-Rechnung nur nach derselben
  * Regel wie für die SEPA-Datei (geltendeIban, #410), und die IBANs tatsächlich erzeugter Überweisungen. Eine abweichende
  * oder unbestätigte IBAN aus der E-Rechnung soll eine Zahlung auf ein ausgetauschtes Konto nicht vertrauenswürdig
  * aussehen lassen (#486).
  */
 export function payeeIbans(payee: DocumentPayee | undefined, decisions: IbanEntscheidung[]): string[] {
   if (!payee) return [];
-  const geltend = geltendeIban({ kontaktIban: payee.contactIban, rechnungsIban: payee.einvoiceIban }, decisions).iban;
-  return [...new Set([payee.contactIban, geltend, ...payee.transferIbans].filter((i): i is string => i !== null))];
+  const geltend = geltendeIban(ibanQuellen(payee), decisions).iban;
+  return [...new Set([...payee.bankverbindungen.map((b) => b.iban), geltend, ...payee.transferIbans].filter((i) => i !== null))];
 }

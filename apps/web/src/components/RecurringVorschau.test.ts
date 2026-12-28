@@ -35,6 +35,7 @@ const vorlage = (patch: Partial<Werte> = {}): Werte => ({
   lines: [{ description: "Wartung {monat}", detail: "", quantity: 1000, unit: "Std.", unitPrice: 20_000, taxRate: 1900 }],
   ...{ recurrence: "P1M", nextDate: "2026-12-31", endDate: null, servicePeriod: "laufend", mode: "entwurf" },
   ...{ sendByMail: false, paymentMethod: "ueberweisung", letterheadProfileId: null, contactPersonId: null },
+  laufzeit: { minTermEnd: null, renewalMonths: null, noticePeriod: null },
   ...patch,
 });
 

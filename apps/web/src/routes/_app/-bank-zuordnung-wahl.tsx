@@ -1,6 +1,7 @@
 import { formatEuro } from "@haben/core";
 import { Link } from "@tanstack/react-router";
 import { Field } from "../../components/Field.tsx";
+import { GbrPartnerSelect } from "../../components/GbrPartnerSelect.tsx";
 import { AUFLADUNG_OPTION } from "../../components/KategorieFelder.tsx";
 import { ueberzahlungOption } from "../../components/UeberzahlungFelder.tsx";
 import {
@@ -14,6 +15,7 @@ import {
   UST_VORANMELDUNG_HINT,
   itemLabel,
 } from "./-bank-daten.ts";
+import type { Zuordnung } from "./-bank-zuordnung-zustand.ts";
 
 type Candidate = Detail["candidates"][number];
 
@@ -116,5 +118,14 @@ export function BuchungsartWahl({
         </select>
       )}
     </Field>
+  );
+}
+
+/** Bei einer GbR: wessen Einlage oder Entnahme es ist */
+export function Gesellschafter({ z }: { z: Zuordnung }) {
+  return (
+    z.partnerWahl && (
+      <GbrPartnerSelect partners={z.partnerWahl} value={z.wahl.partnerNumber} onChange={z.wahl.setPartnerNumber} error={z.error("partnerNumber")} />
+    )
   );
 }

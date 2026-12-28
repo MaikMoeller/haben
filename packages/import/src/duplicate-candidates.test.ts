@@ -29,11 +29,22 @@ describe("Verdacht auf doppelte Bankumsätze (#865)", () => {
     }
   });
 
-  it("meldet keine gemeinsam abgerufene oder stabil referenzierte Zahlung als Dublette", () => {
+  it("meldet keine gemeinsam abgerufene Zahlung und nicht zwei stabil referenzierte als Dublette", () => {
     const vorher = row("alt", "Rechnung", { fetchIds: new Set(["erster", "nochmal"]) });
     expect(findDuplicateCandidates([vorher, row("neu", "Rechnung", { fetchIds: new Set(["nochmal"]) })])).toEqual([]);
-    expect(findDuplicateCandidates([vorher, row("neu", "Rechnung", { stableReference: true })])).toEqual([]);
+    const referenziert = row("alt", "Rechnung", { stableReference: true });
+    expect(findDuplicateCandidates([referenziert, row("neu", "Rechnung", { stableReference: true })])).toEqual([]);
     expect(findDuplicateCandidates([vorher, row("neu", "Rechnung")], new Set())).toEqual([]);
+  });
+
+  it("meldet eine Zahlung, die erst ohne und später mit stabiler Referenz kommt, und umgekehrt", () => {
+    for (const [alt, neu] of [
+      [false, true],
+      [true, false],
+    ]) {
+      const rows = [row("alt", "Rechnung", { stableReference: alt }), row("neu", "Rechnung", { stableReference: neu })];
+      expect(findDuplicateCandidates(rows, new Set(["neu"]))).toEqual([{ transactionId: "neu", originalTransactionId: "alt" }]);
+    }
   });
 
   it.each([

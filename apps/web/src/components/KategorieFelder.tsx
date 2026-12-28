@@ -1,8 +1,11 @@
 import {
   AUFLADUNG,
+  direktElternkategorie,
   formatEuro,
   istDirekteinnahmeMitSteuersatz,
   istNichtSteuerbareDirekteinnahme,
+  istSphaerenEinnahme,
+  SPHAEREN_EINNAHMEN,
   kalenderjahr,
   kategorieAnteil,
   kategorieArt,
@@ -25,7 +28,7 @@ import { Select } from "./Select.tsx";
 export interface KategorieWahl extends KategorieAngabe {
   serviceDate?: string | null;
   fullPaymentAmount?: number | null;
-  /** Eigenes Aufwandskonto der Ausgabe (#270) als ID, aufgelöst wird beim Anzeigen */
+  /** Eigenes Konto der Ausgabe (#270) oder Einnahme (#1281) als ID, aufgelöst wird beim Anzeigen */
   ownAccountId?: string;
 }
 
@@ -53,7 +56,7 @@ export interface KategorieOptionen {
   kategorien: { value: DirektKategorie; label: string; art: "einnahme" | "ausgabe" }[];
   /** Stand heute; ob am Tag der Zahlung, prüft der Server */
   kleinunternehmer: boolean;
-  /** Eigene Aufwandskonten der Firma (#270); fehlt die Liste, bleibt es beim Konto der Kategorie */
+  /** Eigene Konten der Firma (#270, #1281); fehlt die Liste, bleibt es beim Konto der Kategorie */
   ownAccounts?: OwnAccountChoice[];
   gemeldeteMonate?: readonly string[];
   gemeldeteUstJahre?: readonly number[];
@@ -65,15 +68,14 @@ export interface KategorieOptionen {
  */
 export function kategorieAngabe(wahl: KategorieWahl, accounts: readonly OwnAccountChoice[]): KategorieAngabe & Pick<KategorieWahl, "serviceDate"> {
   const { kategorie, steuersatz, exemption, ancillary, serviceDate, ownAccountId } = wahl;
-  if (kategorie === "steuerfrei") return { kategorie, steuersatz, exemption, ancillary, serviceDate };
-  const konto = ownAccountId ? accounts.find((a) => a.id === ownAccountId && a.parentCategory === kategorie) : undefined;
-  return konto
-    ? {
-        kategorie,
-        steuersatz,
-        ownAccount: { id: konto.id, account: konto.account, name: konto.name, parentCategory: konto.parentCategory },
-      }
-    : { kategorie, steuersatz };
+  const eltern = direktElternkategorie(kategorie, steuersatz);
+  const konto = ownAccountId ? accounts.find((a) => a.id === ownAccountId && a.parentCategory === eltern) : undefined;
+  return {
+    kategorie,
+    steuersatz,
+    ...(kategorie === "steuerfrei" ? { exemption, ancillary, serviceDate } : {}),
+    ...(konto ? { ownAccount: { id: konto.id, account: konto.account, name: konto.name, parentCategory: konto.parentCategory } } : {}),
+  };
 }
 
 // Erlöse und sonstige Erträge mit 19 % vorbelegt, als Kleinunternehmer ohne; nicht steuerbare Einnahme und Ausgaben immer ohne (#1131)
@@ -122,6 +124,13 @@ export function KategorieFelder(props: KategorieFelderProps) {
   // einem Monat mit anderem Kleinunternehmer-Stand stammen; gebucht wird, was hier steht (Stand am Tag der Zahlung prüft der Server)
   const ohneSteuer = value.kategorie === "erloese" && value.steuersatz === 0;
   const mitAuswahl = istDirekteinnahmeMitSteuersatz(value.kategorie) && !(options.kleinunternehmer && ohneSteuer);
+  const eltern = direktElternkategorie(value.kategorie, value.steuersatz);
+  // Das eigene Konto (#270, #1281) bleibt nur, wenn es zu Kategorie und Satz passt; sonst still das Konto der Kategorie,
+  // statt eine Angabe zu behalten, die der Server ablehnen würde
+  const mitPassendemKonto = (wahl: KategorieWahl): KategorieWahl => ({
+    ...wahl,
+    ownAccountId: passendesKonto(options.ownAccounts ?? [], direktElternkategorie(wahl.kategorie, wahl.steuersatz) ?? "", wahl.ownAccountId ?? "") || undefined,
+  });
   return (
     <div className="stack" style={{ gap: 8 }}>
       <div className="form-row cols-2">
@@ -137,10 +146,7 @@ export function KategorieFelder(props: KategorieFelderProps) {
                 // Ein geleertes Feld lässt die bisherige Kategorie stehen: gebucht wird immer auf eine
                 if (wert === "") return;
                 const kategorie = wert as DirektKategorie;
-                // Das eigene Aufwandskonto (#270) bleibt nur, wenn es zur neuen Kategorie passt; sonst still das Konto der
-                // Kategorie, statt eine Angabe zu behalten, die der Server ablehnen würde
-                const ownAccountId = passendesKonto(options.ownAccounts ?? [], kategorie, value.ownAccountId ?? "") || undefined;
-                onChange({ kategorie, steuersatz: steuersatzFuer(options, kategorie), ownAccountId });
+                onChange(mitPassendemKonto({ kategorie, steuersatz: steuersatzFuer(options, kategorie), ownAccountId: value.ownAccountId }));
               }}
               required
             />
@@ -149,7 +155,7 @@ export function KategorieFelder(props: KategorieFelderProps) {
         {mitAuswahl && (
           <Field label="Steuersatz">
             {(control) => (
-              <select {...control} value={value.steuersatz} onChange={(e) => onChange({ ...value, steuersatz: Number(e.target.value) })}>
+              <select {...control} value={value.steuersatz} onChange={(e) => onChange(mitPassendemKonto({ ...value, steuersatz: Number(e.target.value) }))}>
                 <option value={1900}>19 %</option>
                 <option value={700}>7 %</option>
                 {(options.kleinunternehmer || ohneSteuer) && <option value={0}>ohne (Kleinunternehmer)</option>}
@@ -159,20 +165,20 @@ export function KategorieFelder(props: KategorieFelderProps) {
         )}
       </div>
       {steuerfrei && <SteuerfreieEinnahmeFelder {...props} />}
-      {!einnahme && (
-        <EigenesKontoWahl
-          accounts={options.ownAccounts ?? []}
-          category={value.kategorie}
-          value={value.ownAccountId ?? ""}
-          onChange={(id) => onChange({ ...value, ownAccountId: id || undefined })}
-          style={{ maxWidth: 320 }}
-        />
-      )}
+      <EigenesKontoWahl
+        accounts={options.ownAccounts ?? []}
+        category={eltern ?? ""}
+        value={value.ownAccountId ?? ""}
+        onChange={(id) => onChange({ ...value, ownAccountId: id || undefined })}
+        style={{ maxWidth: 320 }}
+      />
       <span className="small muted">
         {!einnahme ? (
           <>
             Gebucht brutto als Ausgabe, ohne Vorsteuer: Die gibt es nur mit Rechnung. Mit Rechnung den Beleg unter <Link to="/belege">Belege</Link> buchen.
           </>
+        ) : istSphaerenEinnahme(value.kategorie) ? (
+          `Gebucht als Einnahme ohne Umsatzsteuer, nicht in der Voranmeldung. ${SPHAEREN_EINNAHMEN[value.kategorie].hint}`
         ) : nichtSteuerbar ? (
           "Gebucht als Einnahme ohne Umsatzsteuer, nicht in der Voranmeldung. Prüfe anhand der Abrechnung, ob die Gutschrift ohne Leistungsaustausch erfolgt."
         ) : steuerfrei ? (

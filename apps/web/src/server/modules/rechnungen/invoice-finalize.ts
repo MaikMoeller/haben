@@ -1,4 +1,4 @@
-import { formatRateMonth, outgoingTaxIssues, rateMonth, TAX_TREATMENTS, type InvoiceTotals } from "@haben/core";
+import { formatRateMonth, KAUTION_IN_KORREKTUR, kautionProblem, outgoingTaxIssues, rateMonth, TAX_TREATMENTS, type InvoiceTotals } from "@haben/core";
 import { land } from "../../../lib/land.ts";
 import { validateForFormat, type Buyer } from "@haben/dokumente";
 import { and, asc, eq, inArray } from "drizzle-orm";
@@ -20,7 +20,7 @@ import { pruefeNullsatz } from "./nullsatz.ts";
 import { applyRateToDraft, serviceDate } from "./draft-rate.ts";
 import { belegKaeufer } from "./beleg-kaeufer.ts";
 import { buyerIssues, documentFor, draftSeller, invoiceTitle } from "./invoice-document.ts";
-import { lockDraft } from "./invoice-drafts.ts";
+import { lineInputOf, lockDraft } from "./invoice-drafts.ts";
 import { correctionRecalculation, storeCorrectionRecalculation } from "./korrektur-neuberechnung.ts";
 import { deliveryNoteProblems, lockForNotes } from "./delivery-note-check.ts";
 import { withDeliveryNoteText } from "./delivery-note-text.ts";
@@ -38,7 +38,7 @@ import { documentReference, procedureColumns } from "./invoice-finalize-columns.
 import { invoiceDocumentTotals, invoiceTotalsById } from "./invoice-taxes.ts";
 import { getInvoice, type Invoice, type InvoiceLine } from "./invoices.ts";
 import { directDebitFor, directDebitIssues } from "./lastschrift.ts";
-import { serviceEntryCustomerIssues } from "./leistungen-kunde.ts";
+import { linkedCustomerIssues } from "./leistungen-kunde.ts";
 import { attachTimesheet, timesheetIssues } from "./stundennachweis.ts";
 import { renderFinal } from "./invoice-finalize-render.ts";
 import { assertNumberingCurrent, circleContact, circleFor, customerNumberConflict, documentNumber, peekNumber, takeInvoiceNumber } from "./number-counter.ts";
@@ -69,6 +69,7 @@ export async function finalizeIssues(id: string, q: Db | Tx = db): Promise<strin
     issues.push(...outgoingTaxIssues(invoice.taxTreatment, invoice.taxDetails, company.kleinunternehmer, land.inland, amLeistungstag));
     issues.push(...(await pflichtfeldIssues(q, lines, invoice.groupedNumbering)));
   }
+  issues.push(...kautionIssues(invoice, lines));
   issues.push(...(await versteuerungIssues(company, invoice.issueDate, q)));
   issues.push(...buyerIssues(company.invoiceNumberFormat, contact, data.corrects, company.invoiceCounterPerCustomer));
   // § 13b Abs. 4 Satz 2 UStG: Bei Anzahlungen auf eine Bauleistung entsteht die Steuer des Kunden mit der Zahlung, Kz 60
@@ -103,12 +104,15 @@ export async function finalizeIssues(id: string, q: Db | Tx = db): Promise<strin
     issues.push(...(await storedDeductionProblems(invoice, lines, q)));
     const excess = deductionExcess(invoice);
     if (excess) issues.push(excess);
-  } else if (invoice.kind === "rechnung" && invoice.gross <= 0) issues.push("Gesamtbetrag muss positiv sein");
+  } else if (invoice.kind === "rechnung" && invoice.net + invoice.tax <= 0) {
+    // Ohne die Kaution: Sie darf eine Rechnung ohne Leistung oder mit negativem Entgelt nicht über 0 heben (#1664)
+    issues.push(invoice.gross > 0 ? "Eine Rechnung braucht neben der Kaution eine Leistung mit positivem Betrag" : "Gesamtbetrag muss positiv sein");
+  }
   if (invoice.kind === "korrektur" && invoice.gross >= 0) issues.push("Eine Rechnungskorrektur muss den Betrag mindern");
   if (invoice.quoteId) issues.push(...(await quoteIssues(invoice, invoice.quoteId, lines, q)));
   issues.push(...(await otherBillingPathIssues(invoice, q)), ...(await deliveryNoteProblems(q, invoice, lines)));
   if (invoice.currency !== "EUR") issues.push(...currencyIssues(invoice, lines, company));
-  issues.push(...(await directDebitIssues(invoice, company, q)), ...(await serviceEntryCustomerIssues(q, id, invoice.contactId)));
+  issues.push(...(await directDebitIssues(invoice, company, q)), ...(await linkedCustomerIssues(q, id, invoice.contactId)));
   issues.push(...(await timesheetIssues(q, id, lines)));
   if (contact && issues.length === 0) {
     const preview = rechnungMitPlatzhaltern(
@@ -130,6 +134,14 @@ export async function finalizeIssues(id: string, q: Db | Tx = db): Promise<strin
     issues.push(...validateForFormat(preview));
   }
   return issues;
+}
+
+/** Was an einer Rechnung mit Kaution nicht passt. Das Storno übernimmt sie, eine Korrektur könnte mit ihr Entgelt der Umsatzsteuer entziehen. */
+function kautionIssues(invoice: Invoice, lines: InvoiceLine[]): string[] {
+  if (invoice.kind === "storno") return [];
+  if (invoice.kind === "korrektur") return lines.some((line) => line.kaution) ? [KAUTION_IN_KORREKTUR] : [];
+  const problem = kautionProblem({ ...invoice, lines: lines.map((line) => lineInputOf(line)) });
+  return problem ? [problem] : [];
 }
 
 /** Was gegen eine Rechnung in Fremdwährung spricht */

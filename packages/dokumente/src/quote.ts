@@ -13,12 +13,15 @@ import { texts, type Language, type Texts } from "./i18n.ts";
 import { asDraft, documentPdfData, draftFilename, renderQuotePdfData, showsCustomerNumber, showsGrossPrices, type DraftPdf } from "./pdf.ts";
 import { type MetaZeile, referenceMeta } from "./format.ts";
 import { headingField } from "./positionen.ts";
+import { positionsbilder } from "./positionsbilder.ts";
 import { deliveryAddressData } from "./anschrift.ts";
-import type { Buyer, DeliveryAddress, InvoiceDocumentLine, Letterhead, OrderReferences, Seller } from "./types.ts";
+import type { Buyer, DeliveryAddress, InvoiceDocumentLine, Letterhead, Logo, OrderReferences, Seller } from "./types.ts";
 
 /** Position im Angebot; optionale und alternative zählen nicht zur Summe (help.lexware.de, Artikel 547989) */
 export interface QuoteDocumentLine extends InvoiceDocumentLine {
   kind?: QuoteLineKind;
+  /** Bild des Artikels unter der Bezeichnung (#3342), PNG oder JPEG; nur auf dem Angebot, nicht auf der Auftragsbestätigung */
+  image?: Logo;
 }
 
 /** Angebot: wie eine Rechnung aufgebaut, aber ohne Zahlungsaufforderung und ohne E-Rechnungs-XML */
@@ -132,14 +135,18 @@ export function pricedOrderPdfData(doc: PricedOrderDocument) {
     plan: planPdfData(doc, t),
     reference: null,
     totals: { rows: totalRows, gross: { label: grossLabel(t.quoteTotal), value: t.money(doc.totals.gross) }, included },
+    totalAmount: doc.totals.gross,
   };
 }
 
 /** Druckfertige Texte für templates/rechnung.typ */
 export function quotePdfData(doc: QuoteDocument) {
   const t = texts(doc.language, doc.currency);
+  const body = pricedOrderPdfData(doc);
+  const { namen } = positionsbilder(doc.lines);
   return {
-    ...pricedOrderPdfData(doc),
+    ...body,
+    lines: body.lines.map((line, i) => (namen[i] ? { ...line, image: namen[i] } : line)),
     docTitle: `${t.titles.angebot} ${doc.number}`,
     title: t.titles.angebot,
     meta: [
@@ -152,14 +159,20 @@ export function quotePdfData(doc: QuoteDocument) {
   };
 }
 
+/** Briefkopf des Angebots mit den Bildern seiner Positionen */
+const mitBildern = (doc: Omit<QuoteDocument, "number">): Letterhead => {
+  const { dateien } = positionsbilder(doc.lines);
+  return dateien.length > 0 ? { ...doc, bilder: dateien } : doc;
+};
+
 /** Angebot als PDF/A-3b mit derselben Vorlage wie die Rechnung */
 export function buildQuotePdf(doc: QuoteDocument): Uint8Array {
-  return renderQuotePdfData(quotePdfData(doc), doc.issueDate, doc);
+  return renderQuotePdfData(quotePdfData(doc), doc.issueDate, mitBildern(doc));
 }
 
 /** Angebotsentwurf als PDF mit dem Vermerk „ENTWURF“ über jeder Seite und statt der Nummer */
 export function buildQuoteDraftPdf(doc: Omit<QuoteDocument, "number">): DraftPdf {
   const t = texts(doc.language);
   const data = quotePdfData({ ...doc, number: t.draft.mark });
-  return { pdf: renderQuotePdfData(asDraft(data, t), doc.issueDate, doc), filename: draftFilename(data.title, doc.issueDate, t) };
+  return { pdf: renderQuotePdfData(asDraft(data, t), doc.issueDate, mitBildern(doc)), filename: draftFilename(data.title, doc.issueDate, t) };
 }

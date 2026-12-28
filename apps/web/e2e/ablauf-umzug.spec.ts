@@ -5,7 +5,7 @@ import { eigeneSeitenPruefen } from "./eigene-seiten.ts";
 import { databaseUrlFuer, type Durchlauf } from "./durchlaeufe.ts";
 import { webBackupZip } from "./grundbestand/umzug.ts";
 import { durchlaufSeite, umzugSchritt } from "./einrichtung.ts";
-import { gehe, warteAufHydrierung } from "./warten.ts";
+import { anhalten, gehe, warteAufHydrierung } from "./warten.ts";
 import { pickOption } from "./pick-option.ts";
 import { abzugEinspielen } from "./abzug.ts";
 import { ketteUnveraendert } from "./kette.ts";
@@ -74,6 +74,50 @@ test("DATEV-Export: Nummern speichern, Buchungsstapel herunterladen", async () =
   expect((await download).suggestedFilename()).toMatch(/^EXTF_Buchungsstapel_\d{4}\.csv$/);
   await expect(card.getByRole("status")).toHaveText(hinweis);
   await page.unroute("**/api/datev/*");
+});
+
+test("DATEV-Export zeigt vor dem Download die getrennten Ist-Buchungen und fasst die Vorsteuer zusammen (#4274)", async () => {
+  await go("/einstellungen?bereich=export");
+  const card = page.getByRole("form", { name: "DATEV-Export" });
+  const link = card.getByRole("link", { name: "Buchungsstapel herunterladen" });
+  const getrennt = card.getByRole("radio", { name: "Getrennte Zeilen" });
+  await expect(getrennt).toBeChecked();
+  await card.getByLabel("Jahr", { exact: true }).selectOption(String(YEAR));
+  await card.getByRole("radio", { name: "Mit Steuerschlüssel" }).check();
+  await expect(card.getByText(/Buchungen bleiben getrennt/)).toBeVisible();
+  // Beim Nachsehen im Journal müssen Zeitraum und Steuerwahl der Vorschau erhalten bleiben.
+  const buchung = card.getByRole("link", { name: /Rechnung.*öffnet in neuem Tab/ }).first();
+  await expect(buchung).toHaveAttribute("target", "_blank");
+  await expect(buchung).toHaveAttribute("href", /\/buchungen\?.*#buchung-/);
+  await expect(link).toHaveAttribute("href", /steuerStand=/);
+  const stapel = await page.request.get((await link.getAttribute("href"))!);
+  expect(stapel.status()).toBe(200);
+  expect(new TextDecoder("latin1").decode(await stapel.body())).toContain('45,90;"H";"EUR";;;;1600;4920;"9";');
+  await card.getByLabel("Zeitraum").selectOption("Q1");
+  await expect(link).toHaveAttribute("href", /zeitraum=Q1&steuerStand=/);
+  // Bei einer veralteten Liste verschwindet der Link, der Fokus geht zur Meldung.
+  await page.route(
+    "**/api/datev/*",
+    (route) => {
+      const url = new URL(route.request().url());
+      url.searchParams.set("steuerStand", "0".repeat(64));
+      return route.continue({ url: url.href });
+    },
+    { times: 1 },
+  );
+  const weiter = await anhalten(page);
+  try {
+    await link.press("Enter");
+    await expect(card.getByRole("alert")).toHaveText(/Prüfe die Vorschau erneut/);
+    await expect(card.getByRole("alert")).toBeFocused();
+    await expect(link).toHaveCount(0);
+  } finally {
+    await weiter();
+  }
+  await expect(link).toHaveAttribute("href", /zeitraum=Q1&steuerStand=/);
+  await getrennt.check();
+  await expect(link).toHaveAttribute("href", `/api/datev/${YEAR}?zeitraum=Q1`);
+  await expect(card.getByText(/Buchungen bleiben getrennt/)).toHaveCount(0);
 });
 
 test("Umzug ohne Public API: Skript abrufen, Sicherung hochladen und übernehmen", async () => {
@@ -218,6 +262,40 @@ test("Papierkram: Startjahr und Restkontingent nach einem abgebrochenen Abruf an
   await warteAufHydrierung(page);
   await expect(page).toHaveURL(/quelle=papierkram&schritt=abruf/);
   await expect(startjahr).toHaveValue("2025");
+});
+
+test("DATEV-Export: Karte und Seite der Steuerberatung nennen, was nach dem Export dazukam (#4056)", async () => {
+  await go("/einstellungen?bereich=export");
+  const karte = page.getByRole("form", { name: "DATEV-Export" });
+  const exportiert = /Buchungsstapel zuletzt exportiert am [\d.]+, \d\d:\d\d Uhr von Max Mustermann, mit den Buchungen vom 01\.01\.\d{4} bis 31\.12\.\d{4}\./;
+  const download = page.waitForEvent("download");
+  await karte.getByRole("link", { name: "Buchungsstapel herunterladen" }).click();
+  await download;
+  await expect(karte.getByText(exportiert)).toContainText("Seitdem hat sich nichts geändert.");
+
+  await go("/buchungen/neu");
+  const buchung = page.getByRole("form", { name: "Manuelle Buchung" });
+  await buchung.getByLabel("Buchungstext").fill("Nachtrag für die Steuerberatung");
+  await buchung.getByLabel("Konto Zeile 1").fill("1800");
+  await buchung.getByLabel("Soll Zeile 1").fill("119,00");
+  await buchung.getByLabel("Steuerschlüssel Zeile 2").selectOption("USt19");
+  await buchung.getByLabel("Haben Zeile 2").fill("119,00");
+  await buchung.getByRole("button", { name: "Buchen" }).click();
+  await expect(page).toHaveURL(/\/buchungen\?/);
+  // Ein Aufruf ohne den Knopf bekommt die Datei, zählt aber nicht als Export: Die neue Buchung bleibt gemeldet
+  expect((await page.request.get(`/api/datev/${YEAR}`)).status()).toBe(200);
+
+  for (const [pfad, bereich] of [
+    ["/einstellungen?bereich=export", karte],
+    ["/steuerberatung", page.getByRole("region", { name: "Exporte" })],
+  ] as const) {
+    await go(pfad);
+    await expect(bereich.getByText(exportiert)).toContainText("Seitdem 1 neue Buchung.");
+    await bereich.locator("summary", { hasText: "Nachträglich gebucht" }).click();
+    await expect(bereich.locator(".history-row")).toContainText(/Nachtrag für die Steuerberatung.*119,00\s€/s);
+  }
+  await page.getByRole("link", { name: "Nachtrag für die Steuerberatung" }).click();
+  await expect(page).toHaveURL(/\/buchungen\?.*#buchung-[0-9a-f-]{36}$/);
 });
 
 // Auf main prüfte ablauf die Kette erst nach diesen Tests

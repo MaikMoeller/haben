@@ -1,7 +1,8 @@
 import { expect, test } from "@playwright/test";
 import { eq } from "drizzle-orm";
-import { type DkbZeile, dkbCsv, uebertragAnlegen, zeileBestaetigen } from "./bank-bestaetigen-schritte.ts";
+import { type DkbZeile, dkbCsv, uebertragAnlegen, umbuchungOhneKlick, zeileBestaetigen } from "./bank-bestaetigen-schritte.ts";
 import { erwarteOffen, filtern, wegWaehlen } from "./bank-panel.ts";
+import { zahlerIbanSpeichern } from "./bank-zahler-iban-schritte.ts";
 import { databaseUrlFuer, portFuer } from "./durchlaeufe.ts";
 import { einrichten } from "./einrichtung.ts";
 import { gehe } from "./warten.ts";
@@ -296,6 +297,9 @@ test("Vorschläge markieren (Klick, Leertaste) und gemeinsam bestätigen", async
     await expect(seiten.first()).toContainText("Zugeordnet");
     await expect(seiten.last()).toContainText("Zugeordnet");
   });
+
+  await test.step("Umbuchung ohne Klick, wenn beide Konten den Haken haben (#4057)", () => umbuchungOhneKlick(page, ACTOR));
+
   await test.step("Gegenbuchung bei „Anderer Zahlungsdienstleister“ selbst wählen (#2094)", async () => {
     await auszahlungSonstigeAnlegen();
     await gehe(page, "/bank?konto=alle&filter=alle");
@@ -346,4 +350,7 @@ test("Vorschläge markieren (Klick, Leertaste) und gemeinsam bestätigen", async
     await expect(page.locator(".tx-row")).toHaveCount(1);
     await expect(page.locator(".tx-row")).toContainText(/Gebühr.*15,00/);
   });
+
+  await test.step("Zahlung von unbekannter IBAN: aus der Zuordnung im Kontakt speichern (#915)", async () =>
+    zahlerIbanSpeichern(page, ACTOR, await offeneRechnungAnlegen("Weidenhof Studio GmbH")));
 });

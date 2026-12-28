@@ -10,6 +10,7 @@ export {
   type AbrufAusloeser,
   type AbrufBezug,
   type AbrufErgebnis,
+  type AbrufKonto,
 } from "./typen.ts";
 export {
   type AbrufBewertung,
@@ -19,5 +20,5 @@ export {
   bereinigeMeldung,
   MELDUNG_MAX,
 } from "./bewerten.ts";
-export { type AbrufLauf, type AbrufprotokollFilter, type AbrufprotokollSeite, anlaeufeSeit, listAbrufLaeufe } from "./lesen.ts";
+export { type AbrufLauf, type AbrufprotokollFilter, type AbrufprotokollSeite, anlaeufeSeit, ersterFehlversuch, listAbrufLaeufe } from "./lesen.ts";
 export { type AbrufLaufEintrag, mitAbrufprotokoll, schreibeAbrufLauf } from "./schreiben.ts";

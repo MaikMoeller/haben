@@ -16,7 +16,7 @@ import { addMonthsAnchored } from "./recurring.ts";
  * Voranmeldung oder Erklärung, Dauerbeleg, wiederkehrende Rechnung, fortgeschriebene Vorauszahlung oder Darlehensrate,
  * Körperschaftsteuer nach dem Bescheid), **geschätzt** = der Betrag ist gerechnet (laufende Umsatzsteuer,
  * Sondervorauszahlung ohne Anmeldung, überfällige Forderung, Abschlag aus einem Zahlungsplan ohne Rechnung, Nachzahlung
- * vor Abgabe oder Bescheid). Beim Planposten (#2760) wählt die Person.
+ * vor Abgabe oder Bescheid, Rest des Plans). Beim Planposten (#2760) wählt die Person.
  */
 export const SICHERHEITEN = { fest: "fest", erwartet: "erwartet", geschaetzt: "geschätzt" } as const;
 export type Sicherheit = keyof typeof SICHERHEITEN;
@@ -38,9 +38,13 @@ export const LIQUIDITAET_QUELLEN = {
   abschlag: "Abschlag",
   nachzahlung: "Nachzahlung",
   planposten: "Von Hand",
+  // Rest des Plans (#3933), getrennt für den Rückblick: Aus Einnahmen werden Rechnungen, aus Ausgaben Belege
+  planeinnahme: "Plan",
+  planausgabe: "Plan",
 } as const;
 export type LiquiditaetsQuelle = keyof typeof LIQUIDITAET_QUELLEN;
 
+const planungPfad = (id: string) => `/auswertungen/planung?jahr=${id.slice(0, 4)}`;
 const monatSuche = (id: string) => `?jahr=${id.slice(0, 4)}&monat=${Number(id.slice(5, 7))}`;
 
 /**
@@ -68,6 +72,9 @@ const QUELLE_PFAD: Record<LiquiditaetsQuelle, (id: string) => string> = {
   // „ust-2025“ in die Jahreserklärung, „kst-2025“ und „gewst-2025“ in den Abschluss mit der Steuerberechnung
   nachzahlung: (id) => (id.startsWith("ust-") ? `/jahreserklaerung/${id.slice(4)}` : `/abschluss/${id.slice(id.indexOf("-") + 1)}`),
   planposten: (id) => `/auswertungen/liquiditaet?planposten=${id}`,
+  // „2027-erloese“: der Plan des Wirtschaftsjahres
+  planeinnahme: planungPfad,
+  planausgabe: planungPfad,
 };
 
 export const quellePfad = (quelle: LiquiditaetsPosten["quelle"]): string => QUELLE_PFAD[quelle.art](quelle.id);

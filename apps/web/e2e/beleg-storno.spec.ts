@@ -8,6 +8,7 @@ import { databaseUrlFuer, portFuer } from "./durchlaeufe.ts";
 import { einrichten } from "./einrichtung.ts";
 import { kategorieName } from "./kategorie.ts";
 import { abgearbeitet, gehe, warteAufSeite } from "./warten.ts";
+import { weiterberechnen } from "./weiterberechnung-schritte.ts";
 import { kategorieFeld } from "./beleg-positionen.ts";
 
 /** Beleg und zugeordnete Bankzahlung in eigener Datenbank; der Storno läuft durch die echte Oberfläche (#653). */
@@ -286,6 +287,11 @@ test("Beleg duplizieren: neue Datei mit den Feldern des Originals und Datum heut
   await expect(page).toHaveURL(new RegExp(`/belege/${kopie}\\?vorhanden=true`));
   await expect(page.getByText("Die gewählte Datei liegt schon in Haben; das ist ihr Beleg, dupliziert wurde nichts.")).toBeVisible();
   expect((await sql`select count(*)::int as n from documents where supplier_name = 'Papierhaus Petersen'`)[0]!.n).toBe(2);
+});
+
+test("gebuchter Beleg: an zwei Kunden weiterberechnen, abrechnen und stornieren, ohne dass sich seine Buchung ändert (#1519)", async ({ browser }) => {
+  // Vor dem Abschluss des Jahres weiter unten, damit der Storno noch geht
+  await weiterberechnen(page, sql, await receipt(browser, "Netzbedarf Vogel GmbH", "NV-118"), "Netzbedarf Vogel GmbH");
 });
 
 test("gleiche Rechnungsnummer desselben Lieferanten: Hinweis mit Link und im Buchungsdialog, ohne Sperre (#1314)", async ({ browser }) => {

@@ -24,7 +24,7 @@ RUN bun run build \
 
 # Laufzeit auf Wolfi statt Debian: glibc wie bisher (ERiC ist eine glibc-Bibliothek, Alpine mit musl ginge nicht),
 # mit aktuellen Systempaketen. Der Digest hält den Build reproduzierbar, Renovate hebt ihn an.
-FROM cgr.dev/chainguard/wolfi-base:latest@sha256:08fde33c72c0d405d41a7176291e445d12572ce9adc8fe494aa0be6e92f826a5
+FROM cgr.dev/chainguard/wolfi-base:latest@sha256:0832f44406b8c9adac5783a829e2cae1daa7a7f32f56e61135f13151995385fc
 # Dasselbe Bun wie in der Build-Stufe (glibc-Build); Renovate verfolgt oven/bun weiter an beiden Stellen
 COPY --from=docker.io/oven/bun:1.5.0-slim /usr/local/bin/bun /usr/local/bin/bun
 # MuPDF bringt Ersatzschriften für die PDF-Standardschriften selbst mit.
@@ -40,6 +40,7 @@ ENV NODE_ENV=production \
     PORT=3000 \
     ERIC_WORKER_PATH=/app/packages/elster/src/worker.ts \
     PDF_WORKER_PATH=/app/apps/web/src/server/modules/belege/pdf-worker.ts \
+    GIROCODE_WORKER_PATH=/app/apps/web/src/server/modules/belege/girocode-worker.ts \
     BRIEFPAPIER_PDF_WORKER_PATH=/app/apps/web/src/server/modules/stammdaten/briefpapier-pdf-worker.ts \
     HABEN_EINVOICE_DIR=/app/packages/dokumente \
     DOCUMENTS_DIR=/var/lib/haben/belege \

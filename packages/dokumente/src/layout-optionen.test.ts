@@ -1,7 +1,7 @@
 import { DEFAULT_OPTIONS, inkOnAccent } from "@haben/core";
 import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
-import { BEISPIEL_PNG, layoutBeispiele } from "./layout-beispiele.ts";
+import { BEISPIEL_DATEIEN, BEISPIEL_PNG, layoutBeispiele } from "./layout-beispiele.ts";
 import { layoutTemplate, templateInputs } from "./pdf.ts";
 import { createRenderClient } from "./render-client.ts";
 import { PACKAGE_DIR } from "./typst-compiler.ts";
@@ -15,8 +15,8 @@ const templates = join(PACKAGE_DIR, "templates");
 const client = createRenderClient({ timeoutMs: 20_000 });
 afterAll(() => client.close());
 
-// Die Beispiele nennen Logo und Briefpapier, das Logo steht für beides
-const files = ["logo.png", "briefpapier.png"].map((name) => ({ name, base64: Buffer.from(BEISPIEL_PNG).toString("base64") }));
+// Die Beispiele nennen diese Bilder, das Logo steht für alle
+const files = BEISPIEL_DATEIEN.map((name) => ({ name, base64: Buffer.from(BEISPIEL_PNG).toString("base64") }));
 
 type Art = "beleg" | "mahnung";
 type Daten = Record<string, unknown> & {

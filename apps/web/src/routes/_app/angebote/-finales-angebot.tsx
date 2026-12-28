@@ -1,4 +1,4 @@
-import { finalAbschlaege, formatCurrency, TAX_TREATMENTS } from "@haben/core";
+import { finalAbschlaege, formatCurrency, KUNDENARTEN, TAX_TREATMENTS } from "@haben/core";
 import { Link, useNavigate, useRouter } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { Fragment, useState } from "react";
@@ -9,10 +9,11 @@ import { QuoteChoices } from "../../../components/QuoteChoices.tsx";
 import { QuotePlan } from "../../../components/QuotePlan.tsx";
 import { QuoteStatus } from "../../../components/QuoteStatus.tsx";
 import { QuoteHead } from "./-angebot-kopf.tsx";
+import { focusOpenMail, isOpen, OPEN_MAIL_ID, ScheduledMailEntry } from "../../../components/ScheduledMail.tsx";
 import { SendMailForm } from "../../../components/SendMail.tsx";
 import { formatDate, formatDateTime } from "../../../lib/format.ts";
 import { NoticeBanner } from "../../../components/NoticeBanner.tsx";
-import { useAction } from "../../../lib/use-action.ts";
+import { type Notice, useAction } from "../../../lib/use-action.ts";
 import { useBereichAktiv } from "../../../lib/use-bereich.ts";
 import { copyQuoteFn, decideQuote, type getQuoteDetail, invoiceFromQuote, reviseQuoteFn } from "../../../server/functions/quotes.ts";
 import { PdfVorschau } from "../../../components/PdfVorschau.tsx";
@@ -22,6 +23,8 @@ import { OrderConfirmationsCard } from "./-auftragsbestaetigungen.tsx";
 import { DeliveryNotesCard } from "../../../components/DeliveryNotesCard.tsx";
 import { NewTabLink } from "../../../components/NewTabLink.tsx";
 import { RechnungLink, useVertrieb } from "../../../lib/use-rolle.tsx";
+
+const OPEN_REMINDER_ID = "mail-nachfassen";
 
 export type Detail = Awaited<ReturnType<typeof getQuoteDetail>>;
 
@@ -125,7 +128,7 @@ export function FinalQuote({ data }: { data: Detail }) {
 
           <InvoiceAttachments kind="angebot" ownerId={quote.id} attachments={data.attachments} editable={false} />
 
-          <MailCard quote={quote} mails={data.mails} canRemind={data.canRemind} />
+          <MailCard quote={quote} mails={data.mails} scheduledMail={data.scheduledMail} canRemind={data.canRemind} />
 
           <div className="banner banner-info">
             <Icon name="info" />
@@ -139,13 +142,19 @@ export function FinalQuote({ data }: { data: Detail }) {
 
 /** Angaben des festgeschriebenen Angebots */
 function FactsCard({ quote }: { quote: Detail["quote"] }) {
-  const buyer = quote.buyer as { name: string } | null;
+  const { buyer } = quote;
   return (
     <section className="card" aria-labelledby="facts-heading">
       <h2 id="facts-heading">Angaben</h2>
       <dl className="facts">
         <dt>Kunde</dt>
         <dd>{buyer?.name ?? "–"}</dd>
+        {buyer?.kundenart && (
+          <>
+            <dt>Kundenart</dt>
+            <dd>{KUNDENARTEN[buyer.kundenart]}</dd>
+          </>
+        )}
         <dt>Angebotsdatum</dt>
         <dd>{formatDate(quote.issueDate)}</dd>
         <dt>Gültig bis</dt>
@@ -184,46 +193,53 @@ function FactsCard({ quote }: { quote: Detail["quote"] }) {
   );
 }
 
+/** Bisheriger Versand des Angebots, auch gescheiterter */
+function MailLog({ mails }: Pick<Detail, "mails">) {
+  if (mails.length === 0)
+    return (
+      <p className="small muted" style={{ margin: 0 }}>
+        Noch nicht per E-Mail versendet.
+      </p>
+    );
+  return mails.map((m) => (
+    <div key={m.id} className="history-row">
+      <div style={{ minWidth: 0, overflowWrap: "anywhere" }}>
+        An {m.recipient}
+        <span className="small muted" style={{ display: "block" }}>
+          {formatDateTime(m.createdAt)}
+          {!m.ok && ` · ${m.error}`}
+        </span>
+        <AttachmentNames names={m.attachments} />
+      </div>
+      <OutcomeStatus ok={m.ok}>{m.ok ? (m.kind === "nachfassen" ? "Nachgefasst" : "Gesendet") : "Fehlgeschlagen"}</OutcomeStatus>
+    </div>
+  ));
+}
+
 /** Versandhistorie und Formulare: das Angebot (erneut) senden oder nachfassen (#4052) */
-function MailCard({ quote, mails, canRemind }: { quote: Detail["quote"]; mails: Detail["mails"]; canRemind: boolean }) {
+function MailCard({ quote, mails, scheduledMail, canRemind }: Pick<Detail, "quote" | "mails" | "scheduledMail" | "canRemind">) {
   const router = useRouter();
   const [mailing, setMailing] = useState<"angebot" | "nachfassen" | null>(null);
-  const [mailNotice, setMailNotice] = useState<string | null>(null);
+  const [mailNotice, setMailNotice] = useState<Notice>(null);
   const open = (kind: "angebot" | "nachfassen") => {
     setMailNotice(null);
     setMailing(kind);
   };
-  // Der Fokus kehrt auf den Knopf zurück, der das Formular geöffnet hat
-  const close = () => {
-    setMailing(null);
-    requestAnimationFrame(() => document.getElementById(`mail-${mailing}`)?.focus());
-  };
   return (
     <section className="card" aria-labelledby="mail-heading">
       <h2 id="mail-heading">Per E-Mail</h2>
-      {mails.length > 0 ? (
-        mails.map((m) => (
-          <div key={m.id} className="history-row">
-            <div style={{ minWidth: 0, overflowWrap: "anywhere" }}>
-              An {m.recipient}
-              <span className="small muted" style={{ display: "block" }}>
-                {formatDateTime(m.createdAt)}
-                {!m.ok && ` · ${m.error}`}
-              </span>
-              <AttachmentNames names={m.attachments} />
-            </div>
-            <OutcomeStatus ok={m.ok}>{m.ok ? (m.kind === "nachfassen" ? "Nachgefasst" : "Gesendet") : "Fehlgeschlagen"}</OutcomeStatus>
-          </div>
-        ))
-      ) : (
-        <p className="small muted" style={{ margin: 0 }}>
-          Noch nicht per E-Mail versendet.
-        </p>
-      )}
-      {mailNotice && (
-        <div className="banner banner-ok" role="status">
-          {mailNotice}
-        </div>
+      <MailLog mails={mails} />
+      <NoticeBanner notice={mailNotice} />
+      {/* Beim Nachfassen bleibt er stehen: Es ist eine weitere E-Mail und ändert ihn nicht */}
+      {scheduledMail && mailing !== "angebot" && (
+        <ScheduledMailEntry
+          kind="angebot"
+          id={quote.id}
+          scheduled={scheduledMail}
+          readOnly={mailing !== null}
+          onEdit={quote.replacedBy ? undefined : () => open("angebot")}
+          onCancelled={setMailNotice}
+        />
       )}
       {quote.replacedBy ? (
         // Nur die jüngste Fassung geht hinaus (#1570); der Server sperrt den Versand ebenso
@@ -237,21 +253,28 @@ function MailCard({ quote, mails, canRemind }: { quote: Detail["quote"]; mails: 
           <SendMailForm
             kind={mailing}
             id={quote.id}
-            onDone={(message) => {
-              close();
-              setMailNotice(message);
-              void router.invalidate();
+            scheduled={mailing === "angebot" ? scheduledMail : null}
+            onDone={async (message) => {
+              // sync: erst der neue Stand, dann die Meldung; sonst rollt sie beim Neuladen wieder aus dem Bild
+              await router.invalidate({ sync: true });
+              setMailing(null);
+              setMailNotice({ tone: "ok", text: message, fokus: true });
             }}
-            onCancel={close}
+            onCancel={() => {
+              setMailing(null);
+              focusOpenMail(mailing === "nachfassen" ? OPEN_REMINDER_ID : OPEN_MAIL_ID);
+            }}
           />
         </Fragment>
-      ) : (
+      ) : isOpen(scheduledMail) && !canRemind ? null : (
         <div className="actions">
-          <button type="button" id="mail-angebot" className="btn" onClick={() => open("angebot")}>
-            {mails.some((m) => m.ok) ? "Erneut senden" : "Angebot senden"}
-          </button>
+          {!isOpen(scheduledMail) && (
+            <button type="button" id={OPEN_MAIL_ID} className="btn" onClick={() => open("angebot")}>
+              {mails.some((m) => m.ok) ? "Erneut senden" : "Angebot senden"}
+            </button>
+          )}
           {canRemind && (
-            <button type="button" id="mail-nachfassen" className="btn" onClick={() => open("nachfassen")}>
+            <button type="button" id={OPEN_REMINDER_ID} className="btn" onClick={() => open("nachfassen")}>
               Nachfassen
             </button>
           )}

@@ -7,4 +7,5 @@ export {
   type AbrufAusloeser,
   type AbrufBezug,
   type AbrufErgebnis,
+  type AbrufKonto,
 } from "../../../lib/abrufprotokoll.ts";

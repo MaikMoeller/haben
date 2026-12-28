@@ -149,7 +149,9 @@ describe.skipIf(!testDatabaseUrl)("Kostenstellen des Markenprofils in Rechnungen
     await rechnungen.cancelInvoice(actor, alt.id, "2026-09-06");
     await stammdaten.markenprofilAendern(actor, studio, profil(kostStudio, null));
     const neu = await schluss();
-    await expect(rechnungen.finalizeInvoice(actor, neu.id, kleinunternehmerStand)).rejects.toThrow(`denselben Kostenstellen zu wie in ${alt.number}`);
+    await expect(rechnungen.finalizeInvoice(actor, neu.id, kleinunternehmerStand)).rejects.toThrow(
+      `denselben Kostenstellen und Erlöskonten zu wie in ${alt.number}`,
+    );
   });
 
   it("die Rechnungsliste nennt das Profil, auch festgeschrieben und am Storno; eine Korrektur bekommt keine neue Vorgabe", async () => {

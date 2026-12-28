@@ -63,13 +63,20 @@ export async function bucheStorno(tx: Tx, p: Abrechnung, stornoTag: string): Pro
   });
 }
 
-/** Je Abrechnung, ob sie gebucht ist; für festgeschriebene ohne Buchung bietet die Seite „Buchen“ an */
-export async function gebuchteAbrechnungen(ids: string[], q: Db | Tx = db): Promise<Set<string>> {
+/** Je Abrechnung, ob sie gebucht ist (auf Wunsch nur im genannten Kontenrahmen); ohne Buchung bietet die Seite „Buchen“ an */
+export async function gebuchteAbrechnungen(ids: string[], q: Db | Tx = db, kontenrahmen?: Kontenrahmen): Promise<Set<string>> {
   if (ids.length === 0) return new Set();
   const rows = await q
     .select({ id: schema.journalEntries.sourceId })
     .from(schema.journalEntries)
-    .where(and(eq(schema.journalEntries.sourceType, "lohn"), inArray(schema.journalEntries.sourceId, ids), isNull(schema.journalEntries.reversesId)));
+    .where(
+      and(
+        eq(schema.journalEntries.sourceType, "lohn"),
+        inArray(schema.journalEntries.sourceId, ids),
+        isNull(schema.journalEntries.reversesId),
+        kontenrahmen && eq(schema.journalEntries.kontenrahmen, kontenrahmen),
+      ),
+    );
   return new Set(rows.map((r) => r.id));
 }
 

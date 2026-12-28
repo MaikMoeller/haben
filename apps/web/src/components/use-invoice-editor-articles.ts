@@ -1,6 +1,7 @@
 import { parseEuro } from "@haben/core";
 import { useServerFn } from "@tanstack/react-start";
-import { emptyLine, insertCatalogLine, lineWithArticle, type LineState, type ParsedLine } from "../lib/editor-lines.ts";
+import { insertCatalogLine, lineWithArticle } from "../lib/artikel-position.ts";
+import { emptyLine, type LineState, type ParsedLine } from "../lib/editor-lines.ts";
 import { artikelAusPosition, ohneVorgaben } from "../lib/pflichtfelder-editor.ts";
 import { saveArticle } from "../server/functions/articles.ts";
 import type { ArticleOption } from "./ArticleCombobox.tsx";

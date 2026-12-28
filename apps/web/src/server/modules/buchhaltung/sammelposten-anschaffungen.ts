@@ -2,7 +2,7 @@ import { wertgrenzenIssues } from "@haben/core";
 import { asc, between } from "drizzle-orm";
 import { db, schema, type Db, type Tx } from "../../db/index.ts";
 import { loadCompany, wirtschaftsjahrDerFirma } from "../stammdaten/index.ts";
-import { nettoNachMinderung } from "./asset-wertgrenzen.ts";
+import { firstYearNet, withAdditions } from "./asset-nachtrag.ts";
 import type { Asset } from "./assets.ts";
 import { iabHerabsetzungen } from "./iab.ts";
 
@@ -16,18 +16,20 @@ export async function sammelpostenAnschaffungen(year: number, q: Db | Tx = db): 
   const company = await loadCompany(q);
   const { von, bis } = wirtschaftsjahrDerFirma(company, year);
   const a = schema.assets;
-  const angeschafft = await q
+  const rows = await q
     .select()
     .from(a)
     .where(between(a.acquisitionDate, von, bis))
     .orderBy(asc(a.acquisitionDate), asc(a.name), asc(a.id));
-  const imJahr = angeschafft.filter((asset) => (!asset.openingDate || asset.openingDate <= bis) && !(asset.disposalDate && asset.disposalDate <= bis));
+  const imJahr = (await withAdditions(q, rows)).filter(
+    (asset) => (!asset.openingDate || asset.openingDate <= bis) && !(asset.disposalDate && asset.disposalDate <= bis),
+  );
   if (!imJahr.some((asset) => asset.method === "sammelposten")) return [];
   const minderungen = await iabHerabsetzungen(
     imJahr.map((asset) => asset.id),
     q,
   );
-  const nettoFuer = nettoNachMinderung(q, company);
+  const nettoFuer = firstYearNet(q, company);
   const passt = async (asset: Asset) => {
     if (asset.method === "sammelposten") return true;
     const kosten = asset.cost - (minderungen.get(asset.id) ?? 0);

@@ -9,8 +9,10 @@ const state = vi.hoisted(() => ({
   ausgeblendet: [] as string[],
 }));
 vi.mock("../../server/functions/backup.ts", () => ({}));
+vi.mock("../../server/functions/bank-dauerbelege.ts", () => ({}));
 vi.mock("../../server/functions/invoices.ts", () => ({}));
 vi.mock("../../server/functions/vat.ts", () => ({}));
+vi.mock("../../server/functions/zahlungserinnerung.ts", () => ({}));
 vi.mock("../../server/functions/liquiditaet.ts", () => ({}));
 vi.mock("../../server/functions/quotes.ts", () => ({}));
 vi.mock("../../server/functions/uebersicht.ts", () => ({}));
@@ -54,14 +56,18 @@ function fixture() {
     current: null,
     recent: [],
     certificate: null,
+    erinnerungen: { bereit: 0, nichtGesendet: 0, angehalten: 0 },
     companyIssues: [],
     companyName: "Musterfirma",
     mode: "simuliert",
     ustIdUngueltig: [] as { contactId: string; kontakt: string; nummer: string; meldung: string }[],
     fristenUeberfaellig: [] as { id: string; titel: string; datum: string; link: string }[],
+    /** Offene Kündigungstage der nächsten 30 Tage (getOverview, #4050) */
+    vertragsfristen: [] as { titel: string; datum: string; detail: string; link: string }[],
     /** Offene Belege für die Aufgabe „N Belege zu prüfen“ (getOverview) */
     belegeOffen: 0,
     angebote: [],
+    dauerbelegPreise: null,
     invoices: {
       openTotal: 0,
       openCount: 0,
@@ -71,6 +77,7 @@ function fixture() {
       bank: [],
       payables: { total: 0, count: 0, overdueCount: 0, nextDue: null },
       revenuePreviousMonth: 0,
+      failedMails: [],
     },
     backup: { failed: [], overdue: false, state: "ok" },
     karten: KARTEN_AB_WERK,

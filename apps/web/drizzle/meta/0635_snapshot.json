@@ -1,5 +1,5 @@
 {
-  "id": "d301e1ad-2dc6-4e13-bcfa-da770167eaf6",
+  "id": "cf5f3c46-7734-4265-bd5c-c8ffc0b360f6",
   "prevId": "156d243f-a176-4254-962b-1280d14ce90e",
   "version": "7",
   "dialect": "postgresql",
@@ -7014,6 +7014,13 @@
         },
         "funktion": {
           "name": "funktion",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "''"
+        },
+        "abteilung": {
+          "name": "abteilung",
           "type": "text",
           "primaryKey": false,
           "notNull": true,
@@ -27790,12 +27797,6 @@
           "type": "date",
           "primaryKey": false,
           "notNull": true
-        },
-        "covered_to": {
-          "name": "covered_to",
-          "type": "date",
-          "primaryKey": false,
-          "notNull": false
         },
         "last_sync_at": {
           "name": "last_sync_at",

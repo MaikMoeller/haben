@@ -5,6 +5,7 @@ import {
   type ContactHistoryEntry,
   type ContactYearTotal,
   type InvoiceDocumentType,
+  type OffeneRate,
 } from "@haben/core";
 import type { LegacySource } from "../../db/schema.ts";
 import { legacyVouchersForContact } from "./kontakt-altbestand.ts";
@@ -30,6 +31,8 @@ export type ContactHistoryRow = ContactHistoryEntry &
           settledOn: string | null;
           cancelledBy: string | null;
           correctsNumber: string | null;
+          /** Ratenzahlung (#4065); null ohne */
+          raten: { stand: OffeneRate[] } | null;
         };
       }
     | { kind: "beleg"; filename: string; category: string | null; splitCount: number; cancelledOn: string | null }
@@ -102,6 +105,7 @@ export async function contactHistory(
         settledOn: i.settledOn,
         cancelledBy: i.cancelledBy,
         correctsNumber: i.correctsNumber,
+        raten: i.raten && { stand: i.raten.stand },
       },
     }));
   const purchases: ContactHistoryRow[] = documents.map((d) => ({

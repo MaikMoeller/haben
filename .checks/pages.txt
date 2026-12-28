@@ -24,8 +24,6 @@ apps/web/e2e/barrierefreiheit.spec.ts /angebote/$id open
 apps/web/e2e/barrierefreiheit.spec.ts /anlagen/$id open
 apps/web/e2e/barrierefreiheit.spec.ts /anlagen/fahrzeuge/$id Laden, Handybreite und axe prüft belege-steuern-bank.spec.ts am erfassten Fahrzeug
 apps/web/e2e/barrierefreiheit.spec.ts /archiv/beleg/$id open
-apps/web/e2e/barrierefreiheit.spec.ts /kontakte/$id open
-apps/web/e2e/barrierefreiheit.spec.ts /rechnungen/$id open
 apps/web/e2e/barrierefreiheit.spec.ts /rechnungen/mahnwesen/$id open
 apps/web/e2e/barrierefreiheit.spec.ts /rechnungen/wiederkehrend/$id open
 apps/web/e2e/barrierefreiheit.spec.ts /auftragsbestaetigungen/$id axe prüft rechnungen-angebote.spec.ts an der Auftragsbestätigung mit Lieferschein

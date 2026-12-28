@@ -12,6 +12,8 @@ type Gespeichert = NonNullable<Detail["document"]["asset"]>;
 
 export interface AnlageAngabe {
   key: number;
+  /** Vorhandene Anlage, deren Kosten die Positionen erhöhen (#3938); null = ein neues Anlagegut */
+  assetId: string | null;
   name: string;
   kind: AssetKind;
   method: AssetMethod;
@@ -27,6 +29,7 @@ export interface AnlagenStand {
 
 const ausGespeichert = (asset: Gespeichert | null, key: number): AnlageAngabe => ({
   key,
+  assetId: asset?.assetId ?? null,
   name: asset?.name ?? "",
   kind: asset?.kind ?? "edv",
   method: asset?.method ?? "digital",
@@ -69,13 +72,16 @@ export function jePositionEineAnlage(anlagen: readonly AnlageAngabe[], positione
   const neu = new Map(
     gefuellt(positionen)
       .filter((p) => p.category === "anlage")
-      .map((p, i) => [p.key, { ...anlageWie(erste, p, erste.key + i), ...(i === 0 && erste.name.trim() ? { name: erste.name } : {}) }] as const),
+      .map(
+        (p, i) =>
+          [p.key, { ...anlageWie(erste, p, erste.key + i), ...(i === 0 && erste.name.trim() ? { name: erste.name, assetId: erste.assetId } : {}) }] as const,
+      ),
   );
   if (neu.size === 0) return { anlagen: [...anlagen], positionen: [...positionen] };
   return { anlagen: [...neu.values()], positionen: positionen.map((p) => ({ ...p, anlage: neu.get(p.key)?.key ?? p.anlage })) };
 }
 
-const anlageWie = (vorlage: AnlageAngabe, p: PositionState, key: number): AnlageAngabe => ({ ...vorlage, key, name: p.description.trim() });
+const anlageWie = (vorlage: AnlageAngabe, p: PositionState, key: number): AnlageAngabe => ({ ...vorlage, key, assetId: null, name: p.description.trim() });
 
 /** Weiteres Anlagegut für eine Position, mit den Angaben ihres bisherigen */
 export function neueAnlageFuer(anlagen: readonly AnlageAngabe[], positionen: readonly PositionState[], positionKey: number): AnlagenStand {
@@ -104,6 +110,7 @@ export function anlagenFuerSpeichern(anlagen: readonly AnlageAngabe[], positione
     kind: a.kind,
     method: a.method,
     usefulLifeMonths: usesUsefulLife(a.method) ? parseUsefulLifeMonths(a.years) : null,
+    ...(a.assetId ? { assetId: a.assetId } : {}),
   }));
   const nummern = new Map(
     mehrere ? positionen.filter((p) => p.category === "anlage").map((p) => [p.key, anlagen.indexOf(anlageDerPosition(p, anlagen)!) + 1] as const) : [],

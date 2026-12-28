@@ -9,19 +9,23 @@ const MAX_OUTPUT = 20 * 1024 * 1024;
 
 export type PdfToText = (pdf: Uint8Array) => Promise<TextLine[] | null>;
 
+export const pdfTextLines: PdfToText = async (pdf) => (await pdfTextMitSeitenzahl(pdf)).zeilen;
+
 /**
  * Spaltenweise wie früher pdftotext: Anschrift und Infoblock können auf gleicher Höhe stehen, und in einer
  * Bezugszeichenzeile steht die Beschriftung über ihrem Wert, nicht neben dem Wert der Nachbarspalte.
  */
-export const pdfTextLines: PdfToText = async (pdf) => {
+export async function pdfTextMitSeitenzahl(pdf: Uint8Array) {
+  // Die Seitenzahl bleibt auch ohne lesbare Textebene für den GiroCode nutzbar.
+  const ergebnis: { seiten: number; zeilen: TextLine[] | null } = { seiten: 0, zeilen: null };
   try {
-    return await mitPdf(pdf, TIMEOUT_MS, async (reader, source, signal) => {
-      const pageCount = await reader.pageCount(source, { signal });
+    ergebnis.zeilen = await mitPdf(pdf, TIMEOUT_MS, async (reader, source, signal) => {
+      ergebnis.seiten = await reader.pageCount(source, { signal });
       const lines: TextLine[] = [];
       // let: Textmenge schon beim Lesen begrenzen.
       let bytes = 0;
       // let: Seiten nacheinander lesen, damit nach einem Abbruch keine weiteren Aufträge warten.
-      for (let page = 1; page <= Math.min(pageCount, MAX_PAGES); page++) {
+      for (let page = 1; page <= Math.min(ergebnis.seiten, MAX_PAGES); page++) {
         const data = await reader.pageText(source, page, { signal });
         // Ohne vollständige Angaben könnten Gegenhinweise auf den Empfänger fehlen.
         if (data.truncated) return null;
@@ -42,6 +46,6 @@ export const pdfTextLines: PdfToText = async (pdf) => {
     });
   } catch {
     // Die Erkennung ist optional. Auch bei einem Lesefehler bleibt der Upload möglich.
-    return null;
   }
-};
+  return ergebnis;
+}

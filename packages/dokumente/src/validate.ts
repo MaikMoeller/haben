@@ -63,7 +63,7 @@ export function validateForFormat(doc: InvoiceDocument): string[] {
     ...treatmentIssues(
       doc.taxTreatment ?? "regulaer",
       {
-        rates: doc.lines.map((l) => l.taxRate),
+        rates: doc.lines.filter((l) => !l.kaution).map((l) => l.taxRate),
         sellerUstId: seller.ustId,
         buyerUstId: buyer.ustId,
         buyerCountry: buyer.land,

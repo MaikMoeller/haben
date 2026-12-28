@@ -88,7 +88,7 @@ async function vorsteuerStammdaten(q: Db | Tx, company: Company) {
 }
 
 /** Netto der Anlage am Beleg wie beim Buchen (anlagenIssues): bei mehreren Anlagen ihre Positionen, sonst der Beleg */
-async function belegNetto(q: Db | Tx, documentId: string, assetNumber: number): Promise<Cents> {
+export async function belegNetto(q: Db | Tx, documentId: string, assetNumber: number): Promise<Cents> {
   const d = schema.documents;
   const [doc] = await q.select({ net: d.net, weitere: d.furtherAssets }).from(d).where(eq(d.id, documentId));
   // Eine Abrechnung hat höchstens eine Anlage (abrechnungKontierung), dort zählt also der Beleg

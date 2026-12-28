@@ -12,6 +12,7 @@ const SRC = resolve(import.meta.dirname, "..");
 const EDITOREN = [
   "routes/_app/rechnungen/$id.tsx",
   "routes/_app/rechnungen/neu.tsx",
+  "routes/_app/rechnungen/gutschrift.tsx",
   "routes/_app/angebote/$id.tsx",
   "routes/_app/angebote/neu.tsx",
   "routes/_app/rechnungen/mahnwesen/$id.tsx",

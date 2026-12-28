@@ -295,6 +295,7 @@ function BezugZeile({ bezug }: { bezug: AbrufBezug }) {
       </li>
     );
   }
+  if (bezug.art === "konto_offen") return <li>{bezug.kontoName} · nicht abgerufen</li>;
   const zeitraum = protokollZeitraum(bezug.von, bezug.bis);
   return (
     <li>

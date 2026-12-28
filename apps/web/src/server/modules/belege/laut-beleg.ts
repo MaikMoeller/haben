@@ -2,7 +2,7 @@ import { inCents, type BasisPoints, type Cents } from "@haben/core";
 import { z } from "zod";
 
 /*
- * Was die Auslesung (KI, ZUGFeRD, XRechnung) als Werte „laut Beleg“ gelesen hat (#1975): das Gesamt und die Steuer je Satz,
+ * Was die Auslesung (KI, GiroCode, ZUGFeRD, XRechnung) als Werte „laut Beleg“ gelesen hat (#1975): das Gesamt und die Steuer je Satz,
  * in Belegwährung. Haben hält sie in `documents.extraction` fest, damit das Formular ein Feld markiert, solange darin noch
  * der ausgelesene Wert steht, auch nach dem Speichern. Nur Zahlen, keine Rohdaten; eine neue Auslesung ersetzt sie.
  */

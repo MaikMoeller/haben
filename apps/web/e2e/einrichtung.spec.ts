@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { expect, type Locator, type Page, type Route, test } from "@playwright/test";
 import { strToU8, zipSync } from "fflate";
 import { testClient } from "../src/server/test-db-client.ts";
-import { USER } from "./daten.ts";
+import { day, USER } from "./daten.ts";
 import { databaseUrlFuer } from "./durchlaeufe.ts";
 import { durchlaufSeite, SETUP_CODE } from "./einrichtung.ts";
 import { abgearbeitet, gehe } from "./warten.ts";
@@ -770,4 +770,64 @@ test("Neue Instanz übernimmt die Einstellungsdatei einer anderen, danach gibt e
   await expect(page.getByRole("link", { name: /Nordwerk Übernahme GmbH/ })).toBeVisible();
   await gehe(page, "/einstellungen?bereich=export");
   await expect(page.getByRole("region", { name: "Einstellungen übernehmen" })).toHaveCount(0);
+});
+
+test("Neue GmbH: Stammkapital erst nach der Rückfrage buchen, Einzahlung in der Bank bestätigen, Eröffnungsbilanz als PDF (#4172)", async () => {
+  await gehe(page, "/einrichtung");
+  await antworten(frage("Wie bist du selbständig?"), "GmbH");
+  const stammkapital = page.getByLabel("Stammkapital (€)");
+  // Wer umzieht, wird nicht gefragt
+  await antworten(frage(/neu an/), /wechsle/);
+  await expect(stammkapital).toHaveCount(0);
+  await antworten(frage(/neu an/), /fange neu an/);
+  await stammkapital.fill("10.000");
+  await page.getByLabel("Gründungstag").fill(day(-20).split("-").reverse().join("."));
+  await page.getByRole("button", { name: "Weiter" }).click();
+  await expect(stammkapital).toBeFocused();
+  await expect(stammkapital).toHaveAccessibleDescription(/^Eine GmbH hat mindestens 25\.000 € Stammkapital\./);
+  await stammkapital.fill("25.000");
+  await page.getByRole("button", { name: "Weiter" }).click();
+  await page.getByRole("button", { name: "Weiter" }).click();
+  await page.getByRole("button", { name: "Fertig" }).click();
+  const dialog = page.getByRole("dialog", { name: "Stammkapital buchen?" });
+  await expect(dialog).toContainText("Gezeichnetes Kapital");
+  await expect(dialog).toContainText("25.000,00");
+  await dialog.getByRole("button", { name: "Buchen" }).click();
+  await expect(page.locator(".banner", { hasText: "Stammkapital gebucht." })).toBeFocused();
+  await page.getByRole("link", { name: "Weiter" }).click();
+  await page.waitForURL("**/einstellungen?bereich=bereiche");
+
+  // Jetzt gibt es eine Buchung: Beim erneuten Durchgehen fragt Haben nicht mehr
+  await gehe(page, "/einrichtung");
+  await antworten(frage(/neu an/), /fange neu an/);
+  await expect(stammkapital).toHaveCount(0);
+
+  const sql = testClient(databaseUrlFuer("einrichtung"), { max: 1 });
+  try {
+    // Ohne Firmennamen sagt die Karte, was fehlt, statt einen Knopf zu zeigen, der scheitert
+    await sql`update company set name = ''`;
+    await gehe(page, `/abschluss/${day(-20).slice(0, 4)}`);
+    await expect(page.getByText("Der Name der Gesellschaft fehlt.")).toBeVisible();
+    await expect(page.getByRole("link", { name: "Eröffnungsbilanz als PDF herunterladen" })).toHaveCount(0);
+    await sql`update company set name = 'Nordlicht GmbH', ort = 'Bremen'`;
+    const [konto] = await sql`insert into bank_accounts (name, iban, purpose) values ('Gründungskonto', 'DE12120300001234567890', 'geschaeft') returning id`;
+    const [abruf] = await sql`insert into bank_imports (bank_account_id, filename, sha256, format, added, skipped)
+      values (${konto!.id}, 'umsatz.csv', ${"4172".padStart(64, "0")}, 'swan', 1, 0) returning id`;
+    await sql`insert into bank_transactions (bank_account_id, import_id, booking_date, amount, counterparty_name, counterparty_iban, purpose, dedup_hash)
+      values (${konto!.id}, ${abruf!.id}, ${day(-15)}, 2500000, 'Erika Musterfrau', 'DE02120300000000202051', 'Stammeinlage', 'gruendung')`;
+    await gehe(page, "/bank");
+    await page.getByRole("button", { name: "Bestätigen: Erika Musterfrau, Einlage auf das Stammkapital", exact: true }).click();
+    await expect(page.getByText("Ein Umsatz bestätigt und gebucht.")).toBeVisible();
+    const [saldo] = await sql`select sum(debit - credit)::int as offen from journal_lines where account in ('0730', '3510')`;
+    expect(saldo!.offen).toBe(0);
+  } finally {
+    await sql.end();
+  }
+
+  await gehe(page, `/abschluss/${day(-20).slice(0, 4)}`);
+  const link = page.getByRole("link", { name: "Eröffnungsbilanz als PDF herunterladen" });
+  await expect(link).toBeVisible();
+  const antwort = await page.request.get((await link.getAttribute("href"))!);
+  expect(antwort.status()).toBe(200);
+  expect(antwort.headers()["content-type"]).toContain("application/pdf");
 });

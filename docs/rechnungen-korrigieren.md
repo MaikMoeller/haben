@@ -18,7 +18,7 @@ Im Abschnitt **Korrigieren**:
 | Zweck | Hebt die Rechnung vollständig auf. | Mindert den Betrag. |
 | Ergebnis | Stornorechnung mit umgekehrten Vorzeichen, sofort festgeschrieben und gebucht. Festgeschriebene Korrekturen der Rechnung bekommen je ein eigenes Storno. Das Storno einer Schlussrechnung oder Anzahlungsanforderung bei GmbH und UG bucht nichts ([Abschlags- und Schlussrechnung](rechnungen.md#abschlags--und-schlussrechnung)). | Entwurf mit umgekehrten Vorzeichen, den du auf die Minderung kürzt. Die Abzüge einer Schlussrechnung bleiben auf der ursprünglichen Rechnung. |
 | Bestätigung | Im Dialog **Stornieren**. | Festschreiben wie bei einer Rechnung. |
-| Bedingung | – | Der Betrag bleibt negativ. Die Korrekturen zusammen dürfen eine unbezahlte Rechnung nicht ganz aufheben, dafür nimmst du das Storno. Bei einer Schlussrechnung darfst du eine Korrektur über den gesamten Rest festschreiben. Ist ein Teil [ausgebucht](#ausbuchen), mindern Korrekturen die Rechnung höchstens bis auf diesen Teil. Für mehr hebst du zuerst die Ausbuchung auf. |
+| Bedingung | – | Der Betrag bleibt negativ. Die Korrekturen zusammen dürfen eine unbezahlte Rechnung nicht ganz aufheben, dafür nimmst du das Storno. Bei einer Schlussrechnung darfst du eine Korrektur über den gesamten Rest festschreiben. Ist ein Teil [ausgebucht](#ausbuchen), mindern Korrekturen die Rechnung höchstens bis auf diesen Teil. Für mehr hebst du zuerst die Ausbuchung auf. Nicht bei einer Rechnung mit [Kaution](rechnungen.md#kaution). |
 
 **Rechnungskorrektur anlegen** übernimmt alle Leistungen mit umgekehrten Vorzeichen. Möchtest du nur einzelne Leistungen mindern, öffne den Pfeil daneben und wähle **Positionen auswählen**. Markiere die betroffenen Leistungen und klicke auf **Entwurf anlegen**. Menge und Preis kannst du im Entwurf ändern.
 
@@ -28,9 +28,9 @@ Bei einer **Schlussrechnung** findest du unter dem Pfeil auch **Gesamten Restbet
 
 Für den gesonderten Ausweis von Arbeitskosten wähle einzelne Positionen. Bei der Restkorrektur trennst und markierst du die Arbeitskosten selbst im Entwurf.
 
-Bei Kostenstellen auf der Schlussrechnung oder einer festgeschriebenen Korrektur wähle **Positionen auswählen**. Der Entwurf übernimmt die Zuordnungen der ausgewählten Leistungen. Prüfe die Restbeträge und Kostenstellen im Entwurf.
+Bei Kostenstellen oder eigenen Erlöskonten auf der Schlussrechnung oder einer festgeschriebenen Korrektur wähle **Positionen auswählen**. Der Entwurf übernimmt die Zuordnungen der ausgewählten Leistungen. Prüfe die Restbeträge und Zuordnungen im Entwurf.
 
-Unter den Summen siehst du, wie viel nach diesem Entwurf brutto bleibt. Weder netto noch brutto darf der Rechnungsbetrag unter null fallen. Ist der Rest bereits null, ein Teil ausgebucht oder sind Kostenstellen zugeordnet, zeigt Haben am Pfeil, warum du den gesamten Rest nicht übernehmen kannst.
+Unter den Summen siehst du, wie viel nach diesem Entwurf brutto bleibt. Weder netto noch brutto darf der Rechnungsbetrag unter null fallen. Ist der Rest bereits null, ein Teil ausgebucht oder sind Kostenstellen oder eigene Erlöskonten zugeordnet, zeigt Haben am Pfeil, warum du den gesamten Rest nicht übernehmen kannst.
 
 Weist Haben auf einen älteren Entwurf mit übernommenen Abschlägen hin, bleiben diese beim Speichern erhalten. Für eine Teilkorrektur legst du am besten von der Schlussrechnung aus eine neue Korrektur an.
 
@@ -59,7 +59,7 @@ Ein Storno nimmt jeden Beleg genau mit den Beträgen zurück, die auf ihm stehen
 
 ### Rechnung für dieselbe Leistung austauschen
 
-Ändert sich nur der Beleg, nicht die Leistung oder das Entgelt, stornierst du die Rechnung und wählst auf ihrer Seite **Ersatzrechnung erstellen**. Kunde, Leistungszeitraum, Währung, Steuerbehandlung und Beträge je Steuersatz müssen gleich bleiben, bei einer Rechnung zur Auftragsbestätigung oder aus Lieferscheinen auch deren Positionen und Mengen. Bei zugeordneten Positionen prüft Haben die Erlöse auch je Steuersatz und Kombination aus KOST1 und KOST2. Eine Entgeltänderung ist eine Rechnungskorrektur.
+Ändert sich nur der Beleg, nicht die Leistung oder das Entgelt, stornierst du die Rechnung und wählst auf ihrer Seite **Ersatzrechnung erstellen**. Kunde, Leistungszeitraum, Währung, Steuerbehandlung, Beträge je Steuersatz und [Kaution](rechnungen.md#kaution) müssen gleich bleiben, bei einer Rechnung zur Auftragsbestätigung oder aus Lieferscheinen auch deren Positionen und Mengen. Bei zugeordneten Positionen prüft Haben die Erlöse auch je Steuersatz und Kombination aus KOST1, KOST2 und [eigenem Erlöskonto](buchhaltung.md#eigene-erlöskonten). Eine Entgeltänderung ist eine Rechnungskorrektur.
 
 Ist auf dem Storno schon etwas erstattet oder verrechnet, lehnt Haben den Austausch ab, ebenso wenn die Leistung seit dem Storno über die [Auftragsbestätigung](angebote.md#ersatzrechnung-zur-auftragsbestätigung) oder aus einem [Lieferschein](angebote.md#rechnung-aus-lieferscheinen) neu berechnet ist oder ihr Lieferschein nicht mehr gilt.
 
@@ -85,11 +85,13 @@ Ist eine festgeschriebene Rechnung noch offen, steht auf ihrer Seite **Rest ausb
 | --- | --- | ---: | ---: |
 | 8730 Gewährte Skonti bzw. 2400 Forderungsverluste | 4730 bzw. 6930 | netto | |
 | Umsatzsteuer (bei Ist: nicht fällig) | | Steuer | |
+| 1732 Erhaltene Kautionen | 3550 Erhaltene Kautionen | Kaution anteilig | |
 | 1400 Forderungen | 1200 Forderungen | | brutto |
 
 - Bei Soll mindert die Ausbuchung die Voranmeldung des Monats, in dem du ausbuchst; bei Ist zählt ohnehin nur, was bezahlt wurde.
 - Ausbuchungen stehen unter **Ausbuchungen** und lassen sich dort aufheben. Eine Ausbuchung zusammen mit einer Zahlung im Bankabgleich hebst du dort mit der Zuordnung auf, eine mit einer Bareinnahme mit deren Storno im Kassenbuch.
 - Zahlt der Kunde später doch, hebst du die Ausbuchung auf und ordnest die Zahlung zu. Haben bucht die Aufhebung am Tag, an dem du sie vornimmst; bei Soll ist die Steuer im Monat des Zahlungseingangs zu berichtigen (§ 17 Abs. 2 Nr. 1 Satz 2 UStG). Hebe die Ausbuchung deshalb im Monat der Zahlung auf.
+- Mit [Kaution](rechnungen.md#kaution) gibt es kein Skonto; ein Forderungsausfall mindert Leistung und Kaution anteilig.
 - Stornorechnungen lassen sich nicht ausbuchen.
 - Hat sich der ausbuchbare Betrag inzwischen geändert, etwa in einem zweiten Tab, lehnt Haben **Ausbuchen** ab und nennt den neuen.
 
@@ -101,9 +103,11 @@ Eine erstattete Korrektur zählt dabei nicht mit, wenn sie einen Steuersatz hat,
 
 Bei Ist steht die Teilzahlung in der Voranmeldung noch nach der vollen Rechnung aufgeteilt. Das gleicht erst die nächste Zahlung nach der Verrechnung aus: Verrechne die Korrektur also, bevor du die Restzahlung zuordnest. Buchst du den ganzen Rest aus, bleibt es bei der alten Aufteilung.
 
-**Korrektur erstattet, bei Ist:** Buche Skonto oder Forderungsausfall vor der Restzahlung oder zusammen mit ihr, im Bankabgleich mit **Rest … als Skonto** oder **Rest … als Forderungsausfall**. Eine einzeln gebuchte Zahlung teilt Haben nach der vollen Rechnung auf. Eine Ausbuchung danach berichtigt das nicht, und der Abgleich im Journal nennt es nicht. Ist es schon passiert, hebst du beide auf und buchst sie zusammen neu ([So hebst du auf und buchst neu](#verrechnen-ohne-zahlung)). Nimmt die Korrektur die Position einer [Kostenstelle](buchhaltung.md#kostenstellen) ganz zurück, buche die Ausbuchung vor der Zahlung: Im gemeinsamen Schritt bleibt dieser Kostenstelle noch ein Teil davon.
+**Korrektur erstattet, bei Ist:** Buche Skonto oder Forderungsausfall vor der Restzahlung oder zusammen mit ihr, im Bankabgleich mit **Rest … als Skonto** oder **Rest … als Forderungsausfall**. Eine einzeln gebuchte Zahlung verteilt Haben nach der vollen Rechnung auf Steuersätze und [Kostenstellen](buchhaltung.md#kostenstellen). Eine Ausbuchung danach berichtigt das nicht, und der Abgleich im Journal nennt es nicht. Ist es schon passiert, hebst du beide auf und buchst sie zusammen neu ([So hebst du auf und buchst neu](#verrechnen-ohne-zahlung)).
 
 Ältere Versionen haben eine Ausbuchung nach einer Korrektur oft falsch auf die Steuersätze verteilt, vor allem nach einer Teilzahlung, einer Erstattung oder mit einem neuen Steuersatz der Korrektur. Haben ändert sie nicht von selbst. Der [Abgleich im Journal](buchhaltung.md#abgleich-im-journal) nennt sie als „(Ausbuchung nach der Korrektur): Entgelt zu …“. Bei Ist meldet erst die nächste Zahlung die Umsatzsteuer falsch; danach nennt er stattdessen die Zahlungen des Jahres als „(Zahlung nach der Ausbuchung): Entgelt zu …“. Zum Berichtigen hebst du die Ausbuchung und alle Zahlungen danach auf und buchst sie in derselben Reihenfolge neu ([So hebst du auf und buchst neu](#verrechnen-ohne-zahlung)).
+
+Ältere Versionen haben Skonto und Forderungsausfall nach einer erstatteten Korrektur, bei Ist auch die Zahlung dazu, falsch auf die [Kostenstellen](buchhaltung.md#kostenstellen) verteilt, wenn die Korrektur die Position einer Kostenstelle ganz oder teilweise zurückgenommen oder umgehängt hat. Der Abgleich nennt das nicht. Zum Berichtigen hebst du die Ausbuchung auf, bei Ist auch die Zahlung, und buchst neu, bei Ist beides in einem Schritt ([So hebst du auf und buchst neu](#verrechnen-ohne-zahlung)).
 
 ## Verrechnen ohne Zahlung
 
@@ -122,7 +126,7 @@ Gebucht wird je Seite eine Buchung über das Verrechnungskonto, das danach auf n
 
 Die Verrechnung trägt keine eigene Umsatzsteuer: Die Minderung hängt an der Korrektur (§ 17 Abs. 1 UStG). Hast du bei Soll vorher Skonto oder einen Forderungsausfall ausgebucht, verteilt Haben dessen Umsatzsteuer mit der Verrechnung neu auf die verbliebenen Steuersätze: am Tag der Ausbuchung, in einem abgeschlossenen Jahr am Tag der Verrechnung. Das alte Jahr nennt der Abgleich dann weiter (siehe unten); verrechne deshalb möglichst vor dem Jahresabschluss.
 
-In der EÜR ist die Verrechnung kein Zufluss (§ 11 EStG), bei Soll kann sie dort nach einem Skonto oder Forderungsausfall aber [Netto und Umsatzsteuer berichtigen](auswertungen.md#korrektur-und-skonto-zu-einer-rechnung); in offenen Posten und Mahnwesen zählt sie wie eine Zahlung. Aufgehoben wird im selben Abschnitt mit Datum und Grund, gebucht am Tag der Aufhebung.
+In der EÜR ist die Verrechnung kein Zufluss (§ 11 EStG), bei Soll kann sie dort aber [Netto und Umsatzsteuer berichtigen](auswertungen.md#korrektur-und-skonto-zu-einer-rechnung); in offenen Posten und Mahnwesen zählt sie wie eine Zahlung. Ändert die Korrektur die Kostenstelle eines Umsatzes, wechselt er in der EÜR mit der Verrechnung [die Kostenstelle](buchhaltung.md#kostenstellen). Aufgehoben wird im selben Abschnitt mit Datum und Grund, gebucht am Tag der Aufhebung.
 
 **Zahlung nach der Verrechnung:** Haben teilt sie nach den Steuersätzen auf, die nach der Korrektur gelten, auch nach einem Satz, den erst die Korrektur einführt. Beispiel bei Ist: Rechnung über 1.000,00 € und 100,00 € netto zu 19 %, die Korrektur stellt die zweite Position auf 7 % um. Die Restzahlung von 1.297,00 € meldet 1.000,00 € zu 19 % und 100,00 € zu 7 % (§ 13 Abs. 1 Nr. 1 Buchst. b, § 14c Abs. 1 Satz 2 mit § 17 Abs. 1 UStG, UStAE 14c.1 Abs. 5).
 

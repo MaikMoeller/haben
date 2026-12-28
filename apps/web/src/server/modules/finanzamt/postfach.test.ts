@@ -53,6 +53,8 @@ describe.skipIf(!testDatabaseUrl)("ELSTER-Postfach (Postgres)", () => {
               veranlagungszeitraum: "2024",
               steuernummer: "9198011310010",
               bescheiddatum: "2025-06-30",
+              unterfallart: "10",
+              aenderungsdokument: "false",
               anhaenge: [{ dateibezeichnung: "Bescheid ESt", dateityp: "application/pdf", referenzId: "R1", groesse: 5 }],
             },
             {
@@ -95,6 +97,11 @@ describe.skipIf(!testDatabaseUrl)("ELSTER-Postfach (Postgres)", () => {
       ]),
     );
     const bescheid = docs.find((d) => d.datenart === "DivaBescheidESt")!;
+    // Metadaten wie geliefert; die Mitteilung bringt keine mit
+    expect(await sql`select referenz_id, unterfallart, aenderungsdokument from postfach_documents order by referenz_id`).toEqual([
+      { referenz_id: "R1", unterfallart: "10", aenderungsdokument: "false" },
+      { referenz_id: "R2", unterfallart: null, aenderungsdokument: null },
+    ]);
     const file = await postfach.postfachDocumentFile(bescheid.id);
     expect(Buffer.from(await storage.loadFile(file!.sha256)).toString()).toBe("%PDF-1.4 Bescheid");
     expect(await postfach.pendingConfirmations(true)).toEqual([]);

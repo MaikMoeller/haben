@@ -220,7 +220,8 @@ describe.skipIf(!testDatabaseUrl)("Anhänge an wiederkehrenden Rechnungen (Postg
 
   it("stellt jemand die Vorlage während des Laufs auf einen anderen Kunden um, bekommt der alte dessen Anhang nicht", async () => {
     await smtp();
-    await template({ name: "A läuft zuerst", mode: "festschreiben", sendByMail: true });
+    // Anderes Zahlungsziel: sonst kämen beide auf eine Rechnung (#2462)
+    await template({ name: "A läuft zuerst", mode: "festschreiben", sendByMail: true, paymentTermDays: 30 });
     const { id } = await template({ name: "B wird umgestellt" });
     const newCustomer = await customer("Südhof GmbH", "post@suedhof.example");
     whileSending = async () => {
@@ -233,6 +234,46 @@ describe.skipIf(!testDatabaseUrl)("Anhänge an wiederkehrenden Rechnungen (Postg
     expect((await customers()).map((r) => r.contactId)).toEqual([newCustomer]);
     expect(await onInvoices(id)).toEqual([["2026-09-30", ["Nachweis Südhof.pdf"]]]);
     expect(await onTemplate(id)).toEqual([]);
+  });
+
+  it("stellt jemand die mit zusammengefasste Vorlage während des Versands um, bleibt sein nächster Termin (#2462)", async () => {
+    await smtp();
+    const input = { mode: "festschreiben" as const, sendByMail: true };
+    await template({ name: "A", ...input });
+    const { id } = await template({ name: "B", ...input });
+    whileSending = () => recurring.updateRecurring(actor, id, templateInput({ name: "B", ...input, nextDate: "2027-03-31" }));
+    expect(await recurring.runDueRecurring("2026-09-30", kleinunternehmerStand)).toMatchObject({ created: 1, mailed: 1, errors: [] });
+    expect((await recurring.getRecurring(id))!.recurring).toMatchObject({ active: true, nextDate: "2027-03-31" });
+  });
+
+  it("speichert jemand die mit zusammengefasste Vorlage mit neuem Abstand, gilt er schon für den nächsten Termin (#2462)", async () => {
+    await smtp();
+    const input = { mode: "festschreiben" as const, sendByMail: true };
+    await template({ name: "A", ...input });
+    const { id } = await template({ name: "B", ...input });
+    whileSending = () => recurring.updateRecurring(actor, id, templateInput({ name: "B", ...input, recurrence: "P3M" }));
+    expect(await recurring.runDueRecurring("2026-09-30", kleinunternehmerStand)).toMatchObject({ created: 1, mailed: 1, errors: [] });
+    expect((await recurring.getRecurring(id))!.recurring).toMatchObject({ active: true, nextDate: "2026-12-30" });
+  });
+
+  it("verlängert jemand die mit ihrer letzten Rechnung zusammengefasste Vorlage während des Versands, bleibt sie aktiv (#2462)", async () => {
+    await smtp();
+    const input = { mode: "festschreiben" as const, sendByMail: true };
+    await template({ name: "A", ...input });
+    const { id } = await template({ name: "B", ...input, endDate: "2026-09-30" });
+    whileSending = () => recurring.updateRecurring(actor, id, templateInput({ name: "B", ...input, nextDate: "2026-10-30" }));
+    expect(await recurring.runDueRecurring("2026-09-30", kleinunternehmerStand)).toMatchObject({ created: 1, mailed: 1, errors: [] });
+    expect((await recurring.getRecurring(id))!.recurring).toMatchObject({ active: true, nextDate: "2026-10-30" });
+  });
+
+  it("pausiert jemand die mit zusammengefasste Vorlage während des Versands, bleibt sie pausiert (#2462)", async () => {
+    await smtp();
+    const input = { mode: "festschreiben" as const, sendByMail: true };
+    await template({ name: "A", ...input });
+    const { id } = await template({ name: "B", ...input });
+    whileSending = () => recurring.updateRecurring(actor, id, templateInput({ name: "B", ...input, active: false }));
+    expect(await recurring.runDueRecurring("2026-09-30", kleinunternehmerStand)).toMatchObject({ created: 1, mailed: 1, errors: [] });
+    expect((await recurring.getRecurring(id))!.recurring).toMatchObject({ active: false, nextDate: "2026-10-30" });
   });
 
   it("speichert jemand die Vorlage zwischen zwei nachgeholten Terminen, bleibt der Hinweis auf die nicht gesendete Rechnung stehen", async () => {
@@ -332,8 +373,8 @@ describe.skipIf(!testDatabaseUrl)("Anhänge an wiederkehrenden Rechnungen (Postg
     await once(id, "Nachweis Oktober");
     const saved = (await recurring.getRecurring(id))!.recurring;
     const input = recurring.invoiceForDate(saved, "2026-09-30", "de", [], null);
-    // Den Termin gibt es schon, der eindeutige Index lehnt ab
-    await expect(templates.createRecurringDraft(actor, saved, "2026-09-30", input)).rejects.toThrow();
+    // Den Termin gibt es schon, es entsteht nichts
+    await expect(templates.createRecurringDraft(actor, [{ vorlage: saved, rechnung: input }], "2026-09-30")).resolves.toBeNull();
     expect(await onTemplate(id)).toEqual([["Nachweis Oktober.pdf", true]]);
     expect(await onInvoices(id)).toEqual([["2026-09-30", []]]);
   });

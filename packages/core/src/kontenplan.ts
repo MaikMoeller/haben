@@ -67,6 +67,8 @@ export const ACCOUNTS = {
     verbindlichkeiten: "1600",
     /** DATEV SKR03 2026, Art.-Nr. 11174, S. 10: Anzahlungen ohne AM-Funktion; Umsatzsteuer wird separat gebucht. */
     erhalteneAnzahlungen: "1710",
+    /** Kaution eines Kunden (#1664): DATEV SKR03 2026, Art.-Nr. 11174, 1732 „Erhaltene Kautionen“ (sonstige Verbindlichkeiten, ohne AM-Funktion) */
+    erhalteneKautionen: "1732",
     /**
      * Verrechnungskonto für zwei Belege ohne Zahlung (#274, #786): DATEV-Kontenrahmen 2026, SKR03 1590 „Durchlaufende
      * Posten“ (sonstige Vermögensgegenstände oder sonstige Verbindlichkeiten). Je Verrechnung bucht jede Belegseite ihren
@@ -158,6 +160,8 @@ export const ACCOUNTS = {
     verbindlichkeiten: "3300",
     /** DATEV SKR04 2026, Art.-Nr. 11175, S. 11: Anzahlungen ohne AM-Funktion; Umsatzsteuer wird separat gebucht. */
     erhalteneAnzahlungen: "3250",
+    /** Wie SKR03 1732; DATEV SKR04 2026, Art.-Nr. 11175, 3550 „Erhaltene Kautionen“ */
+    erhalteneKautionen: "3550",
     /** Verrechnungskonto wie SKR03 1590; DATEV-Kontenrahmen 2026, SKR04 1370 „Durchlaufende Posten“ */
     verrechnung: "1370",
     privateinlagen: "2180",

@@ -5,13 +5,13 @@ export const compact = (value: string) => value.toLowerCase().replace(/[^a-z0-9]
 
 const STOP_WORDS = new Set(["gmbh", "ag", "ug", "kg", "ohg", "mbh", "co", "und", "der", "die", "das", "ek", "se", "ltd", "inc"]);
 
-/** Wörter eines Namens ab drei Buchstaben, ohne Rechtsformen und Füllwörter */
-export function words(value: string): Set<string> {
+/** Wörter eines Namens, sonst ab drei Buchstaben, ohne Rechtsformen und Füllwörter */
+export function words(value: string, mindestens = 3): Set<string> {
   return new Set(
     value
       .toLowerCase()
       .split(/[^a-zäöüß0-9]+/)
-      .filter((w) => w.length > 2 && !STOP_WORDS.has(w)),
+      .filter((w) => w.length >= mindestens && !STOP_WORDS.has(w)),
   );
 }
 

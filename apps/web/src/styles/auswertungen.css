@@ -366,10 +366,10 @@
   /* Wird es eng, weichen dem Titel erst die Art, dann die Aktion. Breite null statt `display: none`, weil die Zeilen der
      Abschnitte über alle fünf Spalten gehen */
   @container (max-width: 1000px) {
-    .fristen-table :is(thead, tbody) :is(th, td):nth-child(3) { width: 0; padding-inline: 0; overflow: hidden; }
+    .fristen-table:not(.fristen-vertraege) :is(thead, tbody) :is(th, td):nth-child(3) { width: 0; padding-inline: 0; overflow: hidden; }
   }
   @container (max-width: 680px) {
-    .fristen-table :is(thead, tbody) :is(th, td):nth-child(4) { width: 0; padding-inline: 0; overflow: hidden; }
+    .fristen-table:not(.fristen-vertraege) :is(thead, tbody) :is(th, td):nth-child(4) { width: 0; padding-inline: 0; overflow: hidden; }
   }
 }
 /* Am Handy je Frist drei Zeilen: Datum und Status, Titel, Art und Aktion, ohne wiederholte Beschriftungen */

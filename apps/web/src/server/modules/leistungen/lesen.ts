@@ -1,6 +1,7 @@
 import type { Discount } from "@haben/core";
 import { and, asc, count, desc, eq, gte, ilike, isNull, lte, or, sql } from "drizzle-orm";
 import { db, schema } from "../../db/index.ts";
+import { onValidInvoice } from "../rechnungen/index.ts";
 import { loadCompany } from "../stammdaten/index.ts";
 import { articleHourPrice, contactPriceMode, hourDiscount } from "./artikel.ts";
 
@@ -30,11 +31,8 @@ export interface ServiceEntry {
   invoiceStatus: "draft" | "final" | null;
 }
 
-/** Rechnungen, die durch eine festgeschriebene Stornorechnung aufgehoben sind (wie bei der Abrechnung von Angeboten) */
-const cancelledInvoices = sql`select corrects_id from invoices where kind = 'storno' and status = 'final' and corrects_id is not null`;
-
 /** Der Eintrag steht auf einer Rechnung, die gilt: Entwurf oder festgeschrieben und nicht storniert */
-export const onActiveInvoice = sql<boolean>`(${schema.serviceEntries.invoiceId} is not null and ${schema.serviceEntries.invoiceId} not in (${cancelledInvoices}))`;
+export const onActiveInvoice = onValidInvoice(schema.serviceEntries.invoiceId);
 
 const columns = {
   articleId: schema.serviceEntries.articleId,

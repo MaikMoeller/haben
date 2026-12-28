@@ -1,4 +1,4 @@
-import { RECHTSFORMEN, type Rechtsform, regelbesteuerungAbNach, type VatFrequency } from "@haben/core";
+import { type Bargruendung, RECHTSFORMEN, type Rechtsform, regelbesteuerungAbNach, type VatFrequency } from "@haben/core";
 import { antwortNachAusblendung, BEREICHE, type BereichId } from "./bereiche.ts";
 import { formatDate } from "./format.ts";
 
@@ -34,6 +34,8 @@ export interface Antworten {
   kontenrahmen: "SKR03" | "SKR04" | null;
   /** true = nutze ich, false = ausblenden; fehlt = weiß ich noch nicht (bleibt sichtbar) */
   bereiche: Partial<Record<BereichId, boolean>>;
+  /** Nur neu gegründete GmbH und UG ohne Buchung (#4172): Stammkapital zum Gründungstag buchen, nach der Rückfrage */
+  gruendung?: Bargruendung & { tag: string };
 }
 
 /** Was die Antworten in den Firmendaten und beim Voranmeldungszeitraum festlegen */

@@ -3,10 +3,11 @@ export { KursFehltError, StatementParseError } from "./errors.ts";
 export { apiBetragInCent, parseGermanAmount, parseDotAmount, parseDate } from "./text.ts";
 export { decodeText } from "./decode.ts";
 export { parseStatement, detectStatementFormat } from "./parse.ts";
+export { GEFILTERTER_EXPORT } from "./ing.ts";
 export { readAmazonSettlementHead, type AmazonSettlementHead, type KursSuche } from "./amazon.ts";
 export { transactionHash, withDedupHashes } from "./dedup.ts";
 export { findDuplicateCandidates } from "./duplicate-candidates.ts";
-export { checkBalanceContinuity } from "./continuity.ts";
+export { checkBalanceContinuity, type Importzeitraum, lueckenlosBis, nenntBeginn } from "./continuity.ts";
 export {
   parseDatevBuchungsstapel,
   isDatevFile,
@@ -20,6 +21,7 @@ export {
 export { datevSachkontenSalden, datevSalden, hasOpeningBalances, type DatevSaldenBooking, type DatevSaldo } from "./datev-salden.ts";
 export { datevSteuerHinweise } from "./datev-steuer.ts";
 export { buildDatevBuchungsstapel, DATEV_AUTOMATIC_ACCOUNTS, splitEntry, type DatevExportEntry } from "./datev-export.ts";
+export { datevSteuerstapel } from "./datev-export-steuer.ts";
 export { aufSammelkreditor, type PersonenkontoBezug, personenkontenEinsetzen } from "./datev-personenkonten.ts";
 export type { DatevHeader, DatevBooking, DatevStack, DatevYearSums } from "./datev.ts";
 export { isDatevStammdaten, parseDatevStammdaten, type DatevGpRow, type DatevStammdatenResult } from "./datev-stammdaten.ts";

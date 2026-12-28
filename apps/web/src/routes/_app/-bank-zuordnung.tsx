@@ -6,9 +6,9 @@ import { GebuehrWahl, zuordnenText } from "../../components/BankGebuehr.tsx";
 import { BuchungsVorschlag } from "../../components/BuchungsVorschlag.tsx";
 import { DarlehenFelder } from "../../components/DarlehenFelder.tsx";
 import { UeberzahlungFelder } from "../../components/UeberzahlungFelder.tsx";
+import { DauerbelegPreisHinweis } from "../../components/DauerbelegPreisHinweis.tsx";
 import { DauerbelegVorschlaege } from "../../components/DauerbelegVorschlaege.tsx";
 import { Field } from "../../components/Field.tsx";
-import { GbrPartnerSelect } from "../../components/GbrPartnerSelect.tsx";
 import { KlaerungHinweis } from "../../components/ImportKonflikt.tsx";
 import { DirektKategorieFelder, kategorieAngabe } from "../../components/KategorieFelder.tsx";
 import { LastschriftVorschlag } from "../../components/LastschriftVorschlag.tsx";
@@ -18,10 +18,11 @@ import { PrivatKennzeichnen, PrivatUmsatz } from "../../components/BankPrivat.ts
 import { SteuerFelder } from "../../components/SteuerFelder.tsx";
 import { StorePayoutBox } from "../../components/StorePayoutBox.tsx";
 import { VerrechnungAnzeige } from "../../components/Verrechnung.tsx";
+import { ZahlerIbanAngebot } from "../../components/ZahlerIbanAngebot.tsx";
 import { ZuordnungAufheben } from "../../components/ZuordnungAufheben.tsx";
 import { type Detail, korrekturText, zuAufhebendeZuordnung } from "./-bank-daten.ts";
 import { Aufteilen } from "./-bank-aufteilen.tsx";
-import { BuchungsartWahl, KandidatWahl } from "./-bank-zuordnung-wahl.tsx";
+import { BuchungsartWahl, Gesellschafter, KandidatWahl } from "./-bank-zuordnung-wahl.tsx";
 import { istStorno, useVonHandAktionen } from "./-bank-von-hand.tsx";
 import { buchungstag, ReassignmentField } from "./-bank-wiederzuordnung.tsx";
 import { FreieGegenbuchungKarte } from "./-bank-zuordnung-gegenbuchung.tsx";
@@ -134,7 +135,7 @@ function NaechsterKnopf({ onClick }: { onClick: () => void }) {
   );
 }
 
-/** Was zum Umsatz schon gilt: Zuordnungen, Auszahlung des Shops, Privat, Verrechnung, Klärung und Meldungen */
+/** Was zum Umsatz schon gilt: Zuordnungen, Auszahlung des Shops, Privat, Verrechnung, anderer Betrag als im Dauerbeleg, Klärung und Meldungen */
 function Stand({ z }: { z: Zuordnung }) {
   const { detail, tx, busy, run, aufrufe, gesellschaft } = z;
   const { allocations } = detail;
@@ -153,6 +154,7 @@ function Stand({ z }: { z: Zuordnung }) {
         onNotiz={(id, note) => run(() => aufrufe.saveNoteFn({ data: { id, note } }))}
         onAufheben={(a) => z.setReversing(zuAufhebendeZuordnung(a, allocations, gesellschaft, tx.bookingDate, z.gemeldeteMonate))}
       />
+      <ZahlerIbanAngebot key={`zahler-${tx.id}`} transactionId={tx.id} zahler={detail.zahlerIban} />
       {detail.storePayout && tx.open === tx.amount && (
         <StorePayoutBox
           key={tx.id}
@@ -172,6 +174,7 @@ function Stand({ z }: { z: Zuordnung }) {
         busy={busy}
         onReverse={istStorno(detail) ? undefined : (id) => void run(() => aufrufe.reverseNeutralizationFn({ data: id }))}
       />
+      <DauerbelegPreisHinweis preise={detail.dauerbelegPreise} />
       <KlaerungHinweis klaerung={detail.klaerung} />
       <NoticeBanner notice={z.notice} />
       <ZuordnungAufheben
@@ -250,14 +253,6 @@ function Vorschlaege({ z, punkte, mitKnopf }: { z: Zuordnung; punkte: ActionMenu
       )}
       {z.detail.freieGegenbuchungen.length > 0 && <FreieGegenbuchungKarte key={tx.id} z={z} />}
     </>
-  );
-}
-
-function Gesellschafter({ z }: { z: Zuordnung }) {
-  return (
-    z.partnerWahl && (
-      <GbrPartnerSelect partners={z.partnerWahl} value={z.wahl.partnerNumber} onChange={z.wahl.setPartnerNumber} error={z.error("partnerNumber")} />
-    )
   );
 }
 

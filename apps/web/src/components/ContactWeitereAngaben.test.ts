@@ -301,3 +301,27 @@ describe("Vermerk zur E-Rechnung am Lieferanten (#4058)", () => {
     expect(eingaben()).not.toHaveProperty("eInvoiceExemption");
   });
 });
+
+describe("Schalter für vorbereitete Zahlungserinnerungen (#4064)", () => {
+  it("steht nur bei Kunden, ab Werk aus, und eingeschaltet in der Überschrift", () => {
+    expect(render(true)).toContain('<input type="hidden" name="paymentReminders" value="nein"/>');
+    const html = render(true, { initial: { ...initial, paymentReminders: true } });
+    expect(html).toContain('<input type="hidden" name="paymentReminders" value="ja"/>');
+    expect(html).toMatch(/<summary>.*Zahlungserinnerungen vorbereiten.*<\/summary>/);
+    expect(render(true, { initial: { ...initial, isCustomer: false, isSupplier: true, paymentReminders: true } })).not.toContain("Zahlungserinnerungen");
+    // Der zugeklappte Bereich nennt das Feld
+    expect(kontaktWeitereKurz({ ...leer, erinnerungen: false })).toMatch(/Rechnungsformat, Zahlungserinnerungen$/);
+  });
+
+  it("das Formular schickt ein und aus, und ohne das Feld nichts", () => {
+    const eingaben = (wert?: string) => {
+      const form = new FormData();
+      form.set("isCustomer", "on");
+      if (wert !== undefined) form.set("paymentReminders", wert);
+      return kontaktEingaben(form, false, [], []);
+    };
+    expect(eingaben("ja")).toMatchObject({ paymentReminders: true });
+    expect(eingaben("nein")).toMatchObject({ paymentReminders: false });
+    expect(eingaben()).not.toHaveProperty("paymentReminders");
+  });
+});

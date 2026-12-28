@@ -29,6 +29,7 @@ import { BelegFeld, bewegungMitBeleg } from "./-kasse-beleg.tsx";
 import { kindHint, type Mode } from "./-kasse-hinweis.ts";
 import { KassenListe } from "./-kasse-liste.tsx";
 import { NotizFeld } from "./-kasse-notiz.tsx";
+import { LetzteZaehlung, Zaehlungen } from "./-kasse-zaehlungen.tsx";
 import { createCashEntryFn, createCashIncomeFn, createCashInvoiceEntryFn, getCashBook } from "../../server/functions/cash.ts";
 import { GbrPartnerSelect } from "../../components/GbrPartnerSelect.tsx";
 import { Field } from "../../components/Field.tsx";
@@ -40,6 +41,7 @@ import { kasseDateiAdresse, kasseWahl, kasseZeitraumFelder, type KasseWahl } fro
 import { menueGruppe } from "../../lib/menue-gruppe.ts";
 import { DatumFeld } from "../../components/DatumFeld.tsx";
 import { nachPruefung } from "../../lib/felder-pruefen.ts";
+import styles from "../../styles/kasse.css?url";
 
 export const Route = createFileRoute("/_app/kasse")({
   validateSearch: z.object({
@@ -49,7 +51,7 @@ export const Route = createFileRoute("/_app/kasse")({
   }),
   loaderDeps: ({ search }) => ({ jahr: search.jahr, zeitraum: search.zeitraum }),
   loader: ({ deps, context }) => getCashBook({ data: kasseWahl(deps, context.wirtschaftsjahrBeginn).zeitraum }),
-  head: () => ({ meta: [{ title: tabTitel("Kasse") }] }),
+  head: () => ({ meta: [{ title: tabTitel("Kasse") }], links: [{ rel: "stylesheet", href: styles }] }),
   component: CashPage,
 });
 
@@ -121,6 +123,7 @@ function CashPage() {
           <div className="kpi-label">Bestand heute</div>
           <div className="kpi-value">{formatEuro(data.current)}</div>
           <UngebuchteBelege {...data.unbookedDocuments} />
+          <LetzteZaehlung zaehlung={data.latestCount} />
         </div>
         <div className="card">
           <div className="kpi-label">Bestand {zeitraum}</div>
@@ -144,6 +147,7 @@ function CashPage() {
         <CashForm data={data} onNotice={setNotice} />
         <NoticeBanner notice={notice} />
         <KassenListe data={data} onNotice={setNotice} />
+        <Zaehlungen zaehlungen={data.counts} />
       </div>
     </>
   );
@@ -201,7 +205,7 @@ function CashForm({ data, onNotice }: { data: Data; onNotice: (n: Notice) => voi
   const date = eigenesDatum ?? [data.zeitraum.bis, data.today].sort()[0]!;
   // Stand am Ende des Monats der Bareinnahme, wie ihn der Server prüft; nach dem Ende von § 19 gilt er für Monate davor weiter
   const kleinunternehmer = kleinunternehmerImMonat(data.kleinunternehmer, date || data.today);
-  const steuer = bareinnahmeWahl(gewaehlt, kleinunternehmer);
+  const steuer = bareinnahmeWahl(gewaehlt, kleinunternehmer, data.mitSphaeren);
   /** Neu aufbauen nach dem Buchen: Die bar kassierte Rechnung ist danach womöglich nicht mehr offen */
   const [round, setRound] = useState(0);
 
@@ -288,16 +292,17 @@ function CashForm({ data, onNotice }: { data: Data; onNotice: (n: Notice) => voi
             preselected={rechnung}
             date={date}
             kleinunternehmer={kleinunternehmer}
+            mitSphaeren={data.mitSphaeren}
             extraKostenstellen={kostenstellen}
           />
         ) : (
           <Field label="Betrag (€)">{(control) => <input {...control} name="amount" inputMode="decimal" placeholder="0,00" required />}</Field>
         )}
         {data.gbrPartners && (kind === "einlage" || kind === "entnahme") && <GbrPartnerSelect partners={data.gbrPartners} />}
-        {kind === "einnahme" && <BareinnahmeFelder kleinunternehmer={kleinunternehmer} value={steuer} onChange={setSteuer} />}
+        {kind === "einnahme" && <BareinnahmeFelder kleinunternehmer={kleinunternehmer} mitSphaeren={data.mitSphaeren} value={steuer} onChange={setSteuer} />}
         {kind === "einnahme" && kostenstellen}
         <p id={hintId} className="small muted" style={{ margin: 0, gridColumn: "1 / -1" }}>
-          {kindHint(kind, data.rechtsform)}
+          {kindHint(kind, data.rechtsform, steuer.behandlung)}
         </p>
         <NotizFeld kind={kind} rechtsform={data.rechtsform} key={kind === "einnahme" ? "notiz" : "text"} />
         {kind !== "einnahme" && kind !== "rechnung" && <BelegFeld key={`beleg-${round}`} />}

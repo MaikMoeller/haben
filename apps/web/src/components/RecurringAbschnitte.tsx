@@ -4,6 +4,7 @@ import { Accordion, useAbschnitteHalten } from "./Accordion.tsx";
 import { ArbeitskostenField } from "./ArbeitskostenField.tsx";
 import { Field } from "./Field.tsx";
 import type { EuFrage } from "../lib/eu-kunde.ts";
+import { laufzeitKurz } from "../lib/vertragslaufzeit.ts";
 import { type Aufklappen, EinklappAbschnitt } from "./firma/EinklappAbschnitt.tsx";
 import { FORMAT_KURZ, steuerKurz, zahlungKurz } from "./invoice-editor-abschnitte.ts";
 import { type AttachmentRow, InvoiceAttachments } from "./InvoiceAttachments.tsx";
@@ -13,13 +14,14 @@ import { PaymentMethodField, PaymentTermField } from "./PaymentMethodFields.tsx"
 import { PropertyRetentionField } from "./PropertyRetentionField.tsx";
 import type { FormState, TeilProps } from "./RecurringFormParts.tsx";
 import { Select } from "./Select.tsx";
+import { LAUFZEIT_FELDER, LAUFZEIT_TITEL, VertragslaufzeitFelder } from "./VertragslaufzeitFelder.tsx";
 
 // Karte unter den Positionen der Serie (DESIGN.md, Beleg-Editoren): was eine Vorgabe hat, eingeklappt, das Gesetzte hinter dem
 // Titel, in der Folge des Blatts wie im Rechnungseditor. Danach, was am Termin geschieht, und an der gespeicherten Vorlage die
 // Anhänge der Rechnungen. Offen oder zu hält RecurringForm
 // (useAbschnitte), damit ein Fehler an einem Feld darin den Abschnitt aufklappt.
 
-export type RecurringAbschnitt = "zahlung" | "steuer" | "format" | "termin" | "anhaenge" | "anhaengeNaechste";
+export type RecurringAbschnitt = "zahlung" | "steuer" | "format" | "termin" | "laufzeit" | "anhaenge" | "anhaengeNaechste";
 
 /** Anker-IDs der Überschriften; über sie findet der Fokus den Abschnitt eines Felds mit Fehler */
 export const RECURRING_ABSCHNITT_ID: Record<RecurringAbschnitt, string> = {
@@ -27,6 +29,7 @@ export const RECURRING_ABSCHNITT_ID: Record<RecurringAbschnitt, string> = {
   steuer: "serie-steuer",
   format: "serie-format",
   termin: "serie-termin",
+  laufzeit: "serie-laufzeit",
   anhaenge: "serie-anhaenge",
   anhaengeNaechste: "serie-anhaenge-naechste",
 };
@@ -37,6 +40,7 @@ export const RECURRING_FELDER: Record<RecurringAbschnitt, RegExp> = {
   steuer: /^(tax|taxTreatment|taxDetails|exemption\w*|propertyRetention|arbeitskosten\w*)$/,
   format: /^format$/,
   termin: /^(mode|sendByMail|active)$/,
+  laufzeit: LAUFZEIT_FELDER,
   // Die Anhänge haben kein Feld im Formular: Sie sind mit der Auswahl gespeichert, ihre Fehler stehen bei ihnen
   anhaenge: /^$/,
   anhaengeNaechste: /^$/,
@@ -157,6 +161,9 @@ export function RecurringAbschnitte(
           </Field>
         </Raster>
         <VorlageAktiv checked={v.active} onChange={(active) => set({ active })} />
+      </EinklappAbschnitt>
+      <EinklappAbschnitt titel={LAUFZEIT_TITEL} kurz={laufzeitKurz(v.laufzeit)} ebene={2} {...abschnitt("laufzeit")}>
+        <VertragslaufzeitFelder value={v.laufzeit} onChange={(laufzeit) => set({ laufzeit })} error={error} />
       </EinklappAbschnitt>
       {props.anhaenge && (
         <>

@@ -65,6 +65,8 @@ export interface InvoiceTotals {
   net: Cents;
   tax: Cents;
   gross: Cents;
+  /** Kaution (#1664): steckt nur in gross, gross = net + tax + kaution; fehlt ohne Kaution */
+  kaution?: Cents;
   /** Je Steuersatz, absteigend nach Satz */
   taxes: TaxBreakdown[];
 }
@@ -103,6 +105,8 @@ type CalculationLine = { quantity: Millis; unitPrice: Cents; taxRate: BasisPoint
   discount?: Discount | null | undefined;
   /** Abzugsposition einer Schlussrechnung: vom Gesamtrabatt ausgenommen */
   deductionOf?: string | null | undefined;
+  /** Kaution (kaution.ts): zählt nur zum Gesamtbetrag */
+  kaution?: boolean | null | undefined;
 };
 
 /**
@@ -115,8 +119,10 @@ type CalculationLine = { quantity: Millis; unitPrice: Cents; taxRate: BasisPoint
  * der Endpreis auf den Cent (9,80 € statt 9,79 € oder 9,81 €). Das Netto vor dem Gesamtrabatt wird auf die Zeilen verteilt,
  * damit ihre Summe abzüglich des Rabatts exakt die Bemessungsgrundlage ergibt (BR-CO-10, BR-S-08); den Rundungsrest trägt
  * die betragsmäßig größte Zeile des Satzes. Negierte Zeilen (Storno) ergeben exakt negierte Werte.
+ * Eine Kaution kommt erst danach zum Gesamtbetrag dazu.
  */
 export function computeInvoice(lines: CalculationLine[], priceMode: PriceMode = "netto", discount: Discount | null = null): InvoiceCalculation {
+  if (lines.some((line) => line.kaution)) return mitKaution(lines, priceMode, discount);
   const amounts = lines.map((line) => discountedLineAmount(line));
   const sums = new Map<BasisPoints, Cents>();
   lines.forEach((line, i) => {
@@ -154,6 +160,29 @@ export function computeInvoice(lines: CalculationLine[], priceMode: PriceMode = 
   return { totals: { net, tax, gross: net + tax, taxes }, lineNets, lineAmounts: amounts, allowances };
 }
 
+/** Die Leistungen wie ohne Kaution gerechnet, dazu die Kaution im Gesamtbetrag */
+function mitKaution(lines: CalculationLine[], priceMode: PriceMode, discount: Discount | null): InvoiceCalculation {
+  const leistungen = computeInvoice(
+    lines.filter((line) => !line.kaution),
+    priceMode,
+    discount,
+  );
+  const naechste = { net: leistungen.lineNets.values(), amount: leistungen.lineAmounts.values() };
+  const betraege = lines.map((line) => {
+    const betrag = discountedLineAmount(line);
+    return line.kaution ? { net: betrag, amount: betrag } : { net: naechste.net.next().value!, amount: naechste.amount.next().value! };
+  });
+  const kaution = lines.reduce((sum, line, i) => (line.kaution ? sum + betraege[i]!.net : sum), 0);
+  return {
+    totals: { ...leistungen.totals, ...bruttoMitKaution(leistungen.totals, kaution) },
+    lineNets: betraege.map(({ net }) => net),
+    lineAmounts: betraege.map(({ amount }) => amount),
+    allowances: leistungen.allowances,
+  };
+}
+
+const bruttoMitKaution = ({ net, tax }: { net: Cents; tax: Cents }, kaution: Cents) => ({ gross: net + tax + kaution, ...(kaution === 0 ? {} : { kaution }) });
+
 export function computeInvoiceTotals(lines: CalculationLine[], priceMode: PriceMode = "netto", discount: Discount | null = null): InvoiceTotals {
   return computeInvoice(lines, priceMode, discount).totals;
 }
@@ -164,8 +193,8 @@ export function convertPrice(unitPrice: Cents, taxRate: BasisPoints, from: Price
   return to === "brutto" ? unitPrice + taxOf(unitPrice, taxRate) : unitPrice - taxIncluded(unitPrice, taxRate);
 }
 
-/** Summen aus den gespeicherten Beträgen je Steuersatz */
-export function totalsFromTaxes(rows: TaxBreakdown[]): InvoiceTotals {
+/** Summen aus den gespeicherten Beträgen je Steuersatz und der Kaution der Rechnung */
+export function totalsFromTaxes(rows: TaxBreakdown[], kaution: Cents = 0): InvoiceTotals {
   const taxes = [...rows]
     .sort((a, b) => b.rate - a.rate)
     .map(({ rate, base, tax, vorsteuerAnteil }) => ({
@@ -176,7 +205,7 @@ export function totalsFromTaxes(rows: TaxBreakdown[]): InvoiceTotals {
     }));
   const net = taxes.reduce((sum, t) => sum + t.base, 0);
   const tax = taxes.reduce((sum, t) => sum + t.tax, 0);
-  return { net, tax, gross: net + tax, taxes };
+  return { net, tax, ...bruttoMitKaution({ net, tax }, kaution), taxes };
 }
 
 /** "152" → 152000, "0,5" → 500, "1.500" → 1500000; null, wenn keine Menge ("1.5" ist mehrdeutig) */

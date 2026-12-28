@@ -105,14 +105,19 @@ export function InvoiceEditorDialogs({ editor }: { editor: InvoiceEditorModel })
   );
 }
 
-/** Rückfragen des Servers beim Festschreiben einer Rechnung; jede gibt weiter, was davor schon bestätigt wurde */
+/**
+ * Rückfragen des Servers beim Festschreiben einer Rechnung; jede gibt weiter, was davor schon bestätigt wurde, und beim
+ * Schließen den Fokus an „Festschreiben“ zurück (#4135)
+ */
 function Rueckfragen({ editor }: { editor: InvoiceEditorModel }) {
-  const { euSchwellenfrage, finalizeSaved, nullsatzfrage, run, setEuSchwellenfrage, setNullsatzfrage, setUmsatzwarnung, umsatzwarnung } = editor;
+  const { euSchwellenfrage, festschreibenRef, finalizeSaved, nullsatzfrage, run, setEuSchwellenfrage, setNullsatzfrage, setUmsatzwarnung, umsatzwarnung } =
+    editor;
   return (
     <>
       {nullsatzfrage && (
         <NullsatzDialog
           netto={nullsatzfrage.netto}
+          fokusDanach={festschreibenRef}
           onClose={() => setNullsatzfrage(null)}
           onConfirm={() => void run(() => finalizeSaved(nullsatzfrage.id, nullsatzfrage.version, { ...nullsatzfrage.bestaetigt, nullsatz: true }))}
         />
@@ -121,6 +126,7 @@ function Rueckfragen({ editor }: { editor: InvoiceEditorModel }) {
         <UmsatzgrenzeDialog
           warnung={umsatzwarnung}
           action="festschreiben"
+          fokusDanach={festschreibenRef}
           onClose={() => setUmsatzwarnung(null)}
           onConfirm={() => void run(() => finalizeSaved(umsatzwarnung.id, umsatzwarnung.version, { ...umsatzwarnung.bestaetigt, umsatzgrenze: umsatzwarnung }))}
         >
@@ -131,6 +137,7 @@ function Rueckfragen({ editor }: { editor: InvoiceEditorModel }) {
         <EuSchwelleDialog
           jahr={euSchwellenfrage.jahr}
           stand={euSchwellenfrage.stand}
+          fokusDanach={festschreibenRef}
           onClose={() => setEuSchwellenfrage(null)}
           onConfirm={() =>
             void run(() => finalizeSaved(euSchwellenfrage.id, euSchwellenfrage.version, { ...euSchwellenfrage.bestaetigt, euSchwelle: euSchwellenfrage.stand }))

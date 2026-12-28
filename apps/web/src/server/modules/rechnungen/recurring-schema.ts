@@ -1,6 +1,7 @@
 import { BELEG_POSITIONEN_MAX } from "../../../lib/belegpositionsgrenze.ts";
 import { INVOICE_RECURRENCE_PATTERN, isRecurringCalendarDate, PAYMENT_METHODS, PRICE_MODES, SERVICE_PERIOD_KEYS, TAX_TREATMENT_KEYS } from "@haben/core";
 import { z } from "zod";
+import { vertragslaufzeitSchema } from "../../../lib/vertragslaufzeit-eingabe.ts";
 import { arbeitsanteilIssues, draftLineSchema, invoiceDraftLineSchema } from "./draft-line.ts";
 import { outgoingTaxDetailsSchema } from "./tax-details.ts";
 
@@ -51,12 +52,14 @@ export const recurringInputSchema = z.object({
   letterheadProfileId: z.uuid().nullable().default(null),
   /** Ansprechpartner des Kunden auf den Rechnungen (#3465); null = keiner. Die REST-API setzt ihn nicht */
   contactPersonId: z.uuid().nullable().default(null),
+  /** Laufzeit und Kündigung des Vertrags (#4050); fehlt = unverändert. Die REST-API setzt sie nicht */
+  laufzeit: vertragslaufzeitSchema.optional(),
 });
 
 export type RecurringInput = z.input<typeof recurringInputSchema>;
 
 export const recurringPatchSchema = recurringInputSchema
-  .omit({ active: true, mode: true, sendByMail: true, groupedNumbering: true, letterheadProfileId: true, contactPersonId: true })
+  .omit({ active: true, mode: true, sendByMail: true, groupedNumbering: true, letterheadProfileId: true, contactPersonId: true, laufzeit: true })
   .extend({
     // Wie bisher: die REST-API hat keine Kostenzuordnungen an Positionen.
     lines: recurringLines(draftLineSchema),

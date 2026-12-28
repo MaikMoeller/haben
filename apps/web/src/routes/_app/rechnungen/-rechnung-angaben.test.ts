@@ -12,7 +12,7 @@ vi.mock("../../../components/Ledger.tsx", () => ({ BuchungLinks: leer }));
 
 const { RechnungAngaben } = await import("./-rechnung-angaben.tsx");
 
-function angaben(abziehbar: boolean) {
+function angaben(abziehbar: boolean, lines: object[] = []) {
   const invoice = {
     id: "a1",
     kind: "rechnung",
@@ -28,7 +28,7 @@ function angaben(abziehbar: boolean) {
     format: "zugferd",
     taxTreatment: "regulaer",
   };
-  const data = { invoice, corrects: null, correctedBy: [], buchungen: [], deducts: [], deductedIn: [], abziehbar };
+  const data = { invoice, lines, corrects: null, correctedBy: [], buchungen: [], deducts: [], deductedIn: [], abziehbar };
   return renderToStaticMarkup(createElement(RechnungAngaben, { data, cancelled: undefined } as unknown as Parameters<typeof RechnungAngaben>[0]));
 }
 
@@ -38,5 +38,18 @@ describe("Schlussrechnung an der Abschlagsrechnung", () => {
   });
   it("wird nach voller Rücknahme nicht mehr angeboten", () => {
     expect(angaben(false)).not.toContain("Schlussrechnung erstellen");
+  });
+});
+
+describe("Kaution in den Angaben (#1664)", () => {
+  const text = (lines: object[]) =>
+    angaben(true, lines)
+      .replace(/<[^>]+>/g, " ")
+      .replace(/[\u00a0\u202f]/g, " ");
+  it("steht als eigener Betrag zwischen Umsatzsteuer und Brutto", () => {
+    expect(text([{ net: 100_000 }, { net: 20_000, kaution: true }])).toMatch(/Umsatzsteuer\s+190,00 €\s+Kaution \(ohne Umsatzsteuer\)\s+200,00 €\s+Brutto/);
+  });
+  it("fehlt ohne Kaution", () => {
+    expect(text([{ net: 100_000, kaution: null }])).not.toContain("Kaution");
   });
 });

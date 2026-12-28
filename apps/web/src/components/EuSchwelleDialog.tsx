@@ -1,4 +1,5 @@
 import { EU_SCHWELLE, formatEuro } from "@haben/core";
+import type { RefObject } from "react";
 import type { EuSchwelleBestaetigung } from "../lib/festschreib-bestaetigung.ts";
 import { ConfirmDialog } from "./ConfirmDialog.tsx";
 
@@ -6,12 +7,15 @@ import { ConfirmDialog } from "./ConfirmDialog.tsx";
 export function EuSchwelleDialog({
   jahr,
   stand: { vorjahr, laufend, rechnung },
+  fokusDanach,
   onClose,
   onConfirm,
 }: {
   /** Jahr der Leistung */
   jahr: number;
   stand: EuSchwelleBestaetigung;
+  /** Der Knopf „Festschreiben“, siehe ConfirmDialog */
+  fokusDanach: RefObject<HTMLElement | null>;
   onClose: () => void;
   onConfirm: () => void;
 }) {
@@ -29,6 +33,7 @@ export function EuSchwelleDialog({
               { label: "Mit dieser Rechnung", value: formatEuro(laufend + rechnung), strong: true },
             ]
       }
+      fokusDanach={fokusDanach}
       onClose={onClose}
       onConfirm={onConfirm}
     >

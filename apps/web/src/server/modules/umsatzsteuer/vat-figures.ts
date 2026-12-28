@@ -31,6 +31,8 @@ export interface RevenueSource {
   assetId?: string;
   /** Bei der Privatnutzung eines gemieteten oder geleasten Fahrzeugs (#3085): das Fahrzeug */
   vehicleId?: string;
+  /** Beim Privatanteil nach dem Fahrtenbuch (#1092): das Fahrzeug dort */
+  tripVehicleId?: string;
   /** Bei Ausbuchungen: Skonto gewährt oder Forderungsausfall (dieser zählt bei 19 %, 7 % und 0 % zusätzlich in Kz 50) */
   writeOffKind?: "skonto" | "forderungsausfall";
   /** Bei Direktbuchungen: der Bankumsatz */
@@ -57,8 +59,9 @@ export interface RevenueSource {
    */
   ohneKennzahl?: boolean;
   /**
-   * Bei bis zur Rückzahlung gehaltenen Minderungen im Bericht je Betrieb: `base` je KOST1 geteilt (Summe gleich `base`). Der Betrag
-   * folgt den Stornos und Korrekturen der Kette, die mindern, nicht der Rechnung (`invoiceId`, der Anfang der Kette).
+   * Im Bericht je Betrieb `base` je KOST1 geteilt (Summe gleich `base`). Eine bis zur Rückzahlung gehaltene Minderung folgt den Stornos
+   * und Korrekturen der Kette, die mindern, nicht der Rechnung (`invoiceId`, der Anfang der Kette); bei Soll sind es die Teile der
+   * Anzahlungen, die eine Schlussrechnung abzieht.
    */
   kost1Teile?: Kost1Betrag[];
 }

@@ -1,8 +1,8 @@
 ---
 title: "Liquiditätsvorschau: Kontostand der nächsten Wochen und Monate"
 description: >-
-  Erwarteter Kontostand aus offenen Posten, Dauerbelegen, Steuern, Darlehen, Löhnen und eigenen Planposten, mit Tiefpunkt,
-  Szenario, Steuer-Rücklage und Rückblick.
+  Erwarteter Kontostand aus offenen Posten, Dauerbelegen, Steuern, Darlehen, Löhnen, eigenen Planposten und dem Rest des Plans,
+  mit Tiefpunkt, Szenario, Steuer-Rücklage und Rückblick.
 ---
 
 # Liquiditätsvorschau
@@ -41,6 +41,7 @@ Ein Klick auf einen Zeitraum zeigt seine Posten mit Sicherheit und Link zur Quel
 | Lohnsteuer mit Soli und Kirchensteuer, je [Anmeldungszeitraum](lohn.md#anmeldungszeitraum) eine Summe | Frist der Lohnsteuer-Anmeldung | wie die Löhne |
 | Beiträge zur Sozialversicherung, je Monat und Einzugsstelle eine Summe | drittletzter Bankarbeitstag des Monats, wie im [SV-Meldeportal](lohn.md#beitragsnachweis) | wie die Löhne |
 | Eigene [Planposten](#planposten), etwa Privatentnahmen oder eine Anschaffung | die eingetragenen Tage, auch am Wochenende | wählst du selbst |
+| [Rest des Plans](#rest-des-plans) je Kostenart, wenn es für das Jahr einen gibt | letzter Werktag des Monats | geschätzt |
 
 ## Sicherheit und Termine
 
@@ -66,11 +67,40 @@ Im Verlauf steht der Posten mit der Quelle „Von Hand“; ein Klick darauf öff
 
 Wie es ohne einen Planposten aussähe, zeigt das [Szenario ohne Planposten](#szenario-ohne-planposten).
 
+## Rest des Plans
+
+Gibt es unter **Auswertungen › Planung** einen [Plan](bwa.md#planung), kommt aus ihm dazu, was die übrigen Quellen noch nicht bringen: je Kostenart und Monat der geschätzte Betrag minus das, was in diesem Monat schon in der Vorschau steht oder im laufenden Monat bereits gezahlt ist. Sind 5.000 € Umsatz geplant, 1.000 € bezahlt und 2.000 € offen, stehen noch 2.000 € als „geschätzt“ darin, zuzüglich Umsatzsteuer.
+
+| Vom Plan geht ab | bei der Kostenart |
+| --- | --- |
+| offene und wiederkehrende Rechnungen, Abschläge | Umsatzerlöse |
+| offene Belege und Dauerbelege | nach ihren Positionen |
+| Löhne, Lohnsteuer und Sozialversicherung | Personalkosten |
+| Zinsanteil der Darlehensraten | Zinsaufwand |
+| im laufenden Monat Gezahltes und Erhaltenes | nach seiner Buchung |
+
+Gerechnet wird ohne Umsatzsteuer und ohne abziehbare Vorsteuer. Geschätzt ist, was der Plan aus bisherigen Buchungen ableitet oder du als beendeten Vertrag übernimmst. Die übrigen Dauerbelege, wiederkehrenden Rechnungen und Darlehen, die der Plan einzeln kennt, kommen nicht aus dem Plan in die Vorschau, und ihre Zahlungen gehen nicht vom Geschätzten ab. Übersteigen die übrigen Quellen das Geschätzte, bleibt kein Rest.
+
+Den **Steuersatz** wählt der Inhaber im gespeicherten Plan in der geöffneten Position. Vorgegeben ist der Regelsatz, bei Personal, Raumkosten, Versicherungen, betrieblichen Steuern und Zinsen 0 %. Aus ihm folgen der Bruttobetrag und die geschätzte Umsatzsteuer des Zeitraums. Kleinunternehmer haben keinen, und wer keine Vorsteuer abzieht, wählt ihn nur bei Einnahmen; vorgegeben ist dort 0 %.
+
+Dabei gilt:
+
+- Der Rest bucht nichts und ändert weder Journal noch Voranmeldung.
+- Endet der gewählte Horizont vor dem letzten Werktag eines Monats, fehlt dieser Monat.
+- Der Planmonat gilt als Monat der Zahlung. Zahlt ein Kunde die Rechnung vom Januar im Februar, geht sie vom Plan für Februar ab.
+- Abschreibungen samt sofort abgeschriebener Geräte, sonstige Erlöse wie die Privatnutzung, Eigenleistungen, neutrale Posten und die Steuern vom Einkommen und Ertrag fehlen: Dabei fließt kein Geld, oder die Vorschau rechnet sie selbst. Eine Anschaffung trägst du als [Planposten](#planposten) ein.
+- Planposten haben keine Kostenart und gehen nicht vom Plan ab. Trag dort nur ein, was nicht schon im Plan steckt.
+- Erfasst du den Beleg eines geplanten Vertrags von Hand, geht er vom Geschätzten ab. Ersetzt du einen Vertrag durch einen neuen, gilt das für den neuen, bis du den Plan neu anlegst.
+- Hast du bisher auch privat gezahlt, etwa Fahrten mit dem eigenen Auto, steckt das im geplanten Betrag, und die Vorschau zeigt etwas zu viel Abfluss.
+- Noch nicht zugeordnete Umsätze zählen nicht als gezahlt.
+- Die Schalter für Überfälliges und Skonto und die Szenarien ändern den Rest nicht.
+- Passt der Plan nach einer Umstellung des Wirtschaftsjahres nicht mehr, fehlt er mit einem Hinweis.
+
 ## Zahlungsverhalten
 
 Der Schalter „Zahlungsverhalten einrechnen“ unten auf der Seite ist ab Werk an; ändern darf ihn die Inhaberin oder der Inhaber. Haben nimmt je Kunde den Median der Tage über Fälligkeit aus den Rechnungen, die er in den letzten 12 Monaten ganz bezahlt hat (Rechnung wie unter [Auswertungen › Kunden](auswertungen.md#kunden)), ab drei Rechnungen. Offene Rechnungen und kommende Termine wiederkehrender Rechnungen stehen dann an Fälligkeit plus Median. Ein negativer Median (Skonto) rückt den Termin nach vorn, aber nicht vor heute; überfällige stehen frühestens am nächsten Werktag. Die Liste nennt beide Termine: „fällig 27.02.2026, Kunde zahlt im Schnitt 12 Tage später“.
 
-Lastschriften, Erstattungen und Kunden mit weniger als drei bezahlten Rechnungen bleiben bei der Fälligkeit. Bei Istversteuerung wandert die Umsatzsteuer einer Forderung mit dem Termin; bei Sollversteuerung bleibt sie. Ist der Schalter aus, rechnet die Vorschau wie zuvor mit der Fälligkeit.
+Lastschriften, [vereinbarte Raten](rechnungen-zahlung.md#ratenzahlung), Erstattungen und Kunden mit weniger als drei bezahlten Rechnungen bleiben bei der Fälligkeit. Bei Istversteuerung wandert die Umsatzsteuer einer Forderung mit dem Termin; bei Sollversteuerung bleibt sie. Ist der Schalter aus, rechnet die Vorschau wie zuvor mit der Fälligkeit.
 
 ## Szenario: Kunde zahlt später
 
@@ -117,6 +147,7 @@ Für jeden noch nicht abgegebenen Zeitraum nimmt Haben die Werte, die seine Vora
 - Umsatzsteuer offener und wiederkehrender Rechnungen, bei Istversteuerung am erwarteten Zahlungseingang, bei Sollversteuerung im Monat der Leistung,
 - Umsatzsteuer der Abschläge am erwarteten Zahltag; bei Sollversteuerung nur, solange er vor dem Ende der Leistung liegt (Anzahlung, § 13 Abs. 1 Nr. 1 Buchst. a Satz 4 UStG), sonst im Monat der Leistung, bei einem Entwurf über eine Teilleistung an ihrem Ende; ist dieser Zeitraum schon abgegeben, im nächsten offenen,
 - abziehbare Vorsteuer aus Dauerbelegen,
+- Umsatz- und Vorsteuer aus dem [Rest des Plans](#rest-des-plans), im Planmonat,
 - die Minderung der Vorsteuer durch Skonto.
 
 Kleinunternehmer und die Vorgabe „Ohne Vorsteuerabzug“ haben keine Vorsteuer.
@@ -215,7 +246,7 @@ Unten auf der Seite trägst du ein, wie viel mindestens auf den Konten bleiben s
 - Die Kurve zeigt ihn als gestrichelte Linie.
 - Fällt der erwartete Stand im gewählten Horizont darunter, nennt ein Hinweis über den Kennzahlen den ersten solchen Tag mit Stand und Fehlbetrag. In der Tabelle steht nur beim Zeitraum dieses Tages „Unter Mindestbestand erstmals am …“, mit einem Szenario für den Stand im Szenario.
 - Liegt der Stand in den nächsten 13 Wochen an einem Tag darunter, steht unter **Zu erledigen** in der [Übersicht](einrichtung.md#die-übersicht) „Kontostand unterschreitet Mindestbestand am …“, und jede [Fristen-Mail](fristen.md#erinnerungen-per-e-mail) nennt es.
-- [Planposten](#planposten) zählen mit, auch geschätzte: Eine eingetragene Förderung kann die Warnung verhindern.
+- [Planposten](#planposten) und der [Rest des Plans](#rest-des-plans) zählen mit, auch geschätzte: Eine eingetragene Förderung oder geplanter Umsatz kann die Warnung verhindern.
 - Kennt Haben außer für Kreditkarten für kein Konto einen Kontostand, warnt er nirgends.
 
 Ein KI-Assistent liest dieselbe Vorschau samt Warnung und Planposten über das Werkzeug `liquiditaet` ([KI-Assistenten](ki-assistenten.md#werkzeuge)).
@@ -225,15 +256,15 @@ Ein KI-Assistent liest dieselbe Vorschau samt Warnung und Planposten über das W
 Unter **Rückblick** im Kopf der Seite siehst du, wie gut eine frühere Vorschau lag. Du wählst eine [Momentaufnahme](#momentaufnahmen); ohne Wahl steht dort die jüngste, die mindestens vier Wochen alt ist, sonst die älteste. Kurve und Tabelle vergleichen den vorhergesagten mit dem tatsächlichen Kontostand, je Woche oder Monat zum letzten Tag; noch nicht bekannte Zeiträume klappst du unter der Tabelle auf. Ein Minus heißt: weniger Geld als vorhergesagt.
 
 - Verglichen werden dieselben Konten wie in der Aufnahme. Der tatsächliche Stand ist der letzte bekannte minus die Umsätze danach.
-- Der Vergleich endet gestern oder dort, wo die Umsätze eines Kontos enden; ein Hinweis nennt das Konto. Er nennt auch Kontoauszüge seit der Aufnahme, die nicht aneinander anschließen, stillgelegte Konten, auf denen noch Geld steht, und Konten ohne Umsätze.
+- Der Vergleich endet gestern oder dort, wo die Umsätze eines Kontos enden; ein Hinweis nennt das Konto. Bei Bankkonten, Stripe, PayPal und eBay zählt auch ein Abruf ohne neue Umsätze, ein gescheiterter nicht. Blieb bei Stripe, PayPal oder eBay davor etwas offen, zählt er erst, wenn es nachgeholt ist. Der Rückblick nennt auch Kontoauszüge seit der Aufnahme, die nicht aneinander anschließen, stillgelegte Konten, auf denen noch Geld steht, und Konten ohne Umsätze.
 - Ist ein Konto der Aufnahme inzwischen ausgeschlossen oder ohne Kontostand, bleibt nur die Vorhersage stehen.
 
 **Woher die Abweichung kommt** steht unter der Kurve für alle ganz bekannten Wochen, die größte Abweichung zuerst. Was tatsächlich floss, nimmt Haben aus dem [Bankabgleich](bank.md):
 
 | Gruppe | Was dazu zählt |
 | --- | --- |
-| Rechnungen | auch wiederkehrende, Abschläge und Überzahlungen |
-| Belege | auch Dauerbelege |
+| Rechnungen | auch wiederkehrende, Abschläge und Überzahlungen, dazu geplante Einnahmen |
+| Belege | auch Dauerbelege, dazu geplante Ausgaben |
 | Steuern | Umsatzsteuer, Vorauszahlungen und Nachzahlungen |
 | Lohn und Beiträge | Löhne, Lohnsteuer und Sozialversicherung |
 | Darlehen | Raten; eine Auszahlung kennt die Vorschau nicht |

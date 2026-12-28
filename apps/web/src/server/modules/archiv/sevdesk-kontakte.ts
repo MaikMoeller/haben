@@ -13,6 +13,7 @@ import { and, eq, isNull, sql } from "drizzle-orm";
 import { withActor } from "../../db/actor.ts";
 import { schema, type Tx } from "../../db/index.ts";
 import type { LexofficeImportProgress } from "../../db/schema.ts";
+import { bankfelder } from "../stammdaten/index.ts";
 import { addSevdeskContactWays, contactHistory, loadSevdeskContactWays } from "./sevdesk-kontaktwege.ts";
 import type { Save } from "./umzug-lauf.ts";
 
@@ -113,6 +114,7 @@ async function fillEmpty(tx: Tx, contactId: string, details: SevContactDetails, 
       leitwegId: c.leitwegId,
       skonto: c.skonto,
       iban: c.iban,
+      bankverbindungen: c.bankverbindungen,
       taxTreatment: c.taxTreatment,
       isCustomer: c.isCustomer,
       paymentTermDays: c.paymentTermDays,
@@ -130,7 +132,7 @@ async function fillEmpty(tx: Tx, contactId: string, details: SevContactDetails, 
   const neverFilled = (column: string) => history.every((version) => version[column] == null || version[column] === "");
   const values = {
     ...(details.leitwegId && neverFilled("leitweg_id") ? { leitwegId: details.leitwegId } : {}),
-    ...(details.iban && neverFilled("iban") ? { iban: details.iban } : {}),
+    ...(details.iban && neverFilled("iban") ? bankfelder({ iban: details.iban }, contact) : {}),
     ...(skonto && neverFilled("skonto") ? { skonto: [skonto] } : {}),
   };
   if (Object.keys(values).length > 0) await tx.update(c).set(values).where(eq(c.id, contactId));

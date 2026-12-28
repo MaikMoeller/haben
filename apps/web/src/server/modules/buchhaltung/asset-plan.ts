@@ -15,6 +15,7 @@ export function scheduleInput(asset: Asset, { beginnMonat, herabsetzung = 0 }: {
     memoValue: asset.memoValue,
     opening: asset.openingDate ? { date: asset.openingDate, bookValue: asset.openingBookValue! } : null,
     disposalDate: asset.disposalDate,
+    additions: asset.additions,
   };
 }
 

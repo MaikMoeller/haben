@@ -1,6 +1,7 @@
 import { datumDeutsch } from "./period.ts";
 import { AssetError, linearSpecialSchedule, specialDepreciationIssues, type SpecialDepreciationAmount } from "./afa-sonder.ts";
 import { DEGRESSIVE_PERIODS_TEXT, formatDegressiveRate, isElektroDate, MEMO_VALUE, maxDegressiveRate } from "./afa-methoden.ts";
+import { type AssetAddition, additionIssues, additionSchedule, withFirstYearAdditions } from "./afa-nachtrag.ts";
 import { afaJahr, jahresbeginn, letzterMonat, monthIndex, planEnds, stepSchedule } from "./afa-stufenplan.ts";
 import { addDays } from "./holidays.ts";
 import type { BasisPoints, Cents } from "./money.ts";
@@ -196,6 +197,8 @@ export interface ScheduleAsset {
   /** Ausgeschieden (Verkauf, Entnahme, Verschrottung); im Monat des Abgangs wird noch abgeschrieben */
   disposalDate?: string | null;
   specialDepreciation?: readonly SpecialDepreciationAmount[];
+  /** Nachträgliche Anschaffungskosten (#3938); `cost` bleibt der ursprüngliche Betrag */
+  additions?: readonly AssetAddition[];
   /** Monat, in dem das Wirtschaftsjahr der Firma beginnt (#2880); die Jahre im Plan sind Wirtschaftsjahre. Vorgabe Januar */
   beginnMonat?: number;
 }
@@ -204,7 +207,7 @@ export interface ScheduleYear {
   year: number;
   /** Buchwert am Jahresanfang (bzw. zum ersten Tag in Haben) */
   opening: Cents;
-  /** Zugang im Jahr der Anschaffung */
+  /** Zugang im Jahr der Anschaffung und nachträgliche Anschaffungskosten des Jahres */
   addition: Cents;
   depreciation: Cents;
   specialDepreciation?: Cents;
@@ -213,8 +216,6 @@ export interface ScheduleYear {
   /** Buchwert am Jahresende */
   closing: Cents;
 }
-
-export { AssetError } from "./afa-sonder.ts";
 
 /** Ob ein Tag der erste eines Wirtschaftsjahres ist */
 const amJahresbeginn = (date: string, asset: ScheduleAsset) => jahresbeginn(afaJahr(date, asset), asset) === date;
@@ -249,8 +250,9 @@ export function wertgrenzenIssues(method: AssetMethod, net: Cents): string[] {
 }
 
 /** Prüft die Eingaben ohne die Wertgrenzen (wertgrenzenIssues); leer = in Ordnung */
-export function assetIssues(asset: ScheduleAsset): string[] {
-  const issues: string[] = [];
+export function assetIssues(eingabe: ScheduleAsset): string[] {
+  const asset = withFirstYearAdditions(eingabe);
+  const issues = additionIssues(eingabe);
   if (asset.cost <= 0) issues.push("Anschaffungskosten müssen positiv sein");
   if (usesUsefulLife(asset.method) && (!asset.usefulLifeMonths || asset.usefulLifeMonths < 1)) issues.push("Nutzungsdauer fehlt");
   if (asset.opening) {
@@ -319,7 +321,7 @@ function takeoverIssues(asset: ScheduleAsset): string[] {
     const beginn = jahresbeginn(openingYear, asset);
     return [`Degressive und Elektro-AfA nur zum ${beginn.slice(8, 10)}.${beginn.slice(5, 7)}. eines Jahres nach der Anschaffung übernehmen`];
   }
-  const plan = depreciationSchedule({ ...asset, opening: null, disposalDate: null }, openingYear - 1);
+  const plan = depreciationSchedule({ ...asset, opening: null, disposalDate: null, additions: [] }, openingYear - 1);
   const expected = plan.find((r) => r.year === openingYear - 1)?.closing ?? 0;
   if (Math.abs(expected - opening.bookValue) > years * 100) {
     const euro = (expected / 100).toLocaleString("de-DE", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -335,9 +337,11 @@ function takeoverIssues(asset: ScheduleAsset): string[] {
  * (bzw. der übernommene Buchwert) abgeschrieben sind. Mit Erinnerungswert bleibt 1 € stehen; der Plan reicht
  * dann bis untilYear (bzw. bis zum Abgang), damit jedes Jahr bis dahin seinen Buchwert hat.
  */
-export function depreciationSchedule(asset: ScheduleAsset, untilYear?: number): ScheduleYear[] {
-  const issues = assetIssues(asset);
+export function depreciationSchedule(eingabe: ScheduleAsset, untilYear?: number): ScheduleYear[] {
+  const issues = assetIssues(eingabe);
   if (issues.length > 0) throw new AssetError(issues.join(", "));
+  const asset = withFirstYearAdditions(eingabe);
+  if (asset.additions?.length && asset.method !== "degressiv") return additionSchedule(asset, untilYear, depreciationSchedule);
   if (asset.opening) {
     const transferYear = afaJahr(asset.opening.date, asset);
     if (asset.specialDepreciation?.some(({ year, amount }) => year < transferYear && amount > 0)) {

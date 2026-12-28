@@ -1,11 +1,13 @@
 // Beispielrechnungen aller Fälle, die Haben als E-Rechnung erzeugt: geprüft mit dem KoSIT-Validator
 // (scripts/kosit-check.ts) und als festgehaltenes XML (e-rechnung-vergleich.test.ts)
 import type { Discount } from "@haben/core";
+import { GUTSCHRIFTEN } from "./beispielrechnungen-gutschrift.ts";
 import { KLEINBETRAG } from "./beispielrechnungen-kleinbetrag.ts";
 import { KORREKTUREN_AUS_GESAMTSTAND, korrekturMitZuschlag } from "./beispielrechnungen-korrektur.ts";
 import { LIEFERANSCHRIFTEN } from "./beispielrechnungen-lieferanschrift.ts";
 import { NAMENSZUSAETZE } from "./beispielrechnungen-namenszusatz.ts";
 import { NULLPOSITIONEN } from "./beispielrechnungen-nullposition.ts";
+import { KAUTIONEN } from "./beispielrechnungen-kaution.ts";
 import { PAKETPREISE } from "./beispielrechnungen-paketpreis.ts";
 import { POSITIONSTEXTE } from "./beispielrechnungen-positionstexte.ts";
 import {
@@ -357,9 +359,11 @@ export const BEISPIELRECHNUNGEN: Record<string, InvoiceDocument> = {
     ),
   ),
   ...PAKETPREISE,
+  ...KAUTIONEN,
   ...NULLPOSITIONEN,
   ...POSITIONSTEXTE,
   ...KLEINBETRAG,
+  ...GUTSCHRIFTEN,
 };
 
 /**

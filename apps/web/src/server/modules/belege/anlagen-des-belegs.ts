@@ -1,4 +1,5 @@
-import { type AssetKind, type AssetMethod, assetAccount, type Kontenrahmen } from "@haben/core";
+import { assetAccount, type Kontenrahmen } from "@haben/core";
+import type { DocumentAsset } from "../../db/schema.ts";
 import type { Document } from "./documents.ts";
 import { belegKategorie, type Belegposition } from "./positionen.ts";
 
@@ -11,7 +12,8 @@ import { belegKategorie, type Belegposition } from "./positionen.ts";
 type Angaben = Pick<Document, "asset" | "furtherAssets">;
 
 export interface BelegAnlage {
-  asset: { name: string; kind: AssetKind; method: AssetMethod; usefulLifeMonths: number | null };
+  /** Mit `assetId` eine vorhandene Anlage, deren Kosten der Beleg erhöht (#3938) */
+  asset: DocumentAsset;
   positionen: Belegposition[];
 }
 
@@ -44,10 +46,11 @@ export function anlagenZuordnungIssues(beleg: Angaben, positionen: readonly Bele
   const ohneAnlage = positionen.flatMap((p, i) =>
     p.category === "anlage" && anlagenNummer(p) > anlagen.length ? [`Position ${i + 1} gehört zu keinem Anlagegut des Belegs`] : [],
   );
+  const mehrfach = anlagen.filter(({ asset }, i) => asset.assetId && anlagen.findIndex((a) => a.asset.assetId === asset.assetId) !== i);
   const jeAnlage = anlagen.flatMap(({ asset, positionen: eigene }) => {
     if (eigene.length === 0) return [`Das Anlagegut „${asset.name}“ hat keine Position; ordne ihm eine zu oder entferne es`];
     const kostenstellen = new Set(eigene.map((p) => JSON.stringify([p.kost1Id ?? null, p.kost2Id ?? null])));
     return kostenstellen.size > 1 ? [`„${asset.name}“: Alle Positionen brauchen dieselbe Kostenstelle`] : [];
   });
-  return [...ohneAnlage, ...jeAnlage];
+  return [...ohneAnlage, ...mehrfach.map(({ asset }) => `„${asset.name}“ ist mehrfach gewählt; ordne die Positionen einem Anlagegut zu`), ...jeAnlage];
 }

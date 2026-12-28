@@ -1,7 +1,4 @@
-import { kategorienMit, type ExpenseCategory } from "@haben/core";
-
-/** Elternkategorien eines eigenen Sachkontos: der Steckbrief kennt die Eigenschaft (#1975) */
-const EIGENKONTO_KATEGORIEN = kategorienMit("eigenesKonto") as [ExpenseCategory, ...ExpenseCategory[]];
+import { OWN_ACCOUNT_PARENTS } from "@haben/core";
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { authMiddleware, readMiddleware } from "../middleware.ts";
@@ -15,13 +12,9 @@ export const getOwnAccounts = createServerFn({ method: "GET" })
 
 export const createOwnAccountFn = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
-  .validator(z.object({ account: z.string(), name: z.string(), parentCategory: z.enum(EIGENKONTO_KATEGORIEN) }))
+  .validator(z.object({ account: z.string(), name: z.string(), parentCategory: z.enum(OWN_ACCOUNT_PARENTS) }))
   .handler(async ({ data, context }) => ({
-    id: await createOwnAccount(context.user.id, {
-      account: data.account,
-      name: data.name,
-      parentCategory: data.parentCategory as ExpenseCategory,
-    }),
+    id: await createOwnAccount(context.user.id, data),
   }));
 
 export const renameOwnAccountFn = createServerFn({ method: "POST" })

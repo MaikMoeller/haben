@@ -1,4 +1,4 @@
-import { frequencyAt, privatZulaessig, monthOfDate } from "@haben/core";
+import { frequencyAt, inCents, privatZulaessig, monthOfDate } from "@haben/core";
 import { eq, sql } from "drizzle-orm";
 import { z } from "zod";
 import { ausblendungLesen, ausblendungNachAntworten, BEREICH_IDS } from "../../../lib/bereiche.ts";
@@ -6,6 +6,7 @@ import { type Antworten, offeneFragen, SELBSTAENDIG, type Selbstaendig, type Sta
 import { withActor } from "../../db/actor.ts";
 import { db, schema, type Db, type Tx } from "../../db/index.ts";
 import { UserError } from "../../errors.ts";
+import { bucheBargruendung, hatBuchungen } from "../buchhaltung/index.ts";
 import { hasEmployees } from "../lohn/index.ts";
 import { type Company, loadCompany, loadEinrichtung, setEinrichtung } from "../stammdaten/index.ts";
 import { loadFrequencies, saveFrequencyIn } from "../umsatzsteuer/index.ts";
@@ -18,19 +19,21 @@ import { lockedChange, settingsLocks, type SettingsLocks, wirtschaftsjahrBeginnN
  * Bereiche. Alles in einer Transaktion: Scheitert eine Sperre, bleibt auch der Rest, wie er war.
  */
 
+const cents = inCents(z.number().int().min(0).max(100_000_000_00));
+
+/** Postgres kennt kein Jahr 0 */
+const datum = z.iso.date().refine((date) => date >= "0001-01-01", "Das Datum ist ungültig.");
+
 export const einrichtungSchema = z.object({
   selbstaendig: z.enum(Object.keys(SELBSTAENDIG) as [Selbstaendig, ...Selbstaendig[]]).nullable(),
   kleinunternehmer: z.boolean().nullable(),
-  regelbesteuerungAb: z.iso
-    .date()
-    .refine((date) => date >= "0001-01-01", "Das Datum ist ungültig.")
-    .nullable()
-    .optional(),
+  regelbesteuerungAb: datum.nullable().optional(),
   versteuerung: z.enum(["ist", "soll"]).nullable(),
   voranmeldung: z.enum(["monatlich", "vierteljaehrlich"]).nullable(),
   ohneVorsteuerabzug: z.boolean().nullable(),
   kontenrahmen: z.enum(["SKR03", "SKR04"]).nullable(),
   bereiche: z.partialRecord(z.enum(BEREICH_IDS), z.boolean()),
+  gruendung: z.object({ stammkapital: cents, eingefordert: cents, tag: datum }).optional(),
 }) satisfies z.ZodType<Antworten>;
 
 const monat = (today: string) => monthOfDate(today);
@@ -55,9 +58,13 @@ async function standIn(today: string, q: Db | Tx): Promise<Stand> {
   };
 }
 
-/** Stand zum Vorausfüllen und warum sich etwas gerade nicht ändern lässt */
-export async function einrichtungStand(today: string): Promise<{ stand: Stand; locks: SettingsLocks }> {
-  return { stand: await standIn(today, db), locks: await settingsLocks(today) };
+/**
+ * Stand zum Vorausfüllen und warum sich etwas gerade nicht ändern lässt. `gruendung` mit dem Gründungsdatum der
+ * Firmendaten, solange es keine Buchung gibt; danach null, dann fragt Haben nicht nach dem Stammkapital (#4172)
+ */
+export async function einrichtungStand(today: string): Promise<{ stand: Stand; locks: SettingsLocks; gruendung: { foundedOn: string | null } | null }> {
+  const { foundedOn } = await loadCompany();
+  return { stand: await standIn(today, db), locks: await settingsLocks(today), gruendung: (await hatBuchungen()) ? null : { foundedOn } };
 }
 
 /** `orphanedDrafts`: ungesendete Voranmeldungen, die nach einem Wechsel des Zeitraums nicht mehr passen (zeitraum.ts) */
@@ -78,7 +85,11 @@ export async function einrichtungSpeichern(actor: string, antworten: Antworten, 
     }
     const { voranmeldung, ...angaben } = nachher;
     // Wechsel zu einer Rechtsform ohne abweichendes Wirtschaftsjahr setzt den Beginn auf Januar (#2881)
-    const firma = { ...angaben, wirtschaftsjahrBeginn: wirtschaftsjahrBeginnNach(current, nachher) };
+    const firma = {
+      ...angaben,
+      wirtschaftsjahrBeginn: wirtschaftsjahrBeginnNach(current, nachher),
+      foundedOn: antworten.gruendung?.tag ?? current.foundedOn,
+    };
     const geaendert = (Object.keys(firma) as (keyof typeof firma)[]).some((key) => firma[key] !== current[key]);
     // Wie bewusst gespeicherte Firmendaten erst, wenn Kleinunternehmer beantwortet ist: Die Vorgabe „nein“ bestätigt sonst
     // eine Regelbesteuerung, die niemand gewählt hat (stammdaten/kleinunternehmer-verlauf.ts, kleinunternehmerStand)
@@ -93,6 +104,7 @@ export async function einrichtungSpeichern(actor: string, antworten: Antworten, 
       fragenAt: new Date(),
       offen: offeneFragen(antworten),
     });
+    if (antworten.gruendung) await bucheBargruendung(tx, antworten.gruendung, today);
     // Ab Januar wie auf der Seite der Voranmeldung; passt eine gesendete nicht mehr, lehnt saveFrequencyIn ab
     if (voranmeldung === stand.voranmeldung) return { orphanedDrafts: [] };
     return saveFrequencyIn(tx, { year: monat(today).year, fromMonth: 1, frequency: voranmeldung });

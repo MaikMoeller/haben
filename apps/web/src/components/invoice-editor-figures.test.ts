@@ -1,6 +1,6 @@
 import { discountInput } from "@haben/core";
 import { describe, expect, it } from "vitest";
-import { parseLine, positionsFehler, toLineState } from "../lib/editor-lines.ts";
+import { emptyLine, parseLine, positionsFehler, positionsSchluessel, toLineState } from "../lib/editor-lines.ts";
 import { editorFieldErrors, editorNumber, editorPayment, pflichtfelderZumFestschreiben, previewTotalsOf } from "./invoice-editor-figures.ts";
 
 describe("Feste Rabatte der Korrekturauswahl im Editor (#3229)", () => {
@@ -110,5 +110,31 @@ describe("Fehler am Hinweis zur Steuerbefreiung im Editor (#2883)", () => {
   it("schlägt bei „steuerfrei mit Vorsteuerabzug“ eine Vorschrift aus § 4 Nr. 2 bis 7 vor, nicht § 4 Nr. 14", () => {
     expect(fehler("steuerfrei", "")).toContain("§ 4 Nr. 14 UStG");
     expect(fehler("steuerfrei_vorsteuer", "")).toContain("§ 4 Nr. 2 i. V. m. § 8 Abs. 2 UStG");
+  });
+});
+
+describe("Fehler einer Kaution stehen am Feld, das sie auslöst (#1664)", () => {
+  const leer = { name: "", strasse: "", plz: "", ort: "", land: "DE", adresszusatz: "" };
+  const zeile = { ...emptyLine("Psch.", 1900), description: "Kaution", unitPrice: "200,00", kaution: true };
+  const fehler = (feld: string) =>
+    editorFieldErrors(
+      {
+        lines: [zeile],
+        articles: [],
+        delivery: { art: "kunde", ...leer },
+        kind: "rechnung",
+        taxTreatment: "regulaer",
+        contactId: "k",
+        issueDate: "2026-09-25",
+      } as never,
+      { validUntilOk: true, termValid: true } as never,
+      { taxIssues: [], taxNote: "", kaution: { feld, text: "Geht nicht" } } as never,
+    );
+
+  it("an Währung und Umsatzsteuer, sonst am Einzelpreis der Position", () => {
+    expect(fehler("currency").currency).toBe("Geht nicht.");
+    expect(fehler("tax").tax).toBe("Geht nicht.");
+    expect(fehler("position")[positionsSchluessel(zeile.key, "einzelpreis")]).toBe("Geht nicht.");
+    expect(fehler("currency")[positionsSchluessel(zeile.key, "einzelpreis")]).toBeNull();
   });
 });

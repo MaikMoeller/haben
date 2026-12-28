@@ -132,7 +132,7 @@ function AssetsPage() {
                 </div>
                 <div className="small">
                   {formatDate(asset.acquisitionDate)}
-                  <div className="muted">{formatEuro(asset.cost)}</div>
+                  <div className="muted">{formatEuro(asset.anschaffungskosten)}</div>
                 </div>
                 <div className="num">{formatEuro(asset.year?.opening ?? asset.closing ?? 0)}</div>
                 <div className="num">{formatEuro(asset.year?.addition ?? 0)}</div>
