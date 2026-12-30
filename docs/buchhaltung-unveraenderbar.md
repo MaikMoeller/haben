@@ -50,7 +50,9 @@ Jede Änderung legt eine neue Version an. Ein Kontakt ist [löschbar](kontakte.m
 
 ## Änderungsprotokoll
 
-Jede Änderung an den wichtigen Daten steht im Änderungsprotokoll, mit Zeitpunkt, Person, altem und neuem Wert. Dazu zählen:
+Im [Jahresarchiv](exporte-inhalt-buchungen.md) zeigt dir `protokoll/benutzer.csv`, wer hinter der Kennung in `protokoll/audit.csv` steht. Das gilt auch für inzwischen entfernte Konten.
+
+Das Änderungsprotokoll hält Zeitpunkt, Kennung, alten und neuen Wert für Änderungen an den wichtigen Daten fest. Dazu zählen:
 
 - Firmendaten, Zertifikate, Voranmeldungen und Übermittlungen,
 - Kontakte, Rechnungen, Buchungen, Nummernkreise,

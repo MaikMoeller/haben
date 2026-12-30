@@ -128,6 +128,8 @@ Der Link gilt **einmal** und **72 Stunden**. Ein neuer Link macht den vorigen un
 
 ## Protokoll
 
+Auch im [Jahresarchiv der Steuerberatung](exporte-inhalt-buchungen.md) nennt `protokoll/benutzer.csv` die Namen der Personen, die Änderungen vorgenommen haben.
+
 Jede Anmeldung mit ihrer Art, jede Einladung, jeder Link für ein neues Passwort, jedes Sperren und Entfernen und im SSO-Modus jede Änderung der Rolle stehen mit dem handelnden Konto im [Änderungsprotokoll](buchhaltung-siegel.md). Passwörter, Sitzungen, Authenticator-Schlüssel und Wiederherstellungscodes stehen nicht darin.
 
 Zertifikat, PIN, Zugangsdaten und API-Tokens liefert Haben an die Steuerberatung nicht aus. Einladen können nur Inhaber; die Rolle legt die Einladung fest, die eingeladene Person kann sie nicht ändern. Anmeldeversuche sind wie beim Inhaber begrenzt ([Anmeldung](architektur-anmeldung.md#anmeldung)).

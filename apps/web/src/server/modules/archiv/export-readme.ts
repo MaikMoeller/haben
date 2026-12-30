@@ -264,6 +264,11 @@ sevdesk/                 Nur bei Umzug aus sevDesk: Angebote, Auftragsbestätigu
                          und die Textvorlagen (textvorlagen.csv).
 protokoll/audit.csv      Änderungsprotokoll des Jahres mit altem und neuem Wert, in der
                          Reihenfolge der Hash-Kette mit Vorgänger-Hash und Hash je Eintrag.
+protokoll/benutzer.csv   Suche den Wert aus „Benutzer“ in audit.csv in der Spalte „ID“.
+                         Dort steht, welche Person, welches API-Token oder welcher Dienst
+                         die Änderung vorgenommen hat. „Nicht zugeordnet“ bedeutet, dass
+                         keine eindeutige Zuordnung möglich ist. Bei älteren Einträgen
+                         kann die ID eine E-Mail-Adresse sein.
 protokoll/pruefwert.txt  Prüfwert (Kopf der Hash-Kette) beim Erstellen des Archivs und am
                          Ende des Jahres.
 protokoll/versionen.csv  Eingesetzte Haben- und PostgreSQL-Versionen im Jahr mit Startzeitpunkt

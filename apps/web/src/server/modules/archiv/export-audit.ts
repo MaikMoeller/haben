@@ -71,7 +71,7 @@ const yearOfAudit = (year: number) => sql`${schema.auditLog.at} >= ${berlinStart
  * bleibt jede Zeile mit ihrer Ketten-Nr. stehen; Werte fehlen, wo sie nicht für sie bestimmt sind, und die Hashes ganz: An
  * ihnen ließe sich ein fehlender Wert durch Probieren bestätigen.
  */
-export async function* auditCsv(year: number, leser: ArchivLeser = "inhaber"): AsyncGenerator<Uint8Array> {
+export async function* auditCsv(year: number, leser: ArchivLeser = "inhaber", kennungen?: Set<string>): AsyncGenerator<Uint8Array> {
   yield encoder.encode(
     BOM +
       csvLine([
@@ -99,6 +99,7 @@ export async function* auditCsv(year: number, leser: ArchivLeser = "inhaber"): A
       .orderBy(asc(schema.auditLog.seq))
       .limit(1000);
     if (rows.length === 0) return;
+    for (const row of rows) if (row.actor) kennungen?.add(row.actor);
     yield encoder.encode(
       rows
         .map((r) =>

@@ -65,19 +65,19 @@ export const getMindestbestandWarnung = createServerFn({ method: "GET" })
 export const saveMindestbestand = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
   .validator(z.object({ mindestbestand: inCents(z.number().int().min(0).max(MINDESTBESTAND_MAX)).nullable() }))
-  .handler(({ data, context }) => setMindestbestand(context.user.email, data.mindestbestand));
+  .handler(({ data, context }) => setMindestbestand(context.user.id, data.mindestbestand));
 
 /** Lohn in der Liquiditätsvorschau: null = automatisch, true bzw. false ausdrücklich */
 export const saveLiquiditaetLohn = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
   .validator(z.object({ lohn: z.boolean().nullable() }))
-  .handler(({ data, context }) => setLiquiditaetLohn(context.user.email, data.lohn));
+  .handler(({ data, context }) => setLiquiditaetLohn(context.user.id, data.lohn));
 
 /** Zahlungsverhalten einrechnen: Forderungen zu dem Tag, an dem der Kunde erfahrungsgemäß zahlt (#2759) */
 export const saveLiquiditaetZahlungsverhalten = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
   .validator(z.object({ zahlungsverhalten: z.boolean() }))
-  .handler(({ data, context }) => setLiquiditaetZahlungsverhalten(context.user.email, data.zahlungsverhalten));
+  .handler(({ data, context }) => setLiquiditaetZahlungsverhalten(context.user.id, data.zahlungsverhalten));
 
 /** Planposten (#2760) anlegen (`bestehend: null`) oder ändern; nur der Inhaber */
 export const savePlanpostenFn = createServerFn({ method: "POST" })
@@ -103,7 +103,7 @@ export const getSteuerRuecklage = createServerFn({ method: "GET" })
 export const saveRuecklageSatz = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
   .validator(z.object({ satz: ruecklageSatzSchema.nullable() }))
-  .handler(({ data, context }) => setRuecklageSatz(context.user.email, data.satz));
+  .handler(({ data, context }) => setRuecklageSatz(context.user.id, data.satz));
 
 /**
  * Geschätzte Gewinnanteile aus Gesellschaften (#4219). Speichern bestätigt sie für das Jahr, das im Formular steht: Eine Seite,

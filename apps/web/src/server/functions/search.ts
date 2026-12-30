@@ -25,4 +25,4 @@ export const getRecentPaletteItems = createServerFn({ method: "GET" })
 export const saveArchiveSearch = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
   .validator(z.object({ enabled: z.boolean() }))
-  .handler(({ data, context }) => setArchiveSearch(context.user.email, data.enabled));
+  .handler(({ data, context }) => setArchiveSearch(context.user.id, data.enabled));
