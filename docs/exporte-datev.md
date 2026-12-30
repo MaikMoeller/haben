@@ -9,7 +9,7 @@ description: >-
 
 Unter **Einstellungen › Export › DATEV-Export** wählst du ein Jahr, ein Quartal oder einen Monat und für diesen Download die **Umsatzsteuer im Buchungsstapel**.
 
-Bei [abweichendem Wirtschaftsjahr](einrichtung-rechtsform.md#wirtschaftsjahr) wählst du Wirtschaftsjahre, etwa „2026/27“ für Juli 2026 bis Juni 2027, auch das laufende.
+Bei [abweichendem Wirtschaftsjahr](einrichtung-rechtsform.md#wirtschaftsjahr) gelten Jahr und Quartale ab dessen Beginn: „2026/27“ läuft etwa von Juli 2026 bis Juni 2027, das 1. Quartal von Juli bis September 2026.
 
 ## Umsatzsteuer im Buchungsstapel
 
