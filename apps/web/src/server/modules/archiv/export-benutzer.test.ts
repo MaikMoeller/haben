@@ -152,6 +152,36 @@ describe.skipIf(!testDatabaseUrl)("Benutzer im Jahresarchiv (Postgres)", () => {
     ]);
   });
 
+  it("ordnet Konten vor dem Audit-Trigger über user oder den ersten späteren Audit-Eintrag bis Jahresende zu", async () => {
+    const [vorher] = await sql<{ max: number }[]>`select coalesce(max(seq), 0)::int as max from audit_log`;
+    await sql`insert into "user" (id, name, email, role, created_at) values
+      ('konto-weg-2023', 'Fritz Entfernt', 'fritz.2023@example.com', 'steuerberatung', '2023-05-01T09:00:00Z')`;
+    for (const actor of ["clara.2023@example.com", "dieter.2023@example.com", "fritz.2023@example.com"]) await aendern(actor);
+    await sql`delete from "user" where id = 'konto-weg-2023'`;
+    await sql.begin(async (tx) => {
+      await tx`set local session_replication_role = replica`;
+      await tx`update audit_log set at = '2023-10-15T10:00:00Z' where seq > ${vorher!.max}`;
+      // Ohne Audit-Trigger angelegte Konten: kein INSERT in audit_log
+      await tx`insert into "user" (id, name, email, role, created_at) values
+        ('konto-clara-2023', 'Clara Altbestand', 'clara.2023@example.com', 'steuerberatung', '2023-02-01T09:00:00Z'),
+        ('konto-dieter-2023', 'Dieter Wechsel', 'dieter.2023@example.com', 'vertrieb', '2023-03-01T09:00:00Z'),
+        ('konto-erna-2023', 'Erna Bestand', 'erna.2023@example.com', 'vertrieb', '2023-04-01T09:00:00Z'),
+        ('konto-eva-2025', 'Eva Folgejahr', 'fritz.2023@example.com', 'steuerberatung', '2025-05-01T09:00:00Z')`;
+    });
+
+    // Erst 2026 wechseln Dieter und Eva ihre Adresse; Erna übernimmt Dieters frühere Adresse dauerhaft
+    await sql`update "user" set email = 'dieter.2026@example.com' where id = 'konto-dieter-2023'`;
+    await sql`update "user" set email = 'dieter.2023@example.com' where id = 'konto-erna-2023'`;
+    await sql`update "user" set email = 'eva.2026@example.com' where id = 'konto-eva-2025'`;
+
+    const archiv2023 = await archiv("inhaber", 2023);
+    expect(zeilen(archiv2023["protokoll/benutzer.csv"])).toEqual([
+      "clara.2023@example.com;Person;Clara Altbestand;Steuerberatung;2023-02-01T09:00:00.000Z;",
+      "dieter.2023@example.com;Person;Dieter Wechsel;Angebote und Rechnungen;2023-03-01T09:00:00.000Z;",
+      "fritz.2023@example.com;Person;Fritz Entfernt;Steuerberatung;2023-05-01T09:00:00.000Z;2023-10-15T10:00:00.000Z",
+    ]);
+  });
+
   it("lässt die Hash-Kette unverändert und beschreibt die Datei in LIESMICH.txt und index.xml", () => {
     expect(kette.nachher).toBe(kette.vorher);
     for (const leser of ["inhaber", "steuerberatung"]) {
