@@ -122,8 +122,34 @@ describe.skipIf(!testDatabaseUrl)("Benutzer im Jahresarchiv (Postgres)", () => {
     expect(zeilenZu("verschollen")).toEqual(["verschollen;Nicht zugeordnet;;;;"]);
   });
 
-  it("nennt im Archiv eines früheren Jahres keine später angelegten Konten", () => {
+  it("nennt im Archiv eines früheren Jahres keine später angelegten Konten und behält frühere E-Mail-Zuordnungen", async () => {
     expect(archive.vorjahr!["protokoll/benutzer.csv"]).toBe("\uFEFFID;Art;Name;Rolle;Angelegt am;Entfernt am\r\n");
+
+    const [vorher] = await sql<{ max: number }[]>`select coalesce(max(seq), 0)::int as max from audit_log`;
+    await sql`insert into "user" (id, name, email, role, created_at) values
+      ('konto-2024', 'Paula Vorjahr', 'paula@example.com', 'steuerberatung', '2024-02-01T09:00:00Z'),
+      ('konto-bestand-2024', 'Berta Bestand', 'berta@example.com', 'vertrieb', '2024-03-01T09:00:00Z')`;
+    for (const actor of ["paula@example.com", "sam@example.com", "konto-max", "konto-weg"]) await aendern(actor);
+    await sql`delete from "user" where id = 'konto-2024'`;
+    await sql.begin(async (tx) => {
+      await tx`set local session_replication_role = replica`;
+      await tx`update audit_log set at = '2024-11-15T10:00:00Z' where seq > ${vorher!.max}`;
+    });
+
+    // Erst 2026 übernimmt ein bestehendes Konto die frei gewordene Adresse, nach deren Löschung ein neu angelegtes Konto
+    await sql`update "user" set email = 'paula@example.com' where id = 'konto-bestand-2024'`;
+    await sql`update "user" set email = 'berta.neu@example.com' where id = 'konto-bestand-2024'`;
+    await sql`insert into "user" (id, name, email, role, created_at) values
+      ('konto-2026-paula', 'Moritz Nachfolger', 'paula@example.com', 'vertrieb', '2026-03-01T09:00:00Z')`;
+
+    const archiv2024 = await archiv("inhaber", 2024);
+    const zeilen2024 = zeilen(archiv2024["protokoll/benutzer.csv"]);
+    expect(zeilen2024).toEqual([
+      "paula@example.com;Person;Paula Vorjahr;Steuerberatung;2024-02-01T09:00:00.000Z;2024-11-15T10:00:00.000Z",
+      "konto-max;Nicht zugeordnet;;;;",
+      "konto-weg;Nicht zugeordnet;;;;",
+      "sam@example.com;Nicht zugeordnet;;;;",
+    ]);
   });
 
   it("lässt die Hash-Kette unverändert und beschreibt die Datei in LIESMICH.txt und index.xml", () => {
