@@ -32,7 +32,7 @@ Kann Haben den gesendeten Stand nicht mehr entschlüsseln, etwa nach einem Wechs
 
 Wähle dann auch für eine angekommene Abgabe **Nicht angekommen**, nenne im Nachweis das Transferticket oder den bestätigten Eingang und vermerke sie danach als außerhalb von Haben abgegeben. Sende sie nicht erneut, sonst ist sie doppelt.
 
-Ergebnis, Nachweis, Name und Zeit stehen im [Änderungsprotokoll](buchhaltung-unveraenderbar.md#änderungsprotokoll).
+Ergebnis, Nachweis, Konto und Zeit stehen im [Änderungsprotokoll](buchhaltung-unveraenderbar.md#änderungsprotokoll).
 
 ## Meldungen
 
