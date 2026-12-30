@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray, lt, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, lt, sql } from "drizzle-orm";
 import { isRolle, ROLLEN_LABEL } from "../../../lib/rollen.ts";
 import { db, schema } from "../../db/index.ts";
 import { csv, type CsvValue, iso } from "./csv.ts";
@@ -49,24 +49,34 @@ async function konten(year: number): Promise<Konto[]> {
   return [...bestehende.map((k) => ({ ...k, entfernt: null })), ...entfernte].map((k) => ({ ...k, rolle: k.rolle ?? rollen.get(k.id) ?? null }));
 }
 
-/** Konto-IDs je E-Mail-Adresse, auch zu früheren Adressen: Einige Einstellungen schrieben bis 2026 die Adresse statt der ID */
-async function kontenJeAdresse(adressen: string[]): Promise<Map<string, Set<string>>> {
+/** Konto-IDs je E-Mail-Adresse bis zum Jahresende, auch zu früheren Adressen: Einige Einstellungen schrieben bis 2026 die Adresse */
+async function kontenJeAdresse(year: number, adressen: string[], kontenIds: ReadonlySet<string>): Promise<Map<string, Set<string>>> {
   const ergebnis = new Map(adressen.map((adresse) => [adresse, new Set<string>()]));
-  if (adressen.length === 0) return ergebnis;
+  if (adressen.length === 0 || kontenIds.size === 0) return ergebnis;
   const { user, auditLog } = schema;
+  const ende = berlinStart(year + 1);
   const imProtokoll = (wert: typeof auditLog.oldValue | typeof auditLog.newValue) => {
     const email = sql<string>`${wert} ->> 'email'`;
     return db
       .selectDistinct({ id: sql<string>`${auditLog.rowId}`, email })
       .from(auditLog)
-      .where(and(eq(auditLog.tableName, "user"), inArray(email, adressen)));
+      .where(and(eq(auditLog.tableName, "user"), lt(auditLog.at, ende), inArray(email, adressen)));
   };
-  const treffer = await Promise.all([
-    db.select({ id: user.id, email: user.email }).from(user).where(inArray(user.email, adressen)),
+  // Konten vor dem Audit-Trigger auf „user“ stehen ohne INSERT in user oder im ersten old_value nach Jahresende
+  const [heute, nachEnde, altVorher, neuVorher] = await Promise.all([
+    db.select({ id: user.id, email: user.email }).from(user).where(lt(user.createdAt, ende)),
+    db
+      .selectDistinctOn([auditLog.rowId], { id: sql<string>`${auditLog.rowId}`, email: sql<string | null>`${auditLog.oldValue} ->> 'email'` })
+      .from(auditLog)
+      .where(and(eq(auditLog.tableName, "user"), gte(auditLog.at, ende)))
+      .orderBy(auditLog.rowId, asc(auditLog.seq)),
     imProtokoll(auditLog.oldValue),
     imProtokoll(auditLog.newValue),
   ]);
-  for (const { id, email } of treffer.flat()) ergebnis.get(email)?.add(id);
+  const geaendert = new Set(nachEnde.map((z) => z.id));
+  for (const { id, email } of [...heute.filter((z) => !geaendert.has(z.id)), ...nachEnde, ...altVorher, ...neuVorher]) {
+    if (email && kontenIds.has(id)) ergebnis.get(email)?.add(id);
+  }
   return ergebnis;
 }
 
@@ -93,7 +103,7 @@ export async function benutzerCsv(year: number, aktiv: ReadonlySet<string>): Pro
   const alle = new Map((await konten(year)).map((k) => [k.id, k]));
   const kennungen = [...aktiv].sort();
   const adressen = kennungen.filter((kennung) => !alle.has(kennung) && kennung.includes("@") && !/^(api|system):/.test(kennung));
-  for (const [adresse, treffer] of await kontenJeAdresse(adressen)) {
+  for (const [adresse, treffer] of await kontenJeAdresse(year, adressen, new Set(alle.keys()))) {
     const [id] = treffer;
     const konto = id && alle.get(id);
     if (treffer.size === 1 && konto) alle.set(adresse, konto);
