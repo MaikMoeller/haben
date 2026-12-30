@@ -1,7 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { UserError } from "../errors.ts";
 import { archiveTargetOverview } from "../modules/ablage/index.ts";
-import { archivJahre, exportYears } from "../modules/archiv/index.ts";
+import { archivJahre, datevJahre } from "../modules/archiv/index.ts";
 import { datevNumbers } from "../modules/auswertungen/index.ts";
 import { importSettings, MAX_SETTINGS_FILE_BYTES, schonAngelegt } from "../modules/instanzwechsel/index.ts";
 import { authMiddleware } from "../middleware.ts";
@@ -12,10 +12,10 @@ export const getExportArea = createServerFn({ method: "GET" })
   .middleware([authMiddleware])
   .handler(async () => {
     // DATEV ohne die Jahre, in deren Archiv nur anderes steht, etwa ein Angebot: Der Buchungsstapel wäre leer
-    const [jahre, datevJahre] = await Promise.all([archivJahre(), exportYears()]);
+    const [jahre, jahreDatev] = await Promise.all([archivJahre(), datevJahre()]);
     return {
       archivJahre: jahre,
-      datevJahre,
+      datevJahre: jahreDatev,
       datev: await datevNumbers(),
       ablage: await archiveTargetOverview(),
       neueInstanz: (await schonAngelegt()).length === 0,

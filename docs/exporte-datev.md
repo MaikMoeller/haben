@@ -9,6 +9,8 @@ description: >-
 
 Unter **Einstellungen › Export › DATEV-Export** wählst du ein Jahr, ein Quartal oder einen Monat und für diesen Download die **Umsatzsteuer im Buchungsstapel**.
 
+Bei [abweichendem Wirtschaftsjahr](einrichtung-rechtsform.md#wirtschaftsjahr) wählst du Wirtschaftsjahre, etwa „2026/27“ für Juli 2026 bis Juni 2027, auch das laufende.
+
 ## Umsatzsteuer im Buchungsstapel
 
 - **Getrennte Zeilen** (Vorgabe) passen, wenn du die Voranmeldung aus Haben sendest. Die Steuer steht wie im Journal auf eigenen Konten. Der Schlüssel 40 schaltet die Steuerautomatik der Erlöskonten ab.
