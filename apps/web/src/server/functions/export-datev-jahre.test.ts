@@ -87,6 +87,11 @@ describe.skipIf(!testDatabaseUrl)("Jahre zur Auswahl beim DATEV-Export (Postgres
     expect((await auswahl()).datevJahre).toEqual([2027, 2026, 2024, 2022]);
   });
 
+  it("bietet kein Jahr an, das der Download ablehnt", async () => {
+    await firma("SKR03", "ist", 7, ["2100-06-30", "2100-07-01"]);
+    expect((await auswahl()).datevJahre).toEqual([2100, 2027, 2026]);
+  });
+
   it.each([
     { beginn: 7, heute: "2027-06-30", jahre: [2027, 2026] },
     { beginn: 7, heute: "2027-07-01", jahre: [2028, 2027] },
