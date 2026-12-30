@@ -87,6 +87,21 @@ describe.skipIf(!testDatabaseUrl)("Jahre zur Auswahl beim DATEV-Export (Postgres
     expect((await auswahl()).datevJahre).toEqual([2027, 2026, 2024, 2022]);
   });
 
+  it.each([
+    { beginn: 7, heute: "2027-06-30", jahre: [2027, 2026] },
+    { beginn: 7, heute: "2027-07-01", jahre: [2028, 2027] },
+    { beginn: 2, heute: "2027-01-31", jahre: [2027, 2026] },
+    { beginn: 2, heute: "2027-02-01", jahre: [2028, 2027] },
+  ])("wechselt bei Beginn im Monat $beginn das laufende Wirtschaftsjahr am ersten Tag dieses Monats ($heute)", async ({ beginn, heute, jahre }) => {
+    await firma("SKR04", "soll", beginn, []);
+    vi.setSystemTime(new Date(`${heute}T10:00:00Z`));
+    try {
+      expect((await auswahl()).datevJahre).toEqual(jahre);
+    } finally {
+      vi.setSystemTime(NOW);
+    }
+  });
+
   it("nennt im Kalenderjahr dieselben Jahre wie bisher, auch das eines Belegs ohne Buchung", async () => {
     await firma("SKR04", "soll", 1, ["2023-08-10", "2026-08-10"]);
     await sql`insert into documents (sha256, filename, mime_type, size, net, tax, gross, document_date)
