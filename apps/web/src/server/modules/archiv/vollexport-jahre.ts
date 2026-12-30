@@ -75,7 +75,8 @@ export async function archivJahre(now = new Date()): Promise<number[]> {
 
 /**
  * Jahre zur Auswahl beim DATEV-Export, absteigend. Der Stapel umfasst ein Wirtschaftsjahr, benannt nach dem Kalenderjahr
- * seines Endes: Beginnt es nicht im Januar, sind es die Wirtschaftsjahre mit Buchungen, das laufende und das vorige (#4421).
+ * seines Endes (§ 4a Abs. 2 Nr. 2 EStG, § 7 Abs. 4 Satz 2 KStG): Beginnt es nicht im Januar, sind es die Wirtschaftsjahre
+ * mit Buchungen, das laufende und das vorige (#4421).
  * Im Kalenderjahr sind es die Jahre aus exportYears.
  */
 export async function datevJahre(now = new Date()): Promise<number[]> {
