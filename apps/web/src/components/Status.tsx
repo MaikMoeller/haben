@@ -73,8 +73,8 @@ export function Status({ tone = "neutral", emphasis, draft = false, detail, inli
  * Merkmal: Eigenschaft ohne Zustand, etwa „Lieferant“, eine Rolle oder „archiviert“: leise, ohne Punkt. Nicht zu
  * verwechseln mit den Tags, die man selbst vergibt (`TagList`)
  */
-export function Trait({ children }: { children: ReactNode }) {
-  return <span className="trait">{children}</span>;
+export function Badge({ children }: { children: ReactNode }) {
+  return <span className="badge">{children}</span>;
 }
 
 /** Ergebnis eines Vorgangs im Protokoll (ELSTER, E-Mail): Erfolg ruhig, Fehler dringend */

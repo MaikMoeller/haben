@@ -369,7 +369,7 @@ Die Grenze von 7 Tagen ist dieselbe wie auf der Seite Fristen. Was nur wartet, o
 
 **Wortlaut:** Ein Status beginnt groß („Offen“, „Gesperrt“, „Übermittelt“), ein Merkmal bleibt klein („archiviert“, „inaktiv“). Das Wort ist kurz; alles, was es genauer macht, gehört in die Auskunft, nicht ins Wort („Storniert“ mit „am 02.11.“, nicht „storniert am 02.11.“).
 
-**Merkmal (`Trait`):** Eine Eigenschaft ohne Zustand, etwa Lieferant, eine Rolle, archiviert, inaktiv oder Test, ist kein Status. Sie bekommt keinen Punkt und keine Farbe, nur eine Haarlinie, der Text in `--muted`. Ein Verweis auf ein anderes Objekt, etwa die Quelle einer Buchung, ist ein normaler Link. Was die Person selbst vergibt, ist kein Merkmal, sondern ein Tag (siehe Tags).
+**Merkmal (`Badge`):** Eine Eigenschaft ohne Zustand, etwa Lieferant, eine Rolle, archiviert, inaktiv oder Test, ist kein Status. Sie bekommt keinen Punkt und keine Farbe, nur eine Haarlinie, der Text in `--muted`. Ein Verweis auf ein anderes Objekt, etwa die Quelle einer Buchung, ist ein normaler Link. Was die Person selbst vergibt, ist kein Merkmal, sondern ein Tag (siehe Tags).
 
 **Ergebnis im Protokoll (`OutcomeStatus`):** Einträge von ELSTER und E-Mail zeigen Erfolg ruhig und einen Fehler dringend. Im Verlauf einer Abgabe ist das Wort kurz, siehe Verlauf.
 

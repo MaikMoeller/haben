@@ -17,10 +17,10 @@ button.konto-kachel { font: inherit; text-align: left; cursor: pointer; }
 .konto-kachel-zeile { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; font-size: 13px; line-height: 20px; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .konto-kachel-zeile + .konto-kachel-zeile { line-height: 24px; }
 /* Das Merkmal gehört zum Namen, nicht in die Mitte zwischen Name und Zeit */
-.konto-kachel-zeile > .trait { margin-right: auto; }
-.konto-kachel[aria-current="page"] .trait { border-color: var(--line-strong); }
+.konto-kachel-zeile > .badge { margin-right: auto; }
+.konto-kachel[aria-current="page"] .badge { border-color: var(--line-strong); }
 /* Mit Status, Vorbehalt oder Merkmal ist die Kachel so breit, dass Name und Text ganz zu lesen sind */
-.konto-kachel:has(.status, .konto-vorbehalt, .trait) { flex-basis: max-content; max-width: min(440px, 100%); }
+.konto-kachel:has(.status, .konto-vorbehalt, .badge) { flex-basis: max-content; max-width: min(440px, 100%); }
 .konto-saldo + .konto-vorbehalt { margin-right: auto; }
 /* Der Saldo ist die Hauptsache */
 .konto-saldo { font-size: 18px; font-weight: 600; color: var(--ink); }
@@ -100,7 +100,7 @@ button.konto-kachel { font: inherit; text-align: left; cursor: pointer; }
 /* Bei einer Buchungsregel (#4497) endet nur das Ziel mit „…“, das Merkmal „Regel“ dahinter bleibt stehen */
 .tx-row .status-text:has(> .regel-ziel) { display: flex; align-items: center; gap: 4px; }
 .regel-ziel { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.regel-ziel + .trait { flex: none; }
+.regel-ziel + .badge { flex: none; }
 .card.tx-karte:has(.tx-check) .tx-kopf > :last-child { grid-column: 2; }
 .card.tx-karte:has(.tx-check) .tx-kopf > .tx-confirm-bar { grid-column: 2 / -1; }
 .tx-bestaetigen { grid-column: 3; grid-row: 1; align-self: center; }

@@ -52,7 +52,7 @@ describe("Regel in der Umsatzliste (#4497)", () => {
       }),
     );
     expect(text(markup)).toContain("Regel: Nicht steuerbare Einnahme");
-    expect(markup).toContain('class="trait"');
+    expect(markup).toContain('class="badge"');
   });
 
   it("nennt unter einem Regelvorschlag die Kostenstellen, die das Bestätigen mitbucht (#4522)", () => {
@@ -70,6 +70,6 @@ describe("Regel in der Umsatzliste (#4497)", () => {
       }),
     );
     expect(markup.replace(/\u00a0/g, " ")).toContain('<span class="status-detail">KOST1 200 · KOST2 P2</span>');
-    expect(markup).toContain('class="trait"');
+    expect(markup).toContain('class="badge"');
   });
 });

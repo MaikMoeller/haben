@@ -43,8 +43,8 @@ function AllTags({ tags }: { tags: readonly { id: string; name: string }[] }) {
 
 function Pills({ tags }: { tags: readonly { id: string; name: string }[] }) {
   return tags.map((tag) => (
-    <li key={tag.id} className="pill">
-      <span className="pill-text">{tag.name}</span>
+    <li key={tag.id} className="tag">
+      <span className="tag-text">{tag.name}</span>
     </li>
   ));
 }

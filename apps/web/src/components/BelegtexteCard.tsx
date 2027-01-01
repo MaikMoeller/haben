@@ -16,7 +16,7 @@ import { FormDialog } from "./FormDialog.tsx";
 import { type MarkenprofilOption, MarkenprofilWahl } from "./MarkenprofilWahl.tsx";
 import { NoticeBanner } from "./NoticeBanner.tsx";
 import { PlaceholderField } from "./PlaceholderField.tsx";
-import { Trait } from "./Status.tsx";
+import { Badge } from "./Status.tsx";
 
 type Ueberschreibungen = Record<string, Partial<Record<BelegtextSprache, string>>>;
 const SPRACHEN: { id: BelegtextSprache; label: string; kuerzel: string }[] = [
@@ -61,7 +61,7 @@ export function BelegtexteCard({
           <header className="belegtext-kopf">
             <div style={{ display: "flex", flexWrap: "wrap", alignItems: "baseline", gap: "4px 8px" }}>
               <h3 id={`belegtext-${eintrag.slug}`}>{eintrag.label}</h3>
-              {marke?.belegtexte[eintrag.slug] && <Trait>Eigener Text</Trait>}
+              {marke?.belegtexte[eintrag.slug] && <Badge>Eigener Text</Badge>}
             </div>
             <code className="belegtext-slug">{eintrag.slug}</code>
           </header>

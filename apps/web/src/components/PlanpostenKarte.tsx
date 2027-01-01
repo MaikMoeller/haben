@@ -7,7 +7,7 @@ import { AddButton } from "./AddButton.tsx";
 import { NoticeBanner } from "./NoticeBanner.tsx";
 import { PlanpostenDialog } from "./PlanpostenDialog.tsx";
 import { ScrollTable } from "./ScrollTable.tsx";
-import { Status, Trait } from "./Status.tsx";
+import { Status, Badge } from "./Status.tsx";
 
 /*
  * Planposten der Liquiditätsvorschau (#2760): Karte unter dem Verlauf und der Hinweis auf abgelaufene oben auf der Seite. Der
@@ -145,7 +145,7 @@ function PlanpostenTabelle({ planposten, onOeffnen }: { planposten: readonly Pla
             </th>
             <td data-label="Termine">{planpostenTermine(p)}</td>
             <td data-label="Sicherheit">
-              <Trait>{SICHERHEITEN[p.sicherheit]}</Trait>
+              <Badge>{SICHERHEITEN[p.sicherheit]}</Badge>
             </td>
             <td className="num" data-label="Betrag">
               {formatEuro(wirkung(p))}

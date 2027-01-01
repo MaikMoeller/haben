@@ -10,7 +10,7 @@ import type { Lieferanschrift } from "../server/modules/stammdaten/index.ts";
 import { ConfirmDialog } from "./ConfirmDialog.tsx";
 import { AnschriftFelder, anschriftFehler, anschriftWerte, anschriftZeile, type AnschriftWerte } from "./DeliveryAddressFields.tsx";
 import { NoticeBanner } from "./NoticeBanner.tsx";
-import { Trait } from "./Status.tsx";
+import { Badge } from "./Status.tsx";
 
 /** Schlüssel je Zeile aus dem Inhalt, die Liste hat keine ids; gleiche Einträge zählen hoch */
 function zeilenSchluessel(liste: readonly Lieferanschrift[]): string[] {
@@ -180,7 +180,7 @@ function LieferanschriftZeile({
     <div className="history-row stack" style={{ alignItems: "stretch", gap: 4 }}>
       <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
         <strong>{anschrift.name}</strong>
-        {anschrift.vorgabe && <Trait>Vorgabe</Trait>}
+        {anschrift.vorgabe && <Badge>Vorgabe</Badge>}
       </div>
       <span className="small muted">{anschriftZeile(anschriftWerte(anschrift))}</span>
       <div className="actions" style={{ marginTop: 4 }}>

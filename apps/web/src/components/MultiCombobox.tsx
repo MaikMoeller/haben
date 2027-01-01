@@ -216,11 +216,11 @@ type Picker = ReturnType<typeof useMultiCombobox>;
 /** Die gewählten Einträge im Feld, je mit ×; eigene Hülle (display: contents), sonst hinge der Abgleich die Eingabe um und sie verlöre den Fokus */
 function Pills({ value, texts, remove }: { value: readonly MultiEntry[]; texts: MultiTexts; remove: (entry: MultiEntry) => void }) {
   return (
-    <span className="multi-combobox-pills">
+    <span className="multi-combobox-tags">
       {value.map((entry) => (
-        <span key={entry.key} className="pill">
-          <span className="pill-text">{entry.label}</span>
-          <button type="button" className="pill-remove" aria-label={texts.remove(entry.label)} tabIndex={-1} onClick={() => remove(entry)}>
+        <span key={entry.key} className="tag">
+          <span className="tag-text">{entry.label}</span>
+          <button type="button" className="tag-remove" aria-label={texts.remove(entry.label)} tabIndex={-1} onClick={() => remove(entry)}>
             <Icon name="close" size={12} />
           </button>
         </span>

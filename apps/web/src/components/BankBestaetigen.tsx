@@ -175,7 +175,7 @@ export function UmsatzStatus({ tx }: { tx: StatusUmsatz }) {
       {tx.regel ? (
         <>
           <span className="regel-ziel">{tx.bestaetigung.text}</span>{" "}
-          <span className="trait" aria-hidden="true">
+          <span className="badge" aria-hidden="true">
             Regel
           </span>
         </>

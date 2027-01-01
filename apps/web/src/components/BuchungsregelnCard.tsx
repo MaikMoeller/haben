@@ -175,7 +175,7 @@ function RegelZeile({
       <div style={{ display: "flex", flexDirection: "column", gap: 4, minWidth: 0 }}>
         <span style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
           <strong>{regel.zielText}</strong>
-          {!regel.aktiv && <span className="trait">Aus</span>}
+          {!regel.aktiv && <span className="badge">Aus</span>}
         </span>
         <span className="small muted" style={{ overflowWrap: "anywhere" }}>
           {regel.alleKonten ? "Alle Konten" : regel.kontoIds.map((id) => konten.get(id) ?? "Konto entfernt").join(", ")}

@@ -86,7 +86,7 @@ test("Am Handy liegen Rollen- und Archivfilter der Kontakte in derselben Zeile",
 
 test("Kontaktliste nennt an jeder Zeile die Rolle: Kunde, Lieferant oder beides (#4340)", async () => {
   const sql = testClient(databaseUrlFuer(DURCHLAUF), { max: 1 });
-  const merkmale = (name: string) => page.getByRole("region", { name: "Kontaktliste" }).locator('a[href^="/kontakte/"]', { hasText: name }).locator(".trait");
+  const merkmale = (name: string) => page.getByRole("region", { name: "Kontaktliste" }).locator('a[href^="/kontakte/"]', { hasText: name }).locator(".badge");
   try {
     await alsE2e(
       sql,

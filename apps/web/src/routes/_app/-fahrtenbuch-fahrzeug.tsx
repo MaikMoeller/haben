@@ -7,7 +7,7 @@ import { MoreActionsMenu } from "../../components/MoreActionsMenu.tsx";
 import { NoticeBanner } from "../../components/NoticeBanner.tsx";
 import { Optionsfelder } from "../../components/Optionsfelder.tsx";
 import { Select } from "../../components/Select.tsx";
-import { Trait } from "../../components/Status.tsx";
+import { Badge } from "../../components/Status.tsx";
 import { formatDate } from "../../lib/format.ts";
 import { useAction } from "../../lib/use-action.ts";
 import { useFokusNachSperre } from "../../lib/use-fokus-nach-sperre.ts";
@@ -161,7 +161,7 @@ export function FahrzeugKarte({
       <div className="editor-karten-kopf">
         <div style={{ minWidth: 0, overflowWrap: "anywhere" }}>
           <h2 id="fahrzeug-heading">
-            {fahrzeug.name} {fahrzeug.archived && <Trait>archiviert</Trait>}
+            {fahrzeug.name} {fahrzeug.archived && <Badge>archiviert</Badge>}
           </h2>
           <p className="small muted" style={{ margin: 0 }}>
             {angaben(fahrzeug).join(" · ")}

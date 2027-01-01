@@ -26,7 +26,7 @@ test.beforeAll(async ({ browser }) => {
 
 const tagFeld = (page: Page) => page.getByRole("combobox", { name: "Tags", exact: true });
 const tagListe = (page: Page) => page.getByRole("listbox", { name: "Tags Einträge" });
-const pillen = (page: Page) => page.locator(".multi-combobox .pill-text");
+const pillen = (page: Page) => page.locator(".multi-combobox .tag-text");
 const kopfTags = (page: Page) => page.locator(".page-head").getByRole("list", { name: "Tags" });
 
 async function kontaktAnlegen(page: Page, name: string) {
@@ -127,7 +127,7 @@ test("Liste: Pillen in den Zeilen, Filter mit ODER in der Adresse, ohne Treffer 
   const zeile = (name: string) => liste.getByRole("link", { name: new RegExp(`^${name}`) });
   // Die Zeile ist ein Link; sein Name nennt die Rolle und die Tags
   await expect(zeile("Nordwerk GmbH")).toHaveAccessibleName(/^Nordwerk GmbH Kunde Tags: Messe 2026, Stammkunde/);
-  await expect(zeile("Nordwerk GmbH").locator(".pill-text")).toHaveText(["Messe 2026", "Stammkunde"]);
+  await expect(zeile("Nordwerk GmbH").locator(".tag-text")).toHaveText(["Messe 2026", "Stammkunde"]);
   await expect(zeile("Ohne Tags KG").locator(".tag-list")).toHaveCount(0);
 
   const filter = tagFeld(page);
@@ -253,7 +253,7 @@ test("Einstellungen › Stammdaten: umbenennen, zusammenführen und löschen mit
 
   await gehe(page, "/kontakte");
   const liste = page.getByRole("region", { name: "Kontaktliste" });
-  await expect(liste.getByRole("link", { name: /^Nordwerk GmbH/ }).locator(".pill-text")).toHaveText(["Stammkunde"]);
+  await expect(liste.getByRole("link", { name: /^Nordwerk GmbH/ }).locator(".tag-text")).toHaveText(["Stammkunde"]);
   await expect(liste.getByRole("link", { name: /^Rheinpixel Agentur/ }).locator(".tag-list")).toHaveCount(0);
 });
 
@@ -399,5 +399,5 @@ test("CSV-Import: Spalte „Tags“ ist zugeordnet, ein gekürzter Tag steht als
 
   await gehe(page, "/kontakte");
   const zeile = page.getByRole("region", { name: "Kontaktliste" }).getByRole("link", { name: /^Brückenbau Süd GmbH/ });
-  await expect(zeile.locator(".pill-text")).toHaveText([/baustelle/i, /stammkunde/i]);
+  await expect(zeile.locator(".tag-text")).toHaveText([/baustelle/i, /stammkunde/i]);
 });

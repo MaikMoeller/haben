@@ -9,7 +9,7 @@ import { saveBankverbindungen } from "../server/functions/contacts.ts";
 import { bankFehler, bankWerte, BankverbindungFelder, type BankWerte } from "./BankverbindungFelder.tsx";
 import { ConfirmDialog } from "./ConfirmDialog.tsx";
 import { NoticeBanner } from "./NoticeBanner.tsx";
-import { Trait } from "./Status.tsx";
+import { Badge } from "./Status.tsx";
 
 type Props = {
   contact: { id: string; name: string; version: number };
@@ -199,9 +199,9 @@ function BankverbindungZeile({
     <div className="history-row stack" style={{ alignItems: "stretch", gap: 4 }}>
       <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
         <strong className={b.bezeichnung ? undefined : "mono"}>{name}</strong>
-        {b.bevorzugt && <Trait>bevorzugt</Trait>}
-        {!b.aktiv && <Trait>deaktiviert</Trait>}
-        {b.ausZahlung && <Trait>nicht geprüft</Trait>}
+        {b.bevorzugt && <Badge>bevorzugt</Badge>}
+        {!b.aktiv && <Badge>deaktiviert</Badge>}
+        {b.ausZahlung && <Badge>nicht geprüft</Badge>}
       </div>
       {b.bezeichnung && (
         <span className="mono" translate="no">

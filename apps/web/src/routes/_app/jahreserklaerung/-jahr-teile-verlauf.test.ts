@@ -60,7 +60,7 @@ describe("Verlauf der Jahreserklärung (#3926)", () => {
 
   it("zeigt das Merkmal „außerhalb von Haben“ und den Ton „ok“", () => {
     const html = renderToStaticMarkup(createElement(History, { data: { year: 2025, history: [vermerk] } as Data }));
-    expect(html).toContain('Anlage EÜR <span class="trait">außerhalb von Haben</span>');
+    expect(html).toContain('Anlage EÜR <span class="badge">außerhalb von Haben</span>');
     expect(html).toContain("status status-ok status-edge");
   });
 

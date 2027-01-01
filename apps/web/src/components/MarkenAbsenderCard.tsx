@@ -10,7 +10,7 @@ import { saveMarkenAbsender } from "../server/functions/markenprofile.ts";
 import { Field } from "./Field.tsx";
 import type { MarkenprofilOption } from "./MarkenprofilWahl.tsx";
 import { NoticeBanner } from "./NoticeBanner.tsx";
-import { Trait } from "./Status.tsx";
+import { Badge } from "./Status.tsx";
 
 interface Absender {
   mailFromAddress: string;
@@ -154,7 +154,7 @@ function AbsenderTabelle({
         {profile.map((row) => (
           <tr key={row.id}>
             <td>
-              {row.name} {row.isDefault && <Trait>Standard</Trait>}
+              {row.name} {row.isDefault && <Badge>Standard</Badge>}
               <div className="small muted" style={{ overflowWrap: "anywhere" }}>
                 {absenderText(row, firma)}
               </div>

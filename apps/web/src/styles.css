@@ -637,7 +637,7 @@ html:has(.split-menu) { scroll-padding-block: 0; }
 /* Einheit neben der Menge (#355): Das Feld ist nur 76 px breit, die Liste darf breiter sein, damit „Monat“ nicht umbricht */
 .combo-field .combobox-popup { min-width: 160px; }
 /* Das Merkmal „Eigener Satz, § 24 UStG“ bricht in der schmalen Spalte um, statt über das Feld daneben zu ragen */
-.tax-rate-field .trait { height: auto; min-height: 20px; line-height: 16px; white-space: normal; }
+.tax-rate-field .badge { height: auto; min-height: 20px; line-height: 16px; white-space: normal; }
 .combobox-option { display: flex; flex-direction: column; justify-content: center; gap: 2px; min-height: var(--control-h); padding: 8px 12px; border-radius: var(--item-radius); font-size: 14px; color: var(--ink); cursor: pointer; overflow-wrap: anywhere; }
 /* Beim Überfahren dieselbe Tönung wie am aktiven Eintrag, in Auswahl und Combobox. Nur mit Maus: Auf Touchgeräten bliebe
    :hover an der zuletzt getippten Zeile hängen, neben der aktiven */
@@ -1209,7 +1209,7 @@ section.elster-zu { gap: 4px; }
 /* Brief-Symbol neben dem Status in Rechnungs- und Angebotsliste */
 .mail-mark { margin-left: 8px; vertical-align: middle; }
 /* Merkmal: Eigenschaft ohne Zustand (Lieferant, Rolle, archiviert) */
-.trait { display: inline-flex; align-items: center; height: 20px; padding: 0 6px; border-radius: var(--small-radius); border: 1px solid var(--line); font-size: 12px; line-height: 1; color: var(--muted); white-space: nowrap; vertical-align: 1px; }
+.badge { display: inline-flex; align-items: center; height: 20px; padding: 0 6px; border-radius: var(--small-radius); border: 1px solid var(--line); font-size: 12px; line-height: 1; color: var(--muted); white-space: nowrap; vertical-align: 1px; }
 /* Pillen (TagList, MultiCombobox, DESIGN.md › Tags): mit Haarlinie wie das Merkmal, aber in --ink, denn ein Tag ist ein
    Wert und kein Filter-Chip. Im Feld 24px hoch mit ×, zum Lesen 20px wie das Merkmal */
 .tag-list { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin: 0; padding: 0; list-style: none; }
@@ -1217,16 +1217,16 @@ section.elster-zu { gap: 4px; }
 /* Am Handy steht der Seitenkopf beim Scrollen fest; dort bleiben die Tags eine Zeile, die waagerecht rollt, statt den Kopf zu verdoppeln */
 @media (max-width: 640px) {
   .page-head .tag-list { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
-  .page-head .tag-list > .pill { flex: none; }
+  .page-head .tag-list > .tag { flex: none; }
 }
-.pill { display: inline-flex; align-items: center; min-width: 0; max-width: 100%; height: 20px; padding: 0 8px; border: 1px solid var(--line); border-radius: var(--small-radius); font-size: 12px; line-height: 1; color: var(--ink); background: var(--surface); }
-.pill-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tag { display: inline-flex; align-items: center; min-width: 0; max-width: 100%; height: 20px; padding: 0 8px; border: 1px solid var(--line); border-radius: var(--small-radius); font-size: 12px; line-height: 1; color: var(--ink); background: var(--surface); }
+.tag-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tag-more { font-size: 12px; color: var(--muted); }
 /* Das Feld: Pillen und Eingabe brechen um, das Feld wächst in die Höhe; der Pfeil bleibt auf Höhe der ersten Zeile */
 .multi-combobox { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; min-height: var(--control-h); padding: 4px var(--field-end) 4px 8px; border: 1px solid var(--control-border); border-radius: var(--control-radius); background-color: var(--surface); background-image: var(--select-arrow); background-position: right 14px top calc(var(--control-h) / 2 - 5px); background-size: 12px 8px; background-repeat: no-repeat; cursor: text; }
 .multi-combobox:has(input:focus-visible) { outline: 2px solid var(--focus); outline-offset: -1px; border-color: var(--focus); }
 .multi-combobox:has(input:disabled) { border-color: var(--line); background-color: var(--ground); cursor: not-allowed; }
-.multi-combobox-pills { display: contents; }
+.multi-combobox-tags { display: contents; }
 /* Einstellungen › Stammdaten: je Tag eine Zeile wie in den anderen Karten der Einstellungen */
 .tags-card-list { margin: 0; padding: 0; list-style: none; }
 /* Nur ⋯ in der Zeile: Es bleibt auch am Handy rechts neben dem Tag, statt wie Knöpfe die Zeile zu füllen */
@@ -1234,15 +1234,15 @@ section.elster-zu { gap: 4px; }
 .tags-card-list > .history-row > .actions { width: auto; flex: none; }
 /* Verrechnungen am Beleg und an der Rechnung: Zeilen in der Flucht der Karte, ohne Punkte und Einzug */
 .plain-list { display: flex; flex-direction: column; gap: 12px; margin: 0; padding: 0; list-style: none; }
-.multi-combobox .pill { height: 24px; padding-right: 0; }
+.multi-combobox .tag { height: 24px; padding-right: 0; }
 .multi-combobox-input { display: flex; flex: 1 1 64px; min-width: 64px; }
 .multi-combobox .multi-combobox-input input { width: 100%; min-height: calc(var(--control-h) - 10px); padding: 0 4px; border: 0; background: transparent none; }
 .multi-combobox .multi-combobox-input input:focus-visible { outline: none; }
 /* × in der Pille: 22px sichtbar, Klickfläche 24px, auf Touchgeräten 44px (über die Pille hinaus, ohne sie zu vergrößern) */
-.pill-remove { position: relative; display: inline-flex; align-items: center; justify-content: center; flex: none; width: 22px; height: 22px; padding: 0; border: 0; border-radius: var(--small-radius); color: var(--muted); background: transparent; cursor: pointer; }
-.pill-remove::after { content: ""; position: absolute; inset: -1px; }
-.pill-remove:hover { color: var(--ink); background: var(--hover); }
-@media (pointer: coarse) { .pill-remove::after { inset: -11px; } }
+.tag-remove { position: relative; display: inline-flex; align-items: center; justify-content: center; flex: none; width: 22px; height: 22px; padding: 0; border: 0; border-radius: var(--small-radius); color: var(--muted); background: transparent; cursor: pointer; }
+.tag-remove::after { content: ""; position: absolute; inset: -1px; }
+.tag-remove:hover { color: var(--ink); background: var(--hover); }
+@media (pointer: coarse) { .tag-remove::after { inset: -11px; } }
 /* Status als Knopf: zeigt seine offenen Punkte im Popover (StatusPopover.tsx) */
 .status-popover-button { display: inline-flex; align-items: center; gap: 4px; min-height: 24px; padding: 0; border: 0; border-radius: var(--small-radius); background: none; color: var(--muted); font: inherit; cursor: pointer; }
 .status-popover-button > svg { flex: none; }
@@ -2612,7 +2612,7 @@ fieldset.beleg-weitere-felder { border: 0; padding: 0; margin: 0; min-width: 0; 
 /* Tags (TagCombobox im Filter): breit genug für „Alle Tags“ und zwei Pillen, das Feld wächst in die Höhe. Ohne Fokus braucht
    die Eingabe neben Pillen keinen Platz, sonst bräche sie schon nach zwei kurzen in eine zweite Zeile und die Liste spränge */
 .filter-leiste > .filter-tags { width: 240px; }
-.filter-tags .multi-combobox:has(.pill) .multi-combobox-input:not(:focus-within) { flex-basis: 4px; min-width: 4px; }
+.filter-tags .multi-combobox:has(.tag) .multi-combobox-input:not(:focus-within) { flex-basis: 4px; min-width: 4px; }
 /* Die Chips rollen in ihrer Reihe; 4px Rand rundum, damit der Fokusring (2px Abstand, 2px breit) nicht abgeschnitten wird */
 .filter-leiste > .chip-row { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin: -4px; padding: 4px; }
 .filter-leiste > .chip-row > .chip { flex: none; min-height: 32px; padding: 0 12px; }

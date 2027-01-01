@@ -6,7 +6,7 @@ import { ConfirmDialog } from "../../../components/ConfirmDialog.tsx";
 import { Erklaerung } from "../../../components/Erklaerung.tsx";
 import { EinklappAbschnitt } from "../../../components/firma/EinklappAbschnitt.tsx";
 import { NoticeBanner } from "../../../components/NoticeBanner.tsx";
-import { Status, Trait } from "../../../components/Status.tsx";
+import { Status, Badge } from "../../../components/Status.tsx";
 import { jahrText, laufendesJahr } from "../../../lib/jahre.ts";
 import { useAction } from "../../../lib/use-action.ts";
 import { assignIabFn, changeIabBetriebFn, correctIabFn, type getIabFn, saveIabFn, undoIabFn } from "../../../server/functions/assets.ts";
@@ -155,7 +155,7 @@ function IabAbzuege({
           {bestand.map((row) => (
             <tr key={row.id}>
               <td data-label="Abzugsjahr">
-                {row.jahr} {row.art === "altbestand" && <Trait>Altbestand</Trait>}
+                {row.jahr} {row.art === "altbestand" && <Badge>Altbestand</Badge>}
                 {row.korrektur > 0 && <div className="small muted">zurückgenommen {formatEuro(row.korrektur)}</div>}
               </td>
               {betriebe && (

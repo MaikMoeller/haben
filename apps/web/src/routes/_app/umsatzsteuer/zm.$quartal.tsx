@@ -5,7 +5,7 @@ import { useServerFn } from "@tanstack/react-start";
 import { ElsterSubmit } from "../../../components/ElsterSubmit.tsx";
 import { ERST_KLAEREN, UebermittlungKlaeren } from "../../../components/UebermittlungKlaeren.tsx";
 import { type HistoryEntry, HistoryList, outcomeError, outcomeStatus, outcomeTicket } from "../../../components/HistoryList.tsx";
-import { Trait } from "../../../components/Status.tsx";
+import { Badge } from "../../../components/Status.tsx";
 import { Icon } from "../../../components/Icon.tsx";
 import { EricHinweis } from "../../../components/EricHinweis.tsx";
 import { ELSTER_KIND_LABEL, elsterNotice, type ElsterKind } from "../../../lib/elster.ts";
@@ -276,7 +276,7 @@ function zmHistory(data: Data): HistoryEntry[] {
     id: data.vermerk.id,
     title: (
       <>
-        Abgabe vermerkt <Trait>außerhalb von Haben</Trait>
+        Abgabe vermerkt <Badge>außerhalb von Haben</Badge>
       </>
     ),
     facts: [zeilenZahl(data.vermerk.zeilen.length), `Kennung ${data.vermerk.kennung}`],

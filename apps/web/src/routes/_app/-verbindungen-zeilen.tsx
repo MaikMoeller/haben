@@ -5,7 +5,7 @@ import { AUSSCHLUSS_HINWEIS } from "../../components/BankKontoAusschliessen.tsx"
 import { quelleText } from "../../components/ExterneQuelle.tsx";
 import { stichtagText } from "../../components/ImportKonflikt.tsx";
 import { type ActionMenuItem, MoreActionsMenu } from "../../components/MoreActionsMenu.tsx";
-import { Status, Trait } from "../../components/Status.tsx";
+import { Status, Badge } from "../../components/Status.tsx";
 import { RHYTHMUS_LABELS } from "../../components/ZahlungsdienstleisterFormular.tsx";
 import type { KartenStatus, Kontokarte } from "../../lib/kontenkarten.ts";
 import { abrufZugang } from "../../lib/kontenkarten-store.ts";
@@ -213,7 +213,7 @@ function ZeilenName({ zeile, onName, zugang }: { zeile: Zeile; onName: () => voi
         {zeile.testdaten && (
           <>
             {" "}
-            <Trait>Testdaten</Trait>
+            <Badge>Testdaten</Badge>
           </>
         )}
         <div className="verbindung-kennung">{zeile.kennung}</div>

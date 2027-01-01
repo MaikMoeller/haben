@@ -139,8 +139,8 @@ function TagRowItem({ tag, others, busy, run, setNotice }: { tag: ManagedTag; ot
   return (
     <li className="history-row">
       <div style={{ minWidth: 0, overflowWrap: "anywhere" }}>
-        <span className="pill">
-          <span className="pill-text">{tag.name}</span>
+        <span className="tag">
+          <span className="tag-text">{tag.name}</span>
         </span>
         <div className="small muted">
           {tag.uses === 0 ? (

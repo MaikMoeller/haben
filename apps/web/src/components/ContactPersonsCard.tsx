@@ -7,7 +7,7 @@ import { deleteContactPersonFn, saveContactPerson, setContactPersonActiveFn } fr
 import { ConfirmDialog } from "./ConfirmDialog.tsx";
 import { Field } from "./Field.tsx";
 import { NoticeBanner } from "./NoticeBanner.tsx";
-import { Trait } from "./Status.tsx";
+import { Badge } from "./Status.tsx";
 
 /**
  * Ansprechpartner eines Kontakts (#424): Name, Anrede, E-Mail, Telefon, Funktion und Abteilung. Im Entwurf von Rechnung und Angebot wählbar
@@ -191,8 +191,8 @@ function PersonZeile({
     <div className="history-row stack" style={{ alignItems: "stretch", gap: 4 }}>
       <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
         <strong>{person.name}</strong>
-        {person.isDefault && <Trait>Standard</Trait>}
-        {person.deactivatedAt && <Trait>deaktiviert</Trait>}
+        {person.isDefault && <Badge>Standard</Badge>}
+        {person.deactivatedAt && <Badge>deaktiviert</Badge>}
       </div>
       {(person.funktion || person.abteilung || person.email || person.telefon) && (
         <span className="small muted">{[person.funktion, person.abteilung, person.email, person.telefon].filter(Boolean).join(" · ")}</span>

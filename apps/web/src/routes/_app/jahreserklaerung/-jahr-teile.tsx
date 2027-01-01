@@ -1,7 +1,7 @@
 import { formatEuro } from "@haben/core";
 import { type ReactNode, useState } from "react";
 import type { ConfirmFact } from "../../../components/ConfirmDialog.tsx";
-import { Status, Trait } from "../../../components/Status.tsx";
+import { Status, Badge } from "../../../components/Status.tsx";
 import { useAfaBuchen } from "../../../components/AfaBuchen.tsx";
 import { NewTabLink } from "../../../components/NewTabLink.tsx";
 import { NoticeBanner } from "../../../components/NoticeBanner.tsx";
@@ -268,7 +268,7 @@ function historyEntry(entry: Data["history"][number]): HistoryEntry {
     id: entry.id,
     title: vermerk ? (
       <>
-        {title} <Trait>außerhalb von Haben</Trait>
+        {title} <Badge>außerhalb von Haben</Badge>
       </>
     ) : (
       title

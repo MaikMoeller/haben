@@ -3,7 +3,7 @@ import { type CSSProperties, type KeyboardEvent, type ReactNode, useEffect, useR
 import { taxRateOnLeave, taxRateFieldError, type TaxRateRow, taxRateText, taxRatePresets, taxRateRows } from "../lib/tax-rate-field.ts";
 import { Combobox } from "./Combobox.tsx";
 import { Field } from "./Field.tsx";
-import { Trait } from "./Status.tsx";
+import { Badge } from "./Status.tsx";
 
 /**
  * Steuersatz am Eingangsbeleg (#696), in den Beträgen und in der Aufteilung: eine `Combobox` mit den Vorgaben 19, 7 und
@@ -96,7 +96,7 @@ export function TaxRateField({
       hint={
         isCustom ? (
           <>
-            <Trait>{CUSTOM_RATE_LABEL}</Trait>
+            <Badge>{CUSTOM_RATE_LABEL}</Badge>
             {outsidePeriod && <span className="tax-rate-period"> Gilt nicht am Tag der Leistung.</span>}
           </>
         ) : undefined

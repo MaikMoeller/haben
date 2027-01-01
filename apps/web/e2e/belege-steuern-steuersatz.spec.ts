@@ -130,7 +130,7 @@ test("Steuersatz: Tippen, Pfeile, Esc, Enter und Tab; Verlassen nur mit Eindeuti
   await expect(field).toHaveValue("26\u00a0%");
   await expect(field).toHaveAttribute("aria-invalid", "true");
   await expect(positionsZeile().locator(".field-error")).toHaveText("Höchstens 25 %.");
-  await expect(positionsZeile().locator(".trait")).toHaveCount(0);
+  await expect(positionsZeile().locator(".badge")).toHaveCount(0);
   await page.locator(".page-head").getByRole("button", { name: "Speichern" }).click();
   await expect(field).toBeFocused();
 
@@ -156,7 +156,7 @@ test("Steuersatz: Tippen, Pfeile, Esc, Enter und Tab; Verlassen nur mit Eindeuti
   expect(await optionTexts(field)).toEqual(["7,8 % als eigenen Satz verwenden"]);
   await field.press("Enter");
   await expect(field).toHaveValue("7,8 %");
-  await expect(positionsZeile().locator(".trait")).toHaveText("Eigener Satz, § 24 UStG");
+  await expect(positionsZeile().locator(".badge")).toHaveText("Eigener Satz, § 24 UStG");
   await expect(positionsKarte(page).locator(".summen-tabelle")).toContainText("19,50");
 
   // Tab übernimmt die aktive Zeile und geht weiter: „0“ in einer zweiten Position ist 0 %. Mülleimer und ⋯ stehen in der Linie
@@ -221,7 +221,7 @@ test("Steuersatz nach dem Tag der Leistung: 16 % im 2. Halbjahr 2020, danach mar
   await field.press("Enter");
   await expect(field).toHaveValue("16\u00a0%");
   // Im Zeitraum eine Vorgabe: kein Merkmal, keine Bestätigung
-  await expect(positionsZeile().locator(".trait")).toHaveCount(0);
+  await expect(positionsZeile().locator(".badge")).toHaveCount(0);
   await expect(page.getByRole("checkbox", { name: /Durchschnittssatz/ })).toHaveCount(0);
 
   // Ein anderes Datum ändert den Satz nicht still: er bleibt, ist als eigener Satz markiert, und die Vorsteuer wartet
@@ -249,7 +249,7 @@ test("Steuersatz: höchstens ein eigener Satz je Beleg, ein zweiter springt zur�
   await rateField(1).fill("5,5");
   await page.getByLabel("Rechnungsnummer").click();
   await expect(rateField(1)).toHaveValue("7,8\u00a0%");
-  await expect(positionsZeile(1).locator(".trait")).toHaveText("Eigener Satz, §\u00a024 UStG");
+  await expect(positionsZeile(1).locator(".badge")).toHaveText("Eigener Satz, §\u00a024 UStG");
   await belegLoeschen(page);
   await page.waitForURL(/\/belege(\?.*)?$/);
 });

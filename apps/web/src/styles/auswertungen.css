@@ -334,7 +334,7 @@
 /* Der Pfeil steht im Rand der Karte am Anfang der Zeile, damit Datum und Titel in der Flucht der anderen bleiben */
 .fristen-serie::before { content: "›"; content: "›" / ""; position: absolute; left: 4px; width: 8px; text-align: center; color: var(--muted); transition: transform var(--fade); }
 .fristen-serie[aria-expanded="true"]::before { transform: rotate(90deg); }
-.fristen-serie .trait { flex: none; gap: 4px; margin-block: -4px; }
+.fristen-serie .badge { flex: none; gap: 4px; margin-block: -4px; }
 .fristen-zeile.in-serie td[data-label="Frist"] { padding-left: 24px; }
 .fristen-aktionen { display: inline-flex; gap: 4px; }
 .fristen-table tbody .fristen-mehr td { padding: 0; }

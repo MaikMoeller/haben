@@ -5,7 +5,7 @@ import { EinklappAbschnitt } from "../../components/firma/EinklappAbschnitt.tsx"
 import { Erklaerung } from "../../components/Erklaerung.tsx";
 import { FristStatus } from "../../components/FristStatus.tsx";
 import { Icon } from "../../components/Icon.tsx";
-import { Trait } from "../../components/Status.tsx";
+import { Badge } from "../../components/Status.tsx";
 import { shownAtFirst } from "../../components/TrimmedList.tsx";
 import { formatDate } from "../../lib/format.ts";
 import { fristenSerien, type Serie } from "../../lib/fristen-serien.ts";
@@ -52,7 +52,7 @@ function Zeile({ frist, today, inSerie, children }: { frist: Frist; today: strin
             {aktionen.map((a, i) => (
               <Fragment key={a}>
                 {i > 0 && " "}
-                <Trait>{a}</Trait>
+                <Badge>{a}</Badge>
               </Fragment>
             ))}
           </span>
@@ -90,10 +90,10 @@ function SerienZeilen({ serie, today }: { serie: Serie<Frist>; today: string }) 
       <Zeile frist={serie.fristen[0]!} today={today}>
         <button type="button" className="fristen-serie" aria-expanded={offen} onClick={() => setOffen(!offen)}>
           <span>{titelKurz(serie.titel)}</span>
-          <Trait>
+          <Badge>
             <Icon name="repeat" size={12} /> {serie.fristen.length}
             <span className="visually-hidden"> Termine</span>
-          </Trait>
+          </Badge>
         </button>
       </Zeile>
       {offen && serie.fristen.map((f) => <FristZeile key={f.id} frist={f} today={today} inSerie />)}

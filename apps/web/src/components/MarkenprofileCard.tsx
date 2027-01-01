@@ -15,7 +15,7 @@ import { type MarkenprofilEingabe, MarkenprofilFelder } from "./MarkenprofilFeld
 import { NoticeBanner } from "./NoticeBanner.tsx";
 import { ScrollTable } from "./ScrollTable.tsx";
 import { Select } from "./Select.tsx";
-import { Trait } from "./Status.tsx";
+import { Badge } from "./Status.tsx";
 
 export interface MarkenprofilZeile {
   id: string;
@@ -337,7 +337,7 @@ function ProfilTabelle({
         {profile.map((row) => (
           <tr key={row.id}>
             <td>
-              {row.name} {row.isDefault && <Trait>Standard</Trait>}
+              {row.name} {row.isDefault && <Badge>Standard</Badge>}
               <div className="small muted">
                 {[row.brand, row.email, row.phone, row.website].filter(Boolean).join(" · ") || "Kontaktangaben aus den Firmendaten"}
               </div>
