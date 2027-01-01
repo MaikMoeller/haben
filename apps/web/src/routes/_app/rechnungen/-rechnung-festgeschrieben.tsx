@@ -52,7 +52,8 @@ export function FinalInvoice({ data }: { data: Detail }) {
     setMailNotice({ tone: "ok", text: message, fokus: true });
   };
   const cancelled = correctedBy.find((c) => c.kind === "storno" && c.status === "final");
-  const canAmend = inhaber && invoice.kind === "rechnung" && !cancelled;
+  // Aufgehoben (#4612): Storno und Korrektur gehen nicht mehr, bis die Verrechnung aufgehoben ist
+  const canAmend = inhaber && invoice.kind === "rechnung" && !cancelled && data.listStatus !== "aufgehoben";
   // Die Steuerberatung hat keinen nächsten Schritt: Sie sendet und mahnt nicht
   const schritt = inhaber
     ? naechsterSchritt({ listStatus: data.listStatus, beimKunden: beimKunden(data), mahnwesen: mahnwesen && !invoice.factoring && !data.dunningHold })

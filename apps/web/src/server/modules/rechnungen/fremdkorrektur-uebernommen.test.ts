@@ -185,7 +185,7 @@ describe.skipIf(!testDatabaseUrl)("Korrektur aus dem Fremdsystem übernehmen (Po
     60_000,
   );
 
-  it("Korrektur nach Korrektur geht; ein volles Storno bleibt ein Storno; zusammen nicht die ganze unbezahlte Rechnung", async () => {
+  it("Korrektur nach Korrektur geht; ein volles Storno bleibt ein Storno; ein zweiter Teil bleibt offen", async () => {
     const contactId = await firma("SKR04", "soll");
     const { id: rechnungId } = await rechnungUebernehmen(contactId);
     await uebernehmen(await gutschrift("SHOP-G-0077", "2026-10-09", [artikel("Artikel B", 5_000)]));
@@ -195,23 +195,15 @@ describe.skipIf(!testDatabaseUrl)("Korrektur aus dem Fremdsystem übernehmen (Po
     expect(voll.korrigiert).toBeNull();
     expect(voll.cancels).toMatchObject({ invoiceId: rechnungId });
 
-    // Der Rest der unbezahlten Rechnung: zusammen ein Storno, das Haben als Korrektur ablehnt (#877, #2037)
-    const rest = await gutschrift("SHOP-G-0078", "2026-10-12", [artikel("Artikel A", 5_000)]);
-    // Das Formular sagt es schon vor dem Übernehmen, mit derselben Meldung wie das Festschreiben
-    expect((await foreign.foreignInvoiceProposal(datei(rest, "rest.pdf"))).korrigiert).toMatchObject({
-      vorher: 5_950,
-      danach: 0,
-      problem: expect.stringMatching(/hebt die ganze Rechnung auf. Das ist ein Storno/),
-    });
-    await expect(uebernehmen(rest)).rejects.toThrow(/hebt die ganze Rechnung auf. Das ist ein Storno/);
-
-    // Eine zweite Teilkorrektur: Steuer aus dem Gesamtstand
+    // Eine zweite Teilkorrektur: Steuer aus dem Gesamtstand, verrechnet wird nichts
     const { id } = await uebernehmen(await gutschrift("SHOP-G-0079", "2026-10-12", [artikel("Artikel A, Preisnachlass", 2_501)]));
     expect(await sql`select net, tax from invoices where id = ${id}`).toEqual([{ net: -2_501, tax: -475 }]);
     expect(await sql`select number from invoices where kind = 'korrektur' and corrects_id = ${rechnungId} order by number`).toEqual([
       { number: "SHOP-G-0077" },
       { number: "SHOP-G-0079" },
     ]);
+    expect(await sql`select 1 from invoice_settlements`).toHaveLength(0);
+    expect(await offen(rechnungId)).toBe(11_900);
   }, 60_000);
 
   /** Zahlungseingang am Bankkonto für die Zuordnung im Bankabgleich */

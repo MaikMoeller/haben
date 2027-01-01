@@ -51,7 +51,14 @@ export async function originalProblem(original: Invoice, q: Db | Tx = db, of?: I
  * wird brutto in Euro je Steuersatz, den die Korrektur mindert, mit den Anteilen der Ausbuchung, und über alle Sätze
  * mit dem ausgebuchten Betrag. Eine Kursdifferenz mindert kein Entgelt und zählt nicht.
  */
-export async function reductionProblem(invoice: Invoice, original: Invoice, q: Db | Tx = db, neueZeilen?: InvoiceLine[]): Promise<string | null> {
+export async function reductionProblem(
+  invoice: Invoice,
+  original: Invoice,
+  q: Db | Tx = db,
+  neueZeilen?: InvoiceLine[],
+  /** Die Übernahme aus dem Fremdsystem verrechnet eine aufhebende Korrektur selbst (#4612) */
+  wirdVerrechnet = false,
+): Promise<string | null> {
   if (invoice.kind !== "korrektur") return null;
   if ((await invoiceTotalsById([original.id], q)).get(original.id)!.kaution) return KORREKTUR_MIT_KAUTION;
   const rest = await gesamtstand(invoice, q, neueZeilen);
@@ -75,7 +82,7 @@ export async function reductionProblem(invoice: Invoice, original: Invoice, q: D
     });
     if (problem) return problem;
   }
-  return rest.netto === 0 ? aufgehobenProblem(original, q) : null;
+  return rest.netto === 0 && !wirdVerrechnet ? aufgehobenProblem(original, q) : null;
 }
 
 /**

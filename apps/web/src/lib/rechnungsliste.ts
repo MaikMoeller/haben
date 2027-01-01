@@ -36,7 +36,7 @@ const GRUPPEN: Record<Filter, readonly InvoiceListStatus[]> = {
   entwurf: ["entwurf"],
   offen: ["offen", "teilbezahlt", "ueberfaellig"],
   ueberfaellig: ["ueberfaellig"],
-  erledigt: ["bezahlt", "ausgebucht", "storniert"],
+  erledigt: ["bezahlt", "ausgebucht", "storniert", "aufgehoben"],
 };
 
 type Profil = { id: string; isDefault: boolean };

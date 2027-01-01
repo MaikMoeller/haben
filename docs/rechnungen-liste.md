@@ -30,7 +30,7 @@ Kann der Browser Dateien teilen, steht bei festgeschriebenen Rechnungen auch [Te
 Wähle ein Jahr, Quartal, einen Monat oder einen eigenen **Zeitraum** nach Rechnungsdatum. Bei Entwürfen zählt das eingetragene Datum. Beim Neuladen, Zurückgehen und Teilen der Adresse bleiben die Filter erhalten. **Filter zurücksetzen** löscht auch die Suche.
 
 - **Offen** umfasst auch teilbezahlte und überfällige Rechnungen.
-- **Erledigt** zeigt bezahlte, ausgebuchte und stornierte Rechnungen.
+- **Erledigt** zeigt bezahlte, ausgebuchte, stornierte und aufgehobene Rechnungen.
 - **Alle:** Stornorechnungen und Korrekturen siehst du nur hier.
 - **Überfällig:** Die Zahl dabei berücksichtigt Zeitraum, Suche und Markenprofil.
 
@@ -49,6 +49,7 @@ Den Status leitet Haben aus den Zuordnungen im Bankabgleich und den Bareinnahmen
 | Ausgebucht | Erledigt, mit einem Forderungsausfall (siehe [Ausbuchen](rechnungen-ausbuchen.md#rest-ausbuchen)). | als Forderungsausfall |
 | Überfällig | Fälligkeit überschritten und noch etwas offen. | seit wie vielen Tagen, bei Teilzahlung mit dem offenen Rest |
 | Storniert | Zu dieser Rechnung gibt es eine festgeschriebene Stornorechnung. | Nummer der Stornorechnung |
+| Aufgehoben | Die Korrekturen einer [übernommenen](rechnungen-fremdsystem.md) Rechnung heben sie auf und sind mit ihr [verrechnet](rechnungen-fremdsystem-storno.md#korrektur-die-den-rest-aufhebt). | Nummer der letzten Korrektur |
 | Storno | Die Stornorechnung selbst. | Nummer der stornierten Rechnung |
 | Korrektur | Eine Rechnungskorrektur. | Nummer der korrigierten Rechnung |
 

@@ -12,7 +12,17 @@ import type { Cents } from "./money.ts";
 export type InvoiceStatus = "draft" | "final";
 export type InvoiceKind = "rechnung" | "storno" | "korrektur";
 
-export type InvoiceListStatus = "entwurf" | "offen" | "teilbezahlt" | "bezahlt" | "ausgebucht" | "ueberfaellig" | "storniert" | "storno" | "korrektur";
+export type InvoiceListStatus =
+  | "entwurf"
+  | "offen"
+  | "teilbezahlt"
+  | "bezahlt"
+  | "ausgebucht"
+  | "ueberfaellig"
+  | "storniert"
+  | "aufgehoben"
+  | "storno"
+  | "korrektur";
 
 export interface InvoiceFacts {
   status: InvoiceStatus;
@@ -27,6 +37,8 @@ export interface InvoiceFacts {
   paidOnOriginal?: Cents;
   /** Davon als Forderungsausfall ausgebucht (in paid enthalten) */
   writtenOffLoss?: Cents;
+  /** Die Korrekturen heben die Rechnung auf und sind mit ihr verrechnet (#4612) */
+  aufgehoben?: boolean;
 }
 
 /**
@@ -54,6 +66,8 @@ export function invoiceListStatus(i: InvoiceFacts & { dueDate: string }, today: 
   if (i.cancelled) return "storniert";
   if (i.kind === "korrektur") return "korrektur";
   const open = invoiceOpen(i);
+  // Nur solange nichts offen ist: Am Stichtag vor der Verrechnung ist die Rechnung noch offen
+  if (open === 0 && i.aufgehoben) return "aufgehoben";
   if (open === 0) return (i.writtenOffLoss ?? 0) !== 0 ? "ausgebucht" : "bezahlt";
   // Überzahlt: nichts mehr offen, also weder überfällig noch zu mahnen
   if (open < 0) return "bezahlt";

@@ -39,6 +39,9 @@ export function ForeignCorrectionForm({
 
   const [frage, setFrage] = useState(false);
   const gross = proposal.taxes.reduce((sum, t) => sum + t.net + t.tax, 0);
+  const folge = korrigiert.hebtAuf
+    ? `${proposal.number} hebt den Rest der ${wort} ${korrigiert.number} auf. Haben verrechnet die ${wort} mit ihren Korrekturen; sie gilt dann als aufgehoben.`
+    : null;
 
   async function adopt() {
     const form = new FormData();
@@ -78,6 +81,12 @@ export function ForeignCorrectionForm({
             bleiben wie im Fremdsystem.
           </span>
         </div>
+        {folge && (
+          <div className="banner banner-info" role="status">
+            <Icon name="info" />
+            <span>{folge}</span>
+          </div>
+        )}
         <FehlerBanner text={error} />
         <DateiAngaben
           angaben={[
@@ -102,6 +111,7 @@ export function ForeignCorrectionForm({
         open={frage}
         title={`Korrektur ${proposal.number} übernehmen?`}
         confirmLabel="Korrektur übernehmen"
+        folge={folge}
         facts={[
           { label: "Nummer", value: proposal.number },
           { label: `Zur ${wort}`, value: korrigiert.number },

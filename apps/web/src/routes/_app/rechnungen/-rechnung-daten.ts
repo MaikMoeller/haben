@@ -28,7 +28,7 @@ export const markierbar = ({ mails, manualDispatch, invoice }: Pick<Detail, "mai
  * Der eine nächste Schritt einer festgeschriebenen Rechnung, dessen Knopf `btn-primary` trägt (DESIGN.md, Knöpfe; #2113).
  * Überfällig mit Mahnwesen: mahnen, auch wenn die Rechnung nicht per E-Mail ging, denn sie kann auf anderem Weg beim Kunden
  * sein. Sonst senden, solange die Rechnung offen und noch nicht beim Kunden ist (beimKunden); Storno und Korrektur gehen
- * ebenso an den Kunden. Bezahlt, ausgebucht oder storniert: keiner.
+ * ebenso an den Kunden. Bezahlt, ausgebucht, storniert oder aufgehoben: keiner.
  */
 export function naechsterSchritt({
   listStatus,

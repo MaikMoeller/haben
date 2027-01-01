@@ -58,6 +58,8 @@ describe("Status in der Rechnungsliste", () => {
     ["fällig heute ist noch nicht überfällig", rechnung(), today, "offen"],
     ["bezahlt, auch wenn überfällig", rechnung({ paid: 11_900 }), "2026-05-01", "bezahlt"],
     ["storniert", rechnung({ cancelled: true }), "2026-05-01", "storniert"],
+    ["durch Korrekturen aufgehoben", rechnung({ paid: 11_900, aufgehoben: true }), "2026-05-01", "aufgehoben"],
+    ["vor der Verrechnung am Stichtag noch offen", rechnung({ aufgehoben: true }), "2026-05-01", "ueberfaellig"],
     ["Stornorechnung", rechnung({ kind: "storno", gross: -11_900 }), today, "storno"],
     ["Korrektur offen", rechnung({ kind: "korrektur", gross: -2_000 }), today, "korrektur"],
     ["Korrektur ausgeglichen", rechnung({ kind: "korrektur", gross: -2_000, paid: -2_000 }), today, "korrektur"],

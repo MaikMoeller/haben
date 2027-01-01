@@ -189,6 +189,8 @@ export const DURCHLAEUFE = {
   "belege-steuern-ueberweisungen": 135,
   // Einstellungen, Lohn und Umzug aus rueckfragen getrennt, damit beide unter 240 s bleiben (e2e/dauern.ts); ohne Abzug, weil nur die Firma nötig ist
   "rueckfragen-einstellungen": 136,
+  // Korrektur aus dem Fremdsystem, die den Rest aufhebt (#4612): eigener Server, damit fremdrechnung nicht länger wird (e2e/dauern.ts)
+  "fremdrechnung-aufhebung": 137,
 } as const;
 export type Durchlauf = keyof typeof DURCHLAEUFE;
 

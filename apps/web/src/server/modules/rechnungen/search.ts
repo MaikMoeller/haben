@@ -25,6 +25,42 @@ const kontaktIds = (pattern: string) => db.select({ id: schema.contacts.id }).fr
 
 const fundstelleAus = (fund: Fundstelle | null, query: Lookup) => (fund && typeof query === "string" ? fundstelleText(fund, query) : null);
 
+/** Die Felder eines Rechnungstreffers; `row` trägt mehr, als die Befehlspalette bekommen soll */
+function rechnungsTreffer(
+  row: Awaited<ReturnType<typeof withListStatus>>[number],
+  dunnings: Awaited<ReturnType<typeof dunningsFor>>,
+  fundstelle: ReturnType<typeof fundstelleAus> | undefined,
+) {
+  const { id, number, gross, issueDate, status, kind, documentType, listStatus, dueDate, raten } = row;
+  const { paid, open, settledOn, cancelledBy, aufgehobenDurch, correctsNumber } = row;
+  const [dunning] = geltendeMahnungen(
+    { dueDate, raten },
+    dunnings.filter((entry) => entry.invoiceId === id),
+  );
+  return {
+    id,
+    number,
+    customer: row.customerLabel,
+    gross,
+    issueDate,
+    status,
+    kind,
+    documentType,
+    listStatus,
+    dueDate,
+    raten: raten && { stand: raten.stand },
+    paid,
+    open,
+    settledOn,
+    cancelledBy,
+    aufgehobenDurch,
+    correctsNumber,
+    dunning: dunning ? { level: dunning.level, dueDate: dunning.dueDate } : null,
+    /** Wo der Treffer passt, wenn nur über Position oder Text, etwa „Position: Wartung Objekt Nord“ */
+    fundstelle: fundstelle ?? null,
+  };
+}
+
 /**
  * Rechnungen für die Befehlspalette (#617) mit Status wie in der Rechnungsliste und der letzten Mahnung; ab drei Zeichen
  * Text auch nach Positionen, Einleitung, Hinweis und Lieferscheinnummer (#2075) und dem Original-PDF übernommener
@@ -71,52 +107,7 @@ function invoicesPart(query: Lookup, { includeDrafts }: { includeDrafts: boolean
       const { hits, more } = firstHits(await withListStatus(rows, today()), limit);
       const dunnings = await dunningsFor(hits.map((hit) => hit.id));
       return {
-        hits: hits.map(
-          ({
-            id,
-            number,
-            customerLabel,
-            gross,
-            issueDate,
-            status,
-            kind,
-            documentType,
-            listStatus,
-            dueDate,
-            raten,
-            paid,
-            open,
-            settledOn,
-            cancelledBy,
-            correctsNumber,
-          }) => {
-            const [dunning] = geltendeMahnungen(
-              { dueDate, raten },
-              dunnings.filter((entry) => entry.invoiceId === id),
-            );
-            return {
-              id,
-              number,
-              customer: customerLabel,
-              gross,
-              issueDate,
-              status,
-              kind,
-              documentType,
-              listStatus,
-              dueDate,
-              raten: raten && { stand: raten.stand },
-              paid,
-              open,
-              settledOn,
-              cancelledBy,
-              correctsNumber,
-              dunning: dunning ? { level: dunning.level, dueDate: dunning.dueDate } : null,
-              /** Wo der Treffer passt, wenn nur über Position oder Text, etwa „Position: Wartung Objekt Nord“ */
-              fundstelle: fundstellen.get(id) ?? null,
-            };
-          },
-        ),
+        hits: hits.map((hit) => rechnungsTreffer(hit, dunnings, fundstellen.get(hit.id))),
         more,
       };
     },

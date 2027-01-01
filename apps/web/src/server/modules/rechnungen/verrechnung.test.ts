@@ -117,6 +117,16 @@ describe.skipIf(!testDatabaseUrl)("Verrechnung von Ausgangsrechnung und Kundenko
     contactId = contact.id;
   }, 60_000);
 
+  it("eigene Rechnung, in zwei Teilen ganz verrechnet: steht als bezahlt da, nicht als aufgehoben (#4612)", async () => {
+    const rechnung = await beleg("rechnung", 10_000, "2026-09-01");
+    for (const netto of [-5_000, -5_000]) {
+      const korrektur = await beleg("korrektur", netto, "2026-11-10", rechnung);
+      await invoices.settleInvoices(actor, { invoiceId: rechnung, counterInvoiceId: korrektur, amount: 5_950, date: "2026-11-11", note: "Teil" });
+    }
+    const [zeile] = await invoices.listInvoices("2026-11-20", rechnung);
+    expect(zeile).toMatchObject({ open: 0, listStatus: "bezahlt", aufgehobenDurch: null });
+  }, 60_000);
+
   it("verrechnet die Korrektur gegen die Rechnung: Rest 141,50 EUR, Verrechnungskonto auf null", async () => {
     const { rechnung, korrektur } = await paar();
     expect(await offen(rechnung)).toBe(15_900);

@@ -6,6 +6,7 @@ import { datumGesperrt, type Posting, vorschauZeilen, type VorschauZeile } from 
 import { betroffeneAnzahlungen, steuerUmbuchungen } from "./advance-vat.ts";
 import { loadAdvanceVatPlan } from "./advance-vat-plan.ts";
 import { reductionProblem } from "./correction-checks.ts";
+import { type Aufhebung, aufhebungsBuchungen } from "./fremdkorrektur-aufhebung.ts";
 import { bereiteKorrekturVor, foreignCorrectionSchema, leseKorrektur } from "./fremdkorrektur-uebernommen.ts";
 import { bereiteKorrekturVorStartVor, korrekturVorStartSchema, leseKorrekturVorStart, type StartInHaben } from "./fremdkorrektur-vor-start.ts";
 import { bereiteRechnungVor, eRechnungZurUebernahme, foreignInvoiceSchema, rechnungsAngaben, rechnungsUmsatzgrenze } from "./fremdrechnung.ts";
@@ -56,6 +57,7 @@ interface Uebernahme {
   beleg: TakenOverInvoice;
   corrects?: Invoice;
   description: string;
+  aufhebung?: Aufhebung | null;
   hinweis?: string | null;
 }
 
@@ -117,21 +119,22 @@ function merkeUmsatzgrenze(pruefen: ReturnType<typeof rechnungsUmsatzgrenze>) {
   };
 }
 
-async function buchungenDer(tx: Tx, { beleg, corrects, description, hinweis }: Uebernahme): Promise<Uebernahmevorschau> {
+async function buchungenDer(tx: Tx, { beleg, corrects, description, hinweis, aufhebung }: Uebernahme): Promise<Uebernahmevorschau> {
   const gedacht = await gedachterBeleg(tx, beleg);
   const { invoice, lines } = gedacht;
   if (corrects) {
-    const grenze = await reductionProblem(invoice, corrects, tx, lines);
+    const grenze = await reductionProblem(invoice, corrects, tx, lines, Boolean(aufhebung));
     if (grenze) throw new InvoiceError(`${grenze}.`);
   }
   const zugeordnet = await rechnungskostenstellenAusBestand(tx, invoice, beleg.totals, lines);
   const buchungen: Posting[] = await rechnungsBuchungen(tx, invoice, beleg.totals, beleg.company, corrects, description, zugeordnet?.positionen);
   buchungen.push(...(await umbuchungen(tx, gedacht, beleg)));
+  if (corrects && aufhebung) buchungen.push(...aufhebungsBuchungen(corrects, aufhebung, beleg.company.kontenrahmen));
   const angezeigt: UebernahmeBuchung[] = [];
-  for (const { date, description: titel, lines: zeilen, zurAltbuchung } of buchungen) {
+  for (const { date, description: titel, lines: zeilen, sourceType, zurAltbuchung } of buchungen) {
     const gesperrt = await datumGesperrt(tx, beleg.company, date, zurAltbuchung);
     if (gesperrt) return { problem: gesperrt };
-    angezeigt.push({ datum: date, titel, zeilen: await vorschauZeilen(tx, beleg.company, date, "invoice", zeilen) });
+    angezeigt.push({ datum: date, titel, zeilen: await vorschauZeilen(tx, beleg.company, date, sourceType, zeilen) });
   }
   return { kontenrahmen: beleg.company.kontenrahmen, buchungen: angezeigt, hinweis: hinweis ?? null };
 }

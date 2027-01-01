@@ -100,6 +100,7 @@ describe("Auskunft unter dem Status", () => {
     expect(invoiceStatusDetail({ ...invoice, listStatus: "storniert", cancelledBy: "2026-011" })).toBe("durch 2026-011");
     expect(invoiceStatusDetail({ ...invoice, listStatus: "storno", correctsNumber: "2026-010" })).toBe("zu 2026-010");
     expect(invoiceStatusDetail({ ...invoice, listStatus: "korrektur", correctsNumber: null })).toBeNull();
+    expect(invoiceStatusDetail({ ...invoice, listStatus: "aufgehoben", aufgehobenDurch: "SHOP-G-0078" })).toBe("durch SHOP-G-0078");
   });
 
   it("Angebot: Restlaufzeit statt des Datums, das in der Spalte daneben steht", () => {

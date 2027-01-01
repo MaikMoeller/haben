@@ -8,6 +8,7 @@ import { openBooks } from "../buchhaltung/index.ts";
 import { prepareCostCenterCodes } from "../kostenstellen/index.ts";
 import { lockInvoice } from "./advance-vat.ts";
 import { aufgehobenProblem, originalProblem, reductionProblem } from "./correction-checks.ts";
+import { aufhebungDurch, aufhebungProblem, hebeAuf, sperreKorrekturen, type Aufhebung } from "./fremdkorrektur-aufhebung.ts";
 import { korrekturMismatch, korrekturZeilen, type KorrigierteRechnung } from "./fremdkorrektur-uebernommen-pruefung.ts";
 import { assertForeignNumberingCurrent, raiseCounterForForeignNumber } from "./fremdnummer-kreis.ts";
 import { cancelledForeignInvoice, taxesOf } from "./fremdstorno.ts";
@@ -29,8 +30,8 @@ import { versteuerungIssues } from "./versteuerung-pruefung.ts";
  * festgeschriebene Rechnungskorrektur an, mit Nummer, PDF und XML aus dem Fremdsystem, zum Datum der Datei, und bucht sie
  * wie eine eigene Korrektur (postInvoice). Hebt die Datei die Rechnung ganz auf, ist sie ein Storno (fremdstorno.ts).
  *
- * Es gelten die Grenzen der eigenen Korrektur (reductionProblem): nicht unter 0, eine unbezahlte Rechnung nicht ganz
- * aufheben, höchstens bis auf einen ausgebuchten Teil. Die Steuerbehandlung ist die der Rechnung, nicht die am Tag der
+ * Es gelten die Grenzen der eigenen Korrektur (reductionProblem): nicht unter 0, höchstens bis auf einen ausgebuchten Teil.
+ * Hebt sie zusammen mit früheren Korrekturen eine unbezahlte Rechnung auf, verrechnet Haben sie (fremdkorrektur-aufhebung.ts). Die Steuerbehandlung ist die der Rechnung, nicht die am Tag der
  * Korrektur (§ 17 Abs. 1 Satz 1, § 19 Abs. 1 UStG, Abschn. 19.7 Abs. 3 UStAE), die Steuer je Satz die aus dem Gesamtstand (#2079).
  *
  * Quellen: Änderung der Bemessungsgrundlage nach § 17 Abs. 1 UStG (im Zeitraum der Änderung, bei schon vereinnahmtem
@@ -68,9 +69,8 @@ async function dateiProblem(q: Db | Tx, xml: IncomingInvoice, invoice: Invoice, 
 }
 
 /**
- * Vorschlag beim Einlesen: die übernommene Rechnung, die die Datei teilweise mindert, ihr Stand vorher und danach und was
- * schon jetzt gegen die Übernahme spricht, auch dass die Korrekturen zusammen eine unbezahlte Rechnung aufheben (dieselbe
- * Meldung wie beim Festschreiben). Ob die Rechnung storniert oder ausgebucht ist, prüft erst die Übernahme unter Sperre.
+ * Vorschlag beim Einlesen: die übernommene Rechnung, die die Datei teilweise mindert, ihr Stand vorher und danach, ob sie
+ * damit aufgehoben ist (#4612) und was schon jetzt gegen die Übernahme spricht. Ob die Rechnung storniert oder ausgebucht ist, prüft erst die Übernahme unter Sperre.
  * null, wenn es keine solche Rechnung gibt oder die Datei sie ganz aufhebt (dann ein Storno).
  */
 export async function correctionProposal(xml: IncomingInvoice, q: Db | Tx = db) {
@@ -79,6 +79,8 @@ export async function correctionProposal(xml: IncomingInvoice, q: Db | Tx = db) 
   const vorher = brutto((await correctionBasis(q, invoice.id)).document);
   const { problem } = await dateiProblem(q, xml, invoice);
   const danach = vorher + xml.gross;
+  const neu = { number: xml.number, issueDate: xml.issueDate, net: xml.net, gross: xml.gross };
+  const aufhebung = problem ? null : await aufhebungDurch(invoice, neu, q);
   return {
     invoiceId: invoice.id,
     documentType: invoice.documentType,
@@ -89,20 +91,24 @@ export async function correctionProposal(xml: IncomingInvoice, q: Db | Tx = db) 
     /** Brutto der Rechnung mit ihren festgeschriebenen Korrekturen, vor und nach dieser */
     vorher,
     danach,
-    problem: problem ? `Die E-Rechnung passt nicht: ${problem}.` : await standProblem(q, invoice, vorher, danach),
+    hebtAuf: aufhebung !== null,
+    problem: problem ? `Die E-Rechnung passt nicht: ${problem}.` : await standProblem(q, invoice, vorher, danach, aufhebung),
   };
 }
 
-/** Was der Stand der Rechnung vor dem Übernehmen schon gegen die Korrektur sagt: unter 0 oder ganz aufgehoben */
-async function standProblem(q: Db | Tx, invoice: Invoice, vorher: number, danach: number): Promise<string | null> {
+/** Was der Stand der Rechnung vor dem Übernehmen schon gegen die Korrektur sagt: unter 0, oder nicht aufzuheben */
+async function standProblem(q: Db | Tx, invoice: Invoice, vorher: number, danach: number, aufhebung: Aufhebung | null): Promise<string | null> {
   if (danach < 0) return `Die Korrektur mindert die ${belegartWorte(invoice.documentType).wort} unter 0 (Rest ${formatEuro(vorher)}).`;
-  const aufgehoben = danach === 0 ? await aufgehobenProblem(invoice, q) : null;
-  return aufgehoben ? `${aufgehoben}.` : null;
+  const problem = aufhebung ? aufhebungProblem(aufhebung) : danach === 0 ? await aufgehobenProblem(invoice, q) : null;
+  return problem ? `${problem}.` : null;
 }
 
 /** Die übernommene Rechnung, mit `sperren` gesperrt, wenn sie sich korrigieren lässt; sonst der Grund als InvoiceError */
 async function correctableOriginal(tx: Tx, id: string, issueDate: string, sperren: boolean) {
-  if (sperren) await lockInvoice(tx, id);
+  if (sperren) {
+    await lockInvoice(tx, id);
+    await sperreKorrekturen(tx, id);
+  }
   const data = await getInvoice(id, tx);
   const original = data?.invoice;
   if (!original || original.externalSource !== schema.FREMDSYSTEM || original.kind !== "rechnung" || original.status !== "final")
@@ -173,7 +179,10 @@ export async function bereiteKorrekturVor(
     korrektur: { correctsId: original.id, original },
   };
   const description = `Korrektur ${input.number} zu Rechnung ${original.number} aus dem Fremdsystem · ${buchungsName(beleg)}`;
-  return { beleg, corrects: original, description };
+  const aufhebung = await aufhebungDurch(original, { number: input.number, issueDate: input.issueDate, net: totals.net, gross: totals.gross }, tx);
+  const zukunft = aufhebungProblem(aufhebung);
+  if (zukunft) throw new InvoiceError(`${zukunft}.`);
+  return { beleg, corrects: original, description, aufhebung };
 }
 
 /** Übernimmt die Korrektur als festgeschriebenen Beleg und bucht sie */
@@ -187,15 +196,16 @@ export async function adoptForeignCorrectionFile(
   const read = await leseKorrektur(file);
   try {
     return await postForeignInvoice(actor, file.bytes, async (tx) => {
-      const { beleg, corrects, description } = await bereiteKorrekturVor(tx, input, read, file.bytes, true);
+      const { beleg, corrects, description, aufhebung } = await bereiteKorrekturVor(tx, input, read, file.bytes, true);
       // Nach der Sperre der Rechnung, vor dem ersten Schreiben: Nummernkreis, dann Hash-Kette (#2569)
       const numbering = await raiseCounterForForeignNumber(tx, input.number, input.issueDate);
       const korrektur = await createTakenOverInvoice(tx, beleg);
       // Dieselben Grenzen wie beim Festschreiben einer eigenen Korrektur, mit allen Korrekturen der Rechnung
-      const grenze = await reductionProblem(korrektur, corrects, tx);
+      const grenze = await reductionProblem(korrektur, corrects, tx, undefined, aufhebung !== null);
       if (grenze) throw new InvoiceError(`${grenze}.`);
       await assertForeignNumberingCurrent(tx, numbering);
       await bookTakenOverInvoice(tx, korrektur, beleg.totals, beleg.company, corrects, description);
+      if (aufhebung) await hebeAuf(tx, actor, corrects, korrektur.id, aufhebung);
       await danach?.(tx, korrektur.id);
       return { id: korrektur.id };
     });

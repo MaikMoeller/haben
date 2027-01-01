@@ -65,6 +65,7 @@ export function UebernahmeRueckfrage({
   title,
   confirmLabel,
   datumsfrage,
+  folge,
   facts,
   onConfirm,
   onClose,
@@ -74,6 +75,8 @@ export function UebernahmeRueckfrage({
   confirmLabel: string;
   facts: readonly ConfirmFact[];
   datumsfrage?: string | null;
+  /** Was die Übernahme außer dem Beleg selbst noch bewirkt */
+  folge?: string | null;
   onConfirm: () => void;
   onClose: () => void;
 }) {
@@ -84,6 +87,7 @@ export function UebernahmeRueckfrage({
           <strong>{datumsfrage}</strong>
         </p>
       )}
+      {folge && <p>{folge}</p>}
       <p>Haben schreibt fest und bucht; Nummer und Original bleiben die aus dem Fremdsystem. Danach lässt sich nichts mehr ändern.</p>
     </ConfirmDialog>
   );

@@ -247,6 +247,7 @@ export const getInvoiceDetail = createServerFn({ method: "GET" })
             open: listed.open,
             settledOn: listed.settledOn,
             cancelledBy: listed.cancelledBy,
+            aufgehobenDurch: listed.aufgehobenDurch,
             correctsNumber: listed.correctsNumber,
             raten: listed.raten,
           }

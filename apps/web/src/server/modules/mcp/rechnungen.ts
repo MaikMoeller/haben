@@ -56,7 +56,7 @@ export const RECHNUNGEN_TOOLS: McpTool[] = [
       "der Termin der nächsten offenen Rate.",
     scope: "haben:lesen",
     input: {
-      status: z.enum(["entwurf", "offen", "teilbezahlt", "bezahlt", "ueberfaellig", "storniert", "storno", "korrektur"]).optional(),
+      status: z.enum(["entwurf", "offen", "teilbezahlt", "bezahlt", "ueberfaellig", "storniert", "aufgehoben", "storno", "korrektur"]).optional(),
       jahr: yearSchema.optional().describe("Rechnungsjahr"),
       suche: z.string().max(100).optional().describe("Teil des Kundennamens oder der Rechnungsnummer"),
       limit: limitSchema,

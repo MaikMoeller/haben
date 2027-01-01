@@ -31,7 +31,7 @@ Die Stornorechnung hat die umgekehrten Vorzeichen. Festgeschriebene Korrekturen 
 ### Bedingungen der Korrektur
 
 - Der Betrag bleibt negativ.
-- Die Korrekturen zusammen dürfen eine unbezahlte Rechnung nicht ganz aufheben, dafür nimmst du das Storno.
+- Die Korrekturen zusammen dürfen eine unbezahlte Rechnung nicht ganz aufheben, dafür nimmst du das Storno. Für Korrekturen aus einem Fremdsystem gilt [eine Ausnahme](rechnungen-fremdsystem-storno.md#korrektur-die-den-rest-aufhebt).
 - Bei einer Schlussrechnung darfst du eine Korrektur über den gesamten Rest festschreiben. Die Abzüge bleiben auf der ursprünglichen Rechnung.
 - Ist ein Teil [ausgebucht](rechnungen-ausbuchen.md), mindern Korrekturen die Rechnung höchstens bis auf diesen Teil. Für mehr hebst du zuerst die Ausbuchung auf.
 - Nicht bei einer Rechnung mit [Kaution](rechnungen-positionen.md#kaution).

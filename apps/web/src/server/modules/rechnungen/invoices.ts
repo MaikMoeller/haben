@@ -100,6 +100,23 @@ export function listInvoicesOfContact(today: string, contactId: string, q: Db | 
   return selectInvoiceList(today, eq(schema.invoices.contactId, contactId), q);
 }
 
+/**
+ * Nur bei übernommenen Rechnungen (#4612): Nummer der jüngsten Korrektur, wenn die Korrekturen die Rechnung aufheben und
+ * ganz mit ihr verrechnet sind. Ausgenommen wie in aufhebungDurch: Schlussrechnung und bereits bezahlt. Mit `bis` zählt
+ * nur, was es am Stichtag gab
+ */
+function aufgehobenDurchSql(bis?: string) {
+  const ausgestellt = (beleg: string) => (bis ? sql`and ${sql.raw(beleg)}.issue_date <= ${bis}` : sql``);
+  return sql<string | null>`(select k.number from invoices k
+    where k.corrects_id = ${schema.invoices.id} and k.kind = 'korrektur' and k.status = 'final' ${ausgestellt("k")}
+      and ${schema.invoices.kind} = 'rechnung' and ${schema.invoices.gross} > 0
+      and ${schema.invoices.externalSource} = ${schema.FREMDSYSTEM} and ${schema.invoices.variant} is distinct from 'schluss'
+      and ${schema.invoices.paymentMethod} <> 'bereits_bezahlt'
+      and ${schema.invoices.net} + (select sum(n.net) from invoices n where n.corrects_id = ${schema.invoices.id} and n.kind = 'korrektur' and n.status = 'final' ${ausgestellt("n")}) = 0
+      and (select sum(s.amount) from invoice_settlements s where s.invoice_id = ${schema.invoices.id} ${bis ? sql`and s.date <= ${bis}` : sql``}) = ${schema.invoices.gross}
+    order by k.issue_date desc, k.number desc limit 1)`;
+}
+
 /** Spalten der Rechnungsliste; die Schnellsuche liest dieselben (search.ts) */
 export const invoiceListFields = {
   ...rechnungSuchbetraege,
@@ -137,6 +154,7 @@ export const invoiceListFields = {
   cancelledBy: sql<
     string | null
   >`(select s.number from invoices s where s.kind = 'storno' and s.status = 'final' and s.corrects_id = ${schema.invoices.id} order by s.number limit 1)`,
+  aufgehobenDurch: aufgehobenDurchSql(),
   correctsNumber: sql<string | null>`(select o.number from invoices o where o.id = ${schema.invoices.correctsId})`,
 };
 
@@ -167,6 +185,7 @@ async function selectInvoiceList(today: string, filter: SQL | undefined, q: Db |
         cancelled: sql<boolean>`${schema.invoices.id} in (${cancelledIdsUpTo(bis)}) and not exists (
           select 1 from invoices replacement where replacement.replaces_invoice_id = ${schema.invoices.id}
             and replacement.variant is null and replacement.status = 'final' and replacement.issue_date > ${bis})`,
+        aufgehobenDurch: aufgehobenDurchSql(bis),
       }
     : invoiceListFields;
   return withListStatus(await invoiceListQuery(fields, bis ? and(filter, lte(schema.invoices.issueDate, bis)) : filter, q), today, q, bis);
@@ -216,7 +235,7 @@ export async function withListStatus(rows: Awaited<ReturnType<typeof invoiceList
       customer: row.buyerName ?? row.contactName ?? "–",
       /** Zur Anzeige: auf einem Sammelkontakt mit dem Empfänger (#4484); `customer` bleibt der Kunde allein */
       customerLabel: kontaktMitEmpfaenger(row.buyerName ?? row.contactName ?? "–", row.recipientName),
-      listStatus: invoiceListStatus({ ...facts, dueDate: faelligkeit.dueDate }, today),
+      listStatus: invoiceListStatus({ ...facts, aufgehoben: row.aufgehobenDurch !== null, dueDate: faelligkeit.dueDate }, today),
       paid: facts.paid,
       open,
       /** Letzte Zahlung oder Ausbuchung, JJJJ-MM-TT */

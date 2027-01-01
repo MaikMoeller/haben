@@ -14,7 +14,7 @@ Eine offene Rechnung und eine offene Korrektur zu ihr gleichst du ohne Geldfluss
 
 Offen ist danach nur der Rest der Rechnung, die Korrektur ist erledigt.
 
-- Verrechnet wird höchstens bis zum offenen Rest der Rechnung. Eine einzelne Korrektur über den vollen Betrag einer noch unbezahlten Rechnung kannst du nicht verrechnen. Das gilt auch bei einer Schlussrechnung. Willst du die Rechnung ganz aufheben, nimmst du das Storno.
+- Verrechnet wird höchstens bis zum offenen Rest der Rechnung. Eine einzelne Korrektur über den vollen Betrag einer noch unbezahlten Rechnung kannst du nicht verrechnen. Das gilt auch bei einer Schlussrechnung. Willst du die Rechnung ganz aufheben, nimmst du das Storno. Kommt die letzte Korrektur aus dem Fremdsystem, [verrechnet Haben selbst](rechnungen-fremdsystem-storno.md#korrektur-die-den-rest-aufhebt).
 - Das Datum ist der Tag der Aufrechnung: nicht vor dem jüngeren der beiden Belege und nicht in der Zukunft.
 - Beide Belege müssen festgeschrieben sein; Rechnungen in Fremdwährung verrechnet Haben nicht.
 

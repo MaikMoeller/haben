@@ -29,6 +29,14 @@ Haben bucht sie zu ihrem Datum wie ein eigenes [Storno oder eine eigene Korrektu
 
 War die Rechnung schon bezahlt, mindert die Umsatzsteuer auf die Überzahlung erst die Rückzahlung, die du im Bankabgleich zuordnest ([Bereits bezahlte Rechnung](rechnungen-korrigieren.md#bereits-bezahlte-rechnung)).
 
+### Korrektur, die den Rest aufhebt
+
+Hebt eine Korrektur zusammen mit früheren eine Rechnung ganz auf, auf die nichts gezahlt oder ausgebucht ist, übernimmst du sie wie jede andere. Haben [verrechnet](rechnungen-verrechnen.md) die Rechnung dabei mit den offenen Korrekturen, zum Datum des jüngsten der Belege, nach einer früheren Zahlung, Ausbuchung oder Verrechnung oder deren Rücknahme frühestens zu diesem Tag. Das Formular und die Rückfrage sagen das vorher, **So wird gebucht** zeigt die Buchungen.
+
+Das gilt nicht für Schlussrechnungen und schon als bezahlt angelegte Rechnungen. Die Rechnung steht danach als **Aufgehoben** in der Liste, Rechnung und Korrekturen sind erledigt und es wird nicht gemahnt. Hebst du eine dieser Verrechnungen auf, ist die Rechnung wieder offen.
+
+Ist auf die Rechnung schon etwas gezahlt, verrechnet Haben nichts. Nach einer Teilzahlung [verrechnest](rechnungen-verrechnen.md) du den offenen Rest selbst und zahlst das Gezahlte zurück; eine voll bezahlte Rechnung erstattest du.
+
 ### Wann Haben eine Korrektur ablehnt
 
 Die Korrektur folgt der Steuerbehandlung der Rechnung, auch nach einem Wechsel zur Regelbesteuerung oder zum Kleinunternehmer ([Umsatzsteuer der Rechnung](rechnungen-kleinunternehmer.md#korrektur-nach-dem-wechsel)). Haben lehnt ab, wenn
@@ -36,7 +44,8 @@ Die Korrektur folgt der Steuerbehandlung der Rechnung, auch nach einem Wechsel z
 - ihre Steuerkategorie nicht zur Behandlung der Rechnung passt oder sie einen Satz mindert, den die Rechnung nicht hat,
 - sie einen Betrag erhöht (eine Nachberechnung ist eine neue Rechnung) oder älter als die Rechnung ist,
 - sie die Rechnung unter 0 oder unter einen als Forderungsausfall ausgebuchten Teil mindert,
-- sie zusammen mit früheren Korrekturen eine unbezahlte Rechnung ganz aufhebt: Das ist ein Storno; storniere die Rechnung in Haben,
+- sie den Rest einer unbezahlten Rechnung [aufhebt](#korrektur-die-den-rest-aufhebt), dabei aber nicht alles auf 0 aufgeht, etwa weil der Bruttobetrag bei mehreren Steuersätzen um Cents abweicht: Das ist ein Storno; storniere die Rechnung in Haben,
+- sie den Rest aufhebt und der Tag der Verrechnung in der Zukunft liegt: Übernimm sie ab diesem Tag,
 - die Rechnung storniert ist.
 
 ## Storno oder Korrektur zu einer Rechnung vor dem Start
