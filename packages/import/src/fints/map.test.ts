@@ -195,6 +195,17 @@ describe("fintsStatement", () => {
     expect(result.warnings[0]).toContain("2026-09-30");
   });
 
+  it("lässt Buchungen vor dem ersten Tag des Kontos weg, ohne Saldo und Hash der übrigen zu ändern (#4626)", () => {
+    const statements = new Mt940Parser(MT940).parse();
+    const eingabe = { iban: "DE02120300000000202051", statements, dateFrom: "2026-10-10", dateTo: "2026-10-20" };
+    const alle = fintsStatement(eingabe);
+    const ab = fintsStatement({ ...eingabe, notBefore: "2026-10-10" });
+    expect(ab.transactions.map((t) => t.bookingDate)).toEqual(["2026-10-20"]);
+    expect([ab.beforeStart, ab.periodFrom, ab.openingBalance, ab.closingBalance]).toEqual([1, "2026-10-20", 110_000, 105_001]);
+    expect(withDedupHashes(ab.transactions)[0]!.dedupHash).toBe(withDedupHashes(alle.transactions)[1]!.dedupHash);
+    expect(ab.warnings).toEqual([]);
+  });
+
   it("sortiert nach Buchungstag und behält die Reihenfolge der Bank an einem Tag", () => {
     const day = (d: number) => new Date(2026, 9, d);
     const result = fintsStatement({

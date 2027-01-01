@@ -88,6 +88,8 @@ export interface FintsTestbank {
     nichtErreichbar: boolean;
     /** Wiederholt eine abgelehnte PIN im Text der Ablehnung */
     pinImText: boolean;
+    /** HKKAZ: liefert alle Umsätze, auch die vor dem angefragten Tag (Speicherstadt/haben#4626) */
+    liefertAlles: boolean;
     /** HKKAZ: :61: ohne Kundenreferenz, die SWIFT MT940 verlangt (sonst NONREF); lib-fints kann das MT940 dann nicht lesen */
     mt940Unlesbar: boolean;
     /**
@@ -186,7 +188,7 @@ function umsatzAntwort(bank: Bank, r: number, art: "HKKAZ" | "HKCAZ", iban = "",
     const letztesFeld = (i: number) => (bank.zustand.camtGeteilt ? nichtGebucht.slice(i, i + 1) : nichtGebucht).join(":");
     return [ausgefuehrt, ...teile.map((teil, i) => `HICAZ:{n}:1:${r}+${iban}+${esc(CAMT_FORMAT)}+${teil}${letztesFeld(i) && `+${letztesFeld(i)}`}`)];
   }
-  const daten = mt940(bank.blz, konto, bank.optionen.umsaetze?.[iban] ?? [], von, bis, bank.zustand.mt940Unlesbar);
+  const daten = mt940(bank.blz, konto, bank.optionen.umsaetze?.[iban] ?? [], bank.zustand.liefertAlles ? "2000-01-01" : von, bis, bank.zustand.mt940Unlesbar);
   return [ausgefuehrt, `HIKAZ:{n}:7:${r}+${binaer(daten)}`];
 }
 
@@ -352,6 +354,7 @@ export async function startFintsTestbank(optionen: FintsTestbankOptionen): Promi
       nichtErreichbar: false,
       pinImText: false,
       mt940Unlesbar: false,
+      liefertAlles: false,
       camt: false,
       camtXml: {},
       camtNichtGebucht: {},

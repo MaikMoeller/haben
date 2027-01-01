@@ -255,6 +255,7 @@ async function speichern(v: Verbindung, { fremdwaehrung, ohneIban }: ReturnType<
         name: bankAccount.name,
         bankAccountId: bankAccount.id,
         syncedTo: vorher?.syncedTo ?? null,
+        ...(vorher?.syncedFrom && { syncedFrom: vorher.syncedFrom }),
         ...(await kontoAbrufTag(tx, v, bankAccount.id, vorher)),
       });
     }

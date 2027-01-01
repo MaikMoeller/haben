@@ -18,6 +18,7 @@ Jeder Abruf wird wie eine Datei als Import gespeichert, mit Zeitraum und Kontost
 
     Lehnt die Bank diesen Zeitraum ab, meldet Haben einen Fehler, statt eine Lücke zu lassen.
 - **Folgeabrufe** beginnen sieben Tage vor dem letzten Abruf, damit spät gebuchte Umsätze ankommen; schon abgerufene erkennt Haben wieder. Eine Datei verschiebt den Beginn nur, wenn sie lückenlos an den letzten Abruf anschließt ([Datei und Abruf mischen](bank-dubletten.md#datei-und-abruf-mischen)).
+- **FinTS:** Was die Bank vor dem ersten Tag eines Kontos mitliefert, übernimmt Haben nicht und nennt die Zahl nach dem Abruf und im [Abrufprotokoll](bank-konten.md#abrufprotokoll). Der erste Tag ist „Umsätze abrufen ab“, ohne gespeicherten Tag (Vorgabe 1. Januar) der Beginn des ersten Abrufs; davor fragt auch kein Folgeabruf. Bei der Vorgabe gilt das nicht für Konten, die schon vor diesem Stand abgerufen wurden.
 - **Zustimmung erneuert:** Der Abruf macht dort weiter, wo er aufgehört hat. Ein Konto, das noch nie abgerufen wurde, beginnt an dem Tag, den du beim Verbinden unter **Umsätze abrufen ab** gewählt hast; einen anderen wählst du über **Bank hinzufügen**.
 
 Bei FinTS hängt der gespeicherte Zeitraum vom gemeldeten Kontostand ab.

@@ -4599,6 +4599,8 @@ export type BankConnectionAccount = {
   bankAccountId: string;
   /** Abgerufen bis einschließlich dieses Tages */
   syncedTo: string | null;
+  /** Nur FinTS: Beginn des ersten Abrufs; ohne fetchFrom der erste Tag des Kontos (abruf-beginn.ts, ersterTag, #4626) */
+  syncedFrom?: string;
   /** Erster Abruf eines Kontos ohne Umsätze in Haben ab diesem Tag statt ab Jahresbeginn (Umzug unter dem Jahr) */
   fetchFrom?: string;
   /** fetchFrom ist nicht der Tag aus dem Formular, sondern folgt aus vorhandenen Umsätzen oder einem früheren Abruf (FinTS, #4211) */

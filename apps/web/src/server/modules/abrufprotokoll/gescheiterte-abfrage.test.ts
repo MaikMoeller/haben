@@ -209,7 +209,8 @@ describe.skipIf(!testDatabaseUrl)("Abruf, dessen Abfrage die Datenbank ablehnt (
     const { fintsVerbinden } = await import("../bank/fints.ts");
     const { vorgangFortsetzen } = await import("../bank/fints-vorgang.ts");
     const { runDueFintsSyncs } = await import("../bank/fints-abruf.ts");
-    const wahl = await fintsVerbinden(ACTOR, { blz: "12030000", url: testbank.url, benutzer: "max", pin: "12345" }, HEUTE);
+    // Erster Tag des Kontos ist der Buchungstag, auch in den ersten Januartagen: Davor übernimmt FinTS nichts (#4626)
+    const wahl = await fintsVerbinden(ACTOR, { blz: "12030000", url: testbank.url, benutzer: "max", pin: "12345", fetchFrom: TAG }, HEUTE);
     if (wahl.art !== "verfahren") throw new Error("Verfahren erwartet");
     expect(await vorgangFortsetzen(ACTOR, wahl.vorgang, { verfahren: 921 })).toMatchObject({ art: "fertig", ok: true });
     const umsatz = { tag: TAG, betrag: "-4711,08", name: "Geheimname", iban: "DE89370400440532013000", zweck: "Geheimzweck", ref: "R1" };

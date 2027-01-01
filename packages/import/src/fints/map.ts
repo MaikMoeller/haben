@@ -165,7 +165,8 @@ function saldoBeginn(statements: FintsAuszug[], angefordert: string, ersteBuchun
 /**
  * Baut aus einem FinTS-Abruf (HKKAZ mit MT940 oder HKCAZ mit CAMT.052) einen Kontoauszug wie aus einer Datei.
  * Er enthält nur gebuchte Umsätze, weil Umsätze ab Import unveränderlich sind; vorgemerkte aus CAMT stehen daneben in
- * `vorgemerkt` (camt-berichte.ts, fintsVormerkungen). Sortiert nach Buchungstag, bei gleichem Tag in der Reihenfolge der Bank: So
+ * `vorgemerkt` (camt-berichte.ts, fintsVormerkungen). Was die Bank vor `notBefore`, dem ersten Tag des Kontos, mitliefert,
+ * fehlt und steht als Zahl in `beforeStart` (#4626): Umsätze lassen sich nach dem Import nicht löschen. Sortiert nach Buchungstag, bei gleichem Tag in der Reihenfolge der Bank: So
  * bekommen gleiche Umsätze an einem Tag bei jedem Abruf dieselbe laufende Nummer und damit denselben Hash.
  */
 export function fintsStatement(input: {
@@ -175,7 +176,8 @@ export function fintsStatement(input: {
   statements: FintsAuszug[];
   dateFrom: string;
   dateTo: string;
-}): ParsedStatement {
+  notBefore?: string;
+}): ParsedStatement & { beforeStart: number } {
   const currency = input.currency || "EUR";
   const warnings: string[] = [];
   const mapped: ParsedTransaction[] = [];
@@ -187,13 +189,16 @@ export function fintsStatement(input: {
       if (tx) mapped.push(tx);
       else warnings.push(`Umsatz ${kurz(String(reference(t.bankReference) ?? i + 1))} ${grund} übersprungen.`);
     });
-  const transactions = mapped
+  const ab = input.notBefore;
+  const kept = ab ? mapped.filter((t) => t.bookingDate >= ab) : mapped;
+  const transactions = kept
     .map((t, order) => ({ t, order }))
     .sort((a, b) => a.t.bookingDate.localeCompare(b.t.bookingDate) || a.order - b.order)
     .map(({ t }, index) => ({ ...t, index }));
   const lastBooking = transactions.at(-1)?.bookingDate;
   const balance = fintsClosingBalance(input.statements, (date) => (!lastBooking || date >= lastBooking) && date <= input.dateTo);
-  const statement: ParsedStatement = {
+  const statement: ParsedStatement & { beforeStart: number } = {
+    beforeStart: mapped.length - kept.length,
     format: "fints",
     accountIban: normalizeIban(input.iban),
     accountName: normalizeText(input.accountName) || undefined,
