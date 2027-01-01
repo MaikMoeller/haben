@@ -100,7 +100,8 @@ export async function bestaetigeVorschlaege(
     for (const { row, bestaetigung } of arbeit) {
       try {
         if ("transfer" in bestaetigung) await allocateTransferIn(tx, bestaetigung.transfer);
-        else await ("split" in bestaetigung ? allocateSplitIn(tx, bestaetigung.split) : allocateIn(tx, bestaetigung.input, buchung));
+        else
+          await ("split" in bestaetigung ? allocateSplitIn(tx, bestaetigung.split) : allocateIn(tx, bestaetigung.input, { ...buchung, fromRule: !!row.regel }));
       } catch (error) {
         const reason = error instanceof Error ? error.message : "Unbekannter Fehler";
         throw new BankError(`Umsatz ${name(row)}: ${reason} Es wurde nichts gebucht.`);

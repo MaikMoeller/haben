@@ -105,6 +105,8 @@ function useWahl(
     setOverpaymentId,
     kategorie,
     setKategorie,
+    /** Vorschlag einer eigenen Buchungsregel, der die Kategorie vorbelegt hat (#4497) */
+    regelId: direct?.regel?.id,
     amount,
     setAmount,
     note,

@@ -49,6 +49,6 @@ So gelernt werden:
 
 KOST1 und KOST2 kommen aus denselben Buchungen auf diesem Bankkonto, wenn sie dort immer gleich sind. Buchungen ohne Kostenstelle aus der Zeit, bevor es sie gab, und archivierte Kostenstellen zählen nicht mit. Hast du gewechselt, ohne Kostenstelle oder auf diesem Konto noch nicht so gebucht, gilt die [Vorbelegung des Kontos](bank-direkt-buchen.md#kostenstellen-und-sphären). Mit Sphären buchst du nach einem Wechsel der KOST1 [einzeln](bank-umsatzliste.md#was-sich-bestätigen-lässt). Für [Privates](bank-direkt-buchen.md#privateinlage-und-privatentnahme) schlägt Haben keine Kostenstelle vor.
 
-Nie gelernt werden Geldtransit, alles mit dem Finanzamt, Lohn, Sozialversicherung, Steuerzahlungen und Darlehen.
+Nie gelernt werden Geldtransit, alles mit dem Finanzamt, Lohn, Sozialversicherung, Steuerzahlungen und Darlehen. Aus eigenen [Buchungsregeln](bank-buchungsregeln.md) übernommene Vorschläge zählen ebenfalls nicht mit; sonst lehrte eine schmale Regel alle Umsätze derselben Gegenpartei.
 
 Gebucht wird erst mit **Buchen** oder [**… bestätigen**](bank-umsatzliste.md#vorschläge-bestätigen); gelernte Vorschläge bucht Haben nie von selbst, auch nicht mit der [automatischen Zuordnung](bank-automatik.md#eindeutige-zahlungseingänge-automatisch-zuordnen).

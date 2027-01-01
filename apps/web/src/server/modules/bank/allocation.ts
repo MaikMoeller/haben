@@ -46,6 +46,7 @@ import {
 import { addNote, noteSchema } from "./allocation-notes.ts";
 import { buchungsKostenstellen, pruefeSphaere } from "./allocation-kostenstellen.ts";
 import { reassignmentSource } from "./allocation-reassignment.ts";
+import { stammtAusBuchungsregel } from "./regel-herkunft.ts";
 
 /**
  * Buchungszeilen eines Umsatzes auf das Geldkonto seines Kontos (geldkonto): die Bank (1200/1800), ein eigenes
@@ -106,8 +107,8 @@ async function assertLohnOffen(tx: Tx, kind: LohnZahlung, amount: Cents, kontenr
     `Auf Konto ${konto} ist nichts offen. Lohnzahlungen lassen sich erst zuordnen, wenn eine Lohnabrechnung festgeschrieben ist (Personal › Lohn).`,
   );
 }
-
 const allocationOptionsSchema = z.object({
+  regelId: z.uuid().nullish(),
   reassignsId: z.uuid().nullish(),
   partnerNumber: gbrPartnerNumberSchema.optional(),
   kost1Id: z.uuid().nullish(),
@@ -265,6 +266,7 @@ export async function bookPart(
   if (bank.purpose === "privat") lines = privatKontoPosting(lines, part.amount, company.kontenrahmen, company.rechtsform);
 
   const kind = part.kind === "ustva" ? "ustVorauszahlung" : part.kind === "ruecklastschrift" ? "invoice" : part.kind;
+  const fromRule = part.kind === "kategorie" && (optionen.fromRule ?? (await stammtAusBuchungsregel(tx, bank, part.amount, part.kategorie, part.regelId)));
   const [allocation] = await insertAllocation(
     tx,
     {
@@ -274,6 +276,7 @@ export async function bookPart(
       splitId,
       date: source?.date,
       reassignsId: source?.id,
+      fromRule,
       ...target,
     },
     optionen.ausfall,

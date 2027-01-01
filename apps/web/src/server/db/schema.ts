@@ -5447,6 +5447,11 @@ export const allocations = pgTable(
      * Eingang). Die Gegenzeile beim Aufheben trägt denselben Bezug; die Überzahlung selbst trägt keinen.
      */
     overpaymentId: uuid("overpayment_id").references((): AnyPgColumn => allocations.id),
+    /**
+     * Aus dem Vorschlag einer eigenen Buchungsregel gebucht (#4497): Solche Zuordnungen zählen nicht als Lernhistorie,
+     * sonst lehrte eine schmale Regel alle Umsätze derselben Gegenpartei. Bestandszeilen bleiben leer.
+     */
+    fromRule: boolean("from_rule"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [

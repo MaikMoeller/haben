@@ -5034,6 +5034,13 @@
       "when": 1798822804216,
       "tag": "0718_mail_auftragsbestaetigung",
       "breakpoints": true
+    },
+    {
+      "idx": 719,
+      "version": "7",
+      "when": 1798824798023,
+      "tag": "0719_buchungsregeln_lernhistorie",
+      "breakpoints": true
     }
   ]
 }

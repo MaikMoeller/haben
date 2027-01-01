@@ -82,8 +82,10 @@ describe.skipIf(!testDatabaseUrl).each<Kontenrahmen>(["SKR03", "SKR04"])("Siegel
     // vat_returns Format 2 mit Kz 64 (0495, #3144), Format 3 mit Kz 87 (0535, #3407);
     // quotes Format 2 mit revision/replaces_quote_id (0543, #1570), Format 3 mit Textzeilen (0571, #1210),
     // Format 4 mit dem Markenprofil des Entwurfs (0574, #245), Format 5 mit dem Arbeitsanteil (0617, #3620), Format 6 mit Bildern (0662, #3342),
-    // Format 7 mit den Referenzen BT-11 bis BT-19 (0688, #688), Format 8 mit laufenden Positionen (0691, #4218)
+    // Format 7 mit den Referenzen BT-11 bis BT-19 (0688, #688), Format 8 mit laufenden Positionen (0691, #4218);
+    // allocations Format 2 mit der Herkunft aus einer Buchungsregel (0718, #4497)
     expect(arten.filter((a) => a.format !== 1)).toEqual([
+      { table_name: "allocations", format: 2 },
       { table_name: "asset_depreciations", format: 2 },
       { table_name: "assets", format: 2 },
       { table_name: "documents", format: 7 },

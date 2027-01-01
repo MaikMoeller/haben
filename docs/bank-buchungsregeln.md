@@ -37,6 +37,8 @@ Eine Regel ohne Betragsbedingung gilt für Ein- und Ausgänge. Wer nur eine Rich
 
 Eine Buchungsregel **bucht nie von selbst**. Sie erzeugt nur einen Vorschlag; gebucht wird erst mit **Bestätigen** oder **Buchen**. Bereits gebuchte Umsätze ändert eine neue oder geänderte Regel nicht. Sie wirkt auf schon importierte, noch offene Umsätze, sobald du das Konto neu öffnest.
 
+Aus einer Buchungsregel übernommene Vorschläge fließen nicht in die [gelernten Vorschläge](bank-vorschlaege-ohne-rechnung.md#aus-früheren-zuordnungen-gelernt) ein.
+
 Die Regel steht in der Reihenfolge hinter einem Treffer aus Rechnung, Beleg, Dauerbeleg oder Voranmeldung und hinter den festen Vorschlägen aus dem Kontozweck (Geldtransit, Privat, Umsatzsteuer, Minijob, Stammkapital). Sie geht dem [Gelernten](bank-vorschlaege-ohne-rechnung.md#aus-früheren-zuordnungen-gelernt) vor.
 
 ## Anzeige im Bankabgleich

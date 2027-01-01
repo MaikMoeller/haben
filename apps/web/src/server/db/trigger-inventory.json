@@ -5932,6 +5932,14 @@
       "definitionHash": "7c3e3ac3e7ed8fb71b3528873b816043e1e78a2b409fa4085f7fa914a21bcf00"
     },
     {
+      "name": "public.haben_doc_allocations_2(rid uuid)",
+      "config": [],
+      "language": "sql",
+      "securityDefiner": false,
+      "sourceHash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "definitionHash": "b860245131f2aa91c4db33633a44b5d13031fe6bdebc365069537dd8a00f92a6"
+    },
+    {
       "name": "public.haben_doc_asset_depreciations_0(rid uuid)",
       "config": [],
       "language": "sql",

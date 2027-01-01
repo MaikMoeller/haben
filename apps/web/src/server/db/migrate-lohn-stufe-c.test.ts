@@ -122,12 +122,13 @@ describe.skipIf(!testDatabaseUrl)("Migration: Lohn Stufe C im Bestand (Postgres)
     // ihren Positionen, 0617 wieder zwei (invoices und quotes), das Fahrtenbuch eins (#1092), 0662 eins für das Artikelbild an Angeboten,
     // 0674 eins für eigene Erlöskonten (#1281), 0675 eins für die Kaution (#1664), der Privatanteil des Fahrtenbuchs eins (#1092)
     // 0688 zwei für die Referenzen (invoices und quotes, #688)
-    // 0691 eins für die laufenden Positionen im Angebot (#4218) und 0704 eins für das XML-Original an Rechnungen (#4203).
+    // 0691 eins für die laufenden Positionen im Angebot (#4218), 0704 eins für das XML-Original an Rechnungen (#4203)
+    // und 0719 eins für die Herkunft aus einer Buchungsregel an Zuordnungen (#4497).
     // Bestand und bisherige Audit-Kette bleiben gleich.
     const nachher = await stand();
     expect(nachher.kette.slice(0, vorher.kette.length)).toEqual(vorher.kette);
     const nachgetragen = await sql`select actor, table_name, action, new_value from audit_log where seq > ${Number(vorher.kette.at(-1)?.seq)} order by seq`;
-    expect(nachgetragen).toHaveLength(31);
+    expect(nachgetragen).toHaveLength(32);
     expect(nachgetragen).toMatchObject([
       { actor: "system:migration", table_name: "seal_formats", action: "INSERT", new_value: { table_name: "documents", format: 3 } },
       { actor: "system:migration", table_name: "seal_formats", action: "INSERT", new_value: { table_name: "invoices", format: 4 } },
@@ -160,6 +161,7 @@ describe.skipIf(!testDatabaseUrl)("Migration: Lohn Stufe C im Bestand (Postgres)
       { actor: "system:migration", table_name: "seal_formats", action: "INSERT", new_value: { table_name: "quotes", format: 8 } },
       { actor: "system:migration", table_name: "seal_formats", action: "INSERT", new_value: { table_name: "invoices", format: 15 } },
       { actor: "system:migration", table_name: "seal_formats", action: "INSERT", new_value: { table_name: "invoices", format: 16 } },
+      { actor: "system:migration", table_name: "seal_formats", action: "INSERT", new_value: { table_name: "allocations", format: 2 } },
     ]);
     expect({ ...nachher, kette: vorher.kette, letzte: vorher.letzte }).toEqual(vorher);
     expect(await sql`select * from haben_integrity_problems(100)`).toEqual([]);

@@ -2,6 +2,7 @@ import type postgres from "postgres";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
 import { listAccounts, ownAccounts } from "./accounts.ts";
+import { allocate } from "./allocation.ts";
 import { bestaetigeVorschlaege } from "./bestaetigen.ts";
 import {
   buchungsregelVorschlag,
@@ -156,6 +157,66 @@ describe.skipIf(!testDatabaseUrl)("Buchungsregeln (Postgres)", () => {
     const [zuordnung] = await sql<{ kind: string; category: string; amount: number }[]>`
       select kind, category, amount from allocations where transaction_id = ${tx!.id}`;
     expect(zuordnung).toMatchObject({ kind: "kategorie", category: "nichtSteuerbar", amount: 1250 });
+  });
+
+  it("zählt bestätigte Regelvorschläge nicht als Lernhistorie", async () => {
+    const ruleId = await speichereBuchungsregel(actor, regel);
+    const [erste, zweite] = await sql<{ id: string }[]>`select id from bank_transactions order by bank_account_id`;
+    // Einmal aus der Liste bestätigt, einmal im Zuordnungsfeld dieselbe Regelkategorie gebucht.
+    await bestaetigeVorschlaege(actor, [erste!.id]);
+    await allocate(actor, {
+      kind: "kategorie",
+      transactionId: zweite!.id,
+      amount: 1250,
+      kategorie: { kategorie: "nichtSteuerbar", steuersatz: 0 },
+      regelId: ruleId,
+    });
+    const [gebucht] = await sql<{ from_rule: boolean; count: number }[]>`
+      select bool_and(from_rule) as from_rule, count(*)::int as count from allocations`;
+    expect(gebucht).toEqual({ from_rule: true, count: 2 });
+
+    // Auch nach dem Ausschalten der Regel bleibt das Gelernte aus: Die Vorschläge waren keine Handbuchung.
+    await setzeBuchungsregelAktiv(actor, ruleId, false);
+    const [dritte] = await sql<{ id: string }[]>`
+      insert into bank_transactions (bank_account_id, import_id, booking_date, amount, counterparty_name, purpose, dedup_hash)
+      values (${KONTO_A}, ${IMPORT_A}, '2026-12-12', 1500, 'Amazon EU', 'Verkauf · Bestellung 123', 'a2')
+      returning id`;
+    const [zeile] = await mitHinweisen(await listTransactions([KONTO_A], "offen", ""), await openItems(), await ownAccounts(), await listAccounts());
+    expect(zeile).toMatchObject({ id: dritte!.id, bestaetigung: null, hint: "offen" });
+  });
+
+  it("lehrt eine Handbuchung derselben Kategorie weiter", async () => {
+    const ruleId = await speichereBuchungsregel(actor, regel);
+    const [erste, zweite] = await sql<{ id: string }[]>`select id from bank_transactions order by bank_account_id`;
+    for (const id of [erste!.id, zweite!.id]) {
+      await allocate(actor, { kind: "kategorie", transactionId: id, amount: 1250, kategorie: { kategorie: "nichtSteuerbar", steuersatz: 0 } });
+    }
+    const [flag] = await sql<{ from_rule: boolean | null }[]>`select from_rule from allocations limit 1`;
+    expect(flag).toEqual({ from_rule: false });
+
+    await setzeBuchungsregelAktiv(actor, ruleId, false);
+    const [dritte] = await sql<{ id: string }[]>`
+      insert into bank_transactions (bank_account_id, import_id, booking_date, amount, counterparty_name, purpose, dedup_hash)
+      values (${KONTO_A}, ${IMPORT_A}, '2026-12-12', 1500, 'Amazon EU', 'Verkauf · Bestellung 124', 'a3')
+      returning id`;
+    const zeilen = await mitHinweisen(await listTransactions([KONTO_A], "offen", ""), await openItems(), await ownAccounts(), await listAccounts());
+    expect(zeilen.find((zeile) => zeile.id === dritte!.id)).toMatchObject({
+      bestaetigung: { text: expect.stringContaining("Nicht steuerbare Einnahme") },
+    });
+  });
+
+  it("markiert eine Teilbuchung nicht als Regelherkunft", async () => {
+    const ruleId = await speichereBuchungsregel(actor, regel);
+    const [tx] = await sql<{ id: string }[]>`select id from bank_transactions where bank_account_id = ${KONTO_A}`;
+    await allocate(actor, {
+      kind: "kategorie",
+      transactionId: tx!.id,
+      amount: 500,
+      kategorie: { kategorie: "nichtSteuerbar", steuersatz: 0 },
+      regelId: ruleId,
+    });
+    const [flag] = await sql<{ from_rule: boolean }[]>`select from_rule from allocations`;
+    expect(flag).toEqual({ from_rule: false });
   });
 
   it("dupliziert eine Regel direkt darunter, mit Bedingungen und Kontengeltung", async () => {

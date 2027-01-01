@@ -30,7 +30,18 @@ export function zuordnung(
     }
     if (directKind === "kategorie" || directKind === "aufladung") {
       const buchung = direktKategorie(directKind, tx.id, amount, kategorie);
-      return () => allocateFn({ data: { ...buchung, offen: tx.open, reassignsId, partnerNumber, note: direkt.note, ...kostenstellen } });
+      return () =>
+        allocateFn({
+          data: {
+            ...buchung,
+            ...(wahl.regelId ? { regelId: wahl.regelId } : {}),
+            offen: tx.open,
+            reassignsId,
+            partnerNumber,
+            note: direkt.note,
+            ...kostenstellen,
+          },
+        });
     }
     if (directKind !== "steuer")
       return () => allocateFn({ data: { ...direkt, kind: directKind, ownAccountId: direktkontoZumBuchen(wahl.direktkonto), ...kostenstellen } });

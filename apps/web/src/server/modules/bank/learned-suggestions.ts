@@ -62,7 +62,8 @@ async function allocationHistory(by: "iban" | "name", keys: string[], kontenrahm
   // Auch ohne Kostenstelle gebucht, seit es die gewählte gibt; vorher ließ sie sich nicht wählen (#4522)
   const auchOhne = (code: SQL, angelegt: SQL) => sql`max(h.created_at) filter (where ${code} is null) >= min(${angelegt})`;
   // Eine Art zählt nur mit dem Vorzeichen des Umsatzes: Die von einer Auszahlung abgezogene Gebühr (Teil mit umgekehrtem
-  // Vorzeichen) macht aus der Auszahlung keinen Eingang „Gebühren“. total zählt alle Umsätze der Gegenpartei in der Richtung.
+  // Vorzeichen) macht aus der Auszahlung keinen Eingang „Gebühren“. total zählt die berücksichtigten Umsätze der Gegenpartei
+  // in der Richtung; Regelbuchungen sind ausgeschlossen (#4497).
   const rows = await db.execute<
     {
       key: string;
@@ -100,6 +101,7 @@ async function allocationHistory(by: "iban" | "name", keys: string[], kontenrahm
           ${sphaeren ? sql`and k1.sphaere is not null` : sql``}
         left join cost_centers k2 on k2.dimension = 'kost2' and k2.code = k.kost2 and k2.archived_at is null
        where a.reverses_id is null
+         and a.from_rule is not true
          and not exists (select 1 from allocations r where r.reverses_id = a.id)
          and ${key} in ${keys}
     ),
