@@ -12,6 +12,23 @@ describe.skipIf(!testDatabaseUrl)("Vorschau des Lieferscheins zur Bestätigung (
   const actor = "test-user";
   const text = (parts: { lines: string[] }[]) => parts.flatMap((part) => part.lines).join("\n");
 
+  const kunde = async () => {
+    const { id } = await contacts.createContact(actor, {
+      kundennummer: "",
+      name: "Nordwerk Software GmbH",
+      strasse: "Hafenstraße 5",
+      plz: "20457",
+      ort: "Hamburg",
+      land: "DE",
+      email: "",
+      ustId: "",
+      iban: "",
+      leitwegId: "",
+      defaultFormat: null,
+    });
+    return id;
+  };
+
   beforeAll(async () => {
     sql = await setupTestDb();
     notes = await import("./delivery-notes.ts");
@@ -31,19 +48,7 @@ describe.skipIf(!testDatabaseUrl)("Vorschau des Lieferscheins zur Bestätigung (
   });
 
   it("setzt die Mengen und den Hinweis des Formulars, nicht die gespeicherten", async () => {
-    const { id: contactId } = await contacts.createContact(actor, {
-      kundennummer: "",
-      name: "Nordwerk Software GmbH",
-      strasse: "Hafenstraße 5",
-      plz: "20457",
-      ort: "Hamburg",
-      land: "DE",
-      email: "",
-      ustId: "",
-      iban: "",
-      leitwegId: "",
-      defaultFormat: null,
-    });
+    const contactId = await kunde();
     const lines = [
       { description: "Steuergerät SG-200", quantity: 10_000, unit: "Stk." as const, unitPrice: 25_000, taxRate: 1900 as const },
       { description: "Montagesatz", quantity: 4_000, unit: "Stk." as const, unitPrice: 3_500, taxRate: 1900 as const },
@@ -71,5 +76,26 @@ describe.skipIf(!testDatabaseUrl)("Vorschau des Lieferscheins zur Bestätigung (
     expect(gesetzt).not.toContain("Montagesatz");
     expect(gesetzt).toContain("09.10.2026");
     expect(gesetzt).toContain("Teillieferung, Rest folgt.");
+  });
+
+  it.each([
+    { fall: "am Ende des Zeitraums", serviceTo: "2026-10-30", deliveryDate: "2026-10-30", zeitraum: true },
+    { fall: "im Zeitraum", serviceTo: "2026-10-30", deliveryDate: "2026-10-15", zeitraum: false },
+    { fall: "nach dem Zeitraum", serviceTo: "2026-10-30", deliveryDate: "2026-11-02", zeitraum: false },
+    { fall: "nach einem Beginn ohne Ende", serviceTo: null, deliveryDate: "2026-10-15", zeitraum: false },
+  ])("nennt den Leistungszeitraum nur mit dem Lieferdatum an seinem Ende: $fall", async ({ serviceTo, deliveryDate, zeitraum }) => {
+    const contactId = await kunde();
+    const lines = [{ description: "Steuergerät SG-200", quantity: 1_000, unit: "Stk." as const, unitPrice: 25_000, taxRate: 1900 as const }];
+    const { confirmation } = await confirmations.createOrderConfirmation(
+      actor,
+      confirmations.directConfirmationSchema.parse({ contactId, issueDate: "2026-10-02", serviceFrom: "2026-10-12", serviceTo, lines }),
+      "2026-10-02",
+      { id: crypto.randomUUID() },
+    );
+    const { id } = await notes.createDeliveryNoteDraft(actor, confirmation.id, "2026-10-05");
+    const draft = { issueDate: "2026-10-05", deliveryDate, note: "", deliveryAddress: null, lines: [{ position: 1, quantity: 1_000 }] };
+    const gesetzt = text((await preview.deliveryNotePreview({ id, draft })).text);
+    expect(gesetzt).toContain(deliveryDate.split("-").reverse().join("."));
+    expect(gesetzt.includes("Leistungszeitraum")).toBe(zeitraum);
   });
 });

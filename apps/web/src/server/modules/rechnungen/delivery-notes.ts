@@ -291,6 +291,7 @@ export async function draftContent(q: Db | Tx, draft: Draft) {
     date: draft.issueDate,
     deliveryDate: draft.deliveryDate,
     serviceFrom: doc.serviceFrom ?? null,
+    serviceTo: doc.serviceTo ?? null,
     seller: doc.seller,
     buyer: doc.buyer,
     contactId: confirmation.contactId,

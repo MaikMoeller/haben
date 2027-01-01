@@ -126,6 +126,23 @@ describe.skipIf(!testDatabaseUrl)("Lieferschein aus der Rechnung (Postgres)", ()
     expect(await list.listFinalDeliveryNotes({})).toMatchObject([{ id, invoiceNumber: invoice.number, confirmationNumber: null }]);
   });
 
+  it("druckt ein eigenes Lieferdatum ohne den Leistungszeitraum der Rechnung", async () => {
+    const { id } = await notes.createInvoiceDeliveryNoteDraft(actor, (await rechnung()).id, "2026-10-05");
+    await notes.updateFreeDeliveryNoteDraft(actor, id, {
+      issueDate: "2026-10-05",
+      deliveryDate: "2026-09-15",
+      note: "",
+      deliveryAddress: null,
+      contactId,
+      recipient: null,
+      lines: [{ description: "Dichtungssatz", quantity: 2000, unit: "Stk." }],
+    });
+    await notes.finalizeDeliveryNote(actor, id);
+    const [row] = await sql`select document from delivery_notes where id = ${id}`;
+    expect(row!.document).toMatchObject({ deliveryDate: "2026-09-15" });
+    expect(row!.document).not.toHaveProperty("serviceFrom");
+  });
+
   it("der Entwurf kennt die Leistung, die die Rechnung nennt, auch wenn sie nur ihr Datum trägt", async () => {
     const service = async (over: Record<string, unknown>) => {
       const { id } = await notes.createInvoiceDeliveryNoteDraft(actor, (await rechnung(over)).id, "2026-10-05");

@@ -58,7 +58,7 @@ Enthält das Nummernformat der Lieferscheine `{KUNDENNR}`, geht er nur an einen 
 
 ## Aus einer Rechnung
 
-Aus einer Rechnung legt **Lieferschein anlegen** im Abschnitt **Lieferscheine** der festgeschriebenen Rechnung einen solchen Entwurf an, mit ihren Positionen ohne Preise und ihrer Gliederung, ihrem Kunden und ihrer Lieferanschrift; Lieferdatum ist das Leistungsdatum der Rechnung.
+Aus einer Rechnung legt **Lieferschein anlegen** im Abschnitt **Lieferscheine** der festgeschriebenen Rechnung einen solchen Entwurf an, mit ihren Positionen ohne Preise und ihrer Gliederung, ihrem Kunden und ihrer Lieferanschrift; Lieferdatum ist das Leistungsdatum der Rechnung, bei einem Leistungszeitraum dessen Ende.
 
 - Die Positionen änderst du wie beim Lieferschein ohne Bestätigung, auch hier zählt keine Menge als geliefert.
 - Liegt das Lieferdatum in einem anderen Monat als die Leistung auf der Rechnung, weist Haben am Feld und vor dem Festschreiben darauf hin, sperrt aber nicht.
@@ -79,6 +79,7 @@ Das PDF zeigt den Kopftext, Positionen mit Menge und Text, ohne Preise, und ein 
 
 - der Bezug auf Auftragsbestätigung oder Rechnung und deren [Referenznummern](rechnungen-angaben.md#referenznummern) (beides entfällt ohne Bezug),
 - die [Lieferanschrift](rechnungen-angaben.md#lieferanschrift),
+- das Lieferdatum oder, solange es wie ab Werk das Ende des Leistungszeitraums aus Auftragsbestätigung oder Rechnung ist, dieser Zeitraum,
 - bei einer Korrektur der ersetzte Lieferschein.
 
 Lieferscheine buchen nichts.
