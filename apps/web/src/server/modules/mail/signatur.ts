@@ -7,14 +7,14 @@ import type { MailBild, MailSettingsRow } from "./transport.ts";
 
 /*
  * Signatur unter Mails an Kunden und unter der Test-Mail (#4021): reiner Text aus den Einstellungen oder dem Markenprofil,
- * auf Wunsch mit dem Logo der Beleggestaltung darüber. Bei GmbH, UG und e.K. stehen die Pflichtangaben immer darunter.
+ * auf Wunsch mit dem Logo der Beleggestaltung. Bei GmbH, UG und e.K. stehen die Pflichtangaben immer darunter.
  */
 
 export interface Signatur {
   /** leer: keine eigene */
   text: string;
   /** `alt` steht da, solange das Mailprogramm keine Bilder zeigt */
-  logo: (Logo & { alt: string }) | null;
+  logo: (Logo & { alt: string; unterText: boolean }) | null;
 }
 
 /** Breite des Logos in Pixeln, die Höhe folgt */
@@ -26,12 +26,15 @@ const LOGO_BREITE = 160;
  * und Vorlagen das Standardprofil (markenprofil-zeile.ts).
  */
 export async function ladeSignatur(
-  settings: Pick<MailSettingsRow, "signature" | "signatureLogo"> | null,
+  settings: Pick<MailSettingsRow, "signature" | "signatureLogo" | "signatureLogoBelow"> | null,
   marke: Pick<MarkenVersand, "id" | "brand" | "mailSignature"> | null,
   firma: string,
 ): Promise<Signatur> {
   const logo = settings?.signatureLogo ? await loadLogo(db, marke?.id) : undefined;
-  return { text: marke?.mailSignature || settings?.signature || "", logo: logo ? { ...logo, alt: marke?.brand || firma } : null };
+  return {
+    text: marke?.mailSignature || settings?.signature || "",
+    logo: logo ? { ...logo, alt: marke?.brand || firma, unterText: settings?.signatureLogoBelow ?? false } : null,
+  };
 }
 
 /** Was im Textteil unter der Mail steht: nach dem Trennzeichen „-- “ (RFC 3676, 4.3) die Signatur, dann die Pflichtangaben */
@@ -61,11 +64,17 @@ const logoHtml = (cid: string, alt: string) =>
 export function mitSignatur(body: string, signatur: Signatur, pflichtangaben = ""): { text: string; html: string; bilder?: MailBild[] } {
   const text = [body, signaturText(signatur, pflichtangaben)].filter(Boolean).join("\n\n");
   if (!signatur.text && !signatur.logo) return { text, html: textToHtml(text) };
-  const bild = signatur.logo && eingebettet(signatur.logo);
+  const { logo } = signatur;
+  const bild = logo && eingebettet(logo);
+  const logoTeil = logo && bild ? logoHtml(bild.cid, logo.alt) : "";
   const html = [
     textToHtml(body),
-    ...(bild ? [logoHtml(bild.cid, signatur.logo!.alt)] : []),
-    ...[signatur.text, pflichtangaben].filter(Boolean).map(textToHtml),
-  ].join("\n");
+    logo?.unterText ? "" : logoTeil,
+    signatur.text && textToHtml(signatur.text),
+    logo?.unterText ? logoTeil : "",
+    pflichtangaben && textToHtml(pflichtangaben),
+  ]
+    .filter(Boolean)
+    .join("\n");
   return { text, html, ...(bild ? { bilder: [bild] } : {}) };
 }

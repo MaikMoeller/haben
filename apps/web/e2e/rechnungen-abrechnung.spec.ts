@@ -201,7 +201,11 @@ test("Signatur unter Kundenmails: einmal hinterlegt, Logo ab Werk aus, das Versa
   await expect(logo).not.toBeChecked();
   await expect(logo).toHaveAccessibleDescription(/liegt noch kein Logo/);
   await text.fill("Max Mustermann\nwww.mustermann.example");
+  const logoUnten = karte.getByRole("checkbox", { name: "Logo unter dem Signaturtext anzeigen" });
+  await expect(logoUnten).toHaveCount(0);
   await logo.check();
+  await expect(logoUnten).not.toBeChecked();
+  await logoUnten.check();
   await karte.getByRole("button", { name: "Signatur speichern" }).click();
   await expect(karte.getByRole("status")).toContainText("Signatur gespeichert.");
   expect(await axeVerstoesse(page)).toEqual([]);
@@ -209,6 +213,7 @@ test("Signatur unter Kundenmails: einmal hinterlegt, Logo ab Werk aus, das Versa
   await warteAufHydrierung(page);
   await expect(text).toHaveValue("Max Mustermann\nwww.mustermann.example");
   await expect(logo).toBeChecked();
+  await expect(logoUnten).toBeChecked();
 
   await go((await firstLink(page, "/rechnungen", /^\/rechnungen\/[0-9a-f-]{36}$/))!);
   const bereich = page.getByRole("region", { name: "Versand" });
@@ -225,6 +230,7 @@ test("Signatur unter Kundenmails: einmal hinterlegt, Logo ab Werk aus, das Versa
   // Zurück für die übrigen Tests
   await go("/einstellungen?bereich=email");
   await text.fill("");
+  await logoUnten.uncheck();
   await logo.uncheck();
   await karte.getByRole("button", { name: "Signatur speichern" }).click();
   await expect(karte.getByRole("status")).toContainText("Signatur gespeichert.");

@@ -5055,6 +5055,13 @@
       "when": 1798841612701,
       "tag": "0721_fremdrechnung_ruecknahme_trigger",
       "breakpoints": true
+    },
+    {
+      "idx": 722,
+      "version": "7",
+      "when": 1798904755568,
+      "tag": "0722_mail_signatur_logo_position",
+      "breakpoints": true
     }
   ]
 }

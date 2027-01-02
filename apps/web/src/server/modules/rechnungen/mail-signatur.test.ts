@@ -160,6 +160,18 @@ describe.skipIf(!testDatabaseUrl)("Signatur unter Mails an Kunden (Postgres, #40
     expect(log).toEqual({ ok: true, attachments: pdf });
   });
 
+  it("mit gewählter Position steht das Logo in Beleg und Test-Mail unter dem Signaturtext (#4703)", async () => {
+    await alsGmbh();
+    await stammdaten.saveLogo(actor, PNG);
+    await speichern({ signatureLogo: true, signatureLogoBelow: true });
+    const id = await rechnung();
+    await invoiceMail.sendInvoiceMail(actor, id, nachricht);
+    expect(letzte().mail.html).toMatch(/Tel\. \+49 941 1<\/p>\n<p><img[^>]+><\/p>\n<p>Muster GmbH/);
+    expect(letzte().mail.text).not.toContain("cid:");
+    await mail.sendTestMail(actor);
+    expect(letzte().mail.html).toMatch(/Tel\. \+49 941 1<\/p>\n<p><img/);
+  });
+
   it("ohne Logo in der Beleggestaltung geht die Mail mit dem Schalter ohne Bild hinaus", async () => {
     await speichern({ signatureLogo: true });
     await invoiceMail.sendInvoiceMail(actor, await rechnung(), nachricht);

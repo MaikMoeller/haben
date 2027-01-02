@@ -53,7 +53,12 @@ const common = {
 };
 
 /** Absender, Erinnerungen, Vorlagen und Signatur ohne Versandweg, für die Übernahme aus einer anderen Instanz; ohne Signatur bleibt die gespeicherte */
-export const mailCommonSchema = z.object({ ...common, signature: z.optional(mailSignaturSchema), signatureLogo: z.optional(z.boolean()) });
+export const mailCommonSchema = z.object({
+  ...common,
+  signature: mailSignaturSchema.optional(),
+  signatureLogo: z.boolean().optional(),
+  signatureLogoBelow: z.boolean().optional(),
+});
 
 const smtpSchema = z.object({
   transport: z.literal("smtp"),
@@ -156,6 +161,7 @@ export async function loadMailSettings(): Promise<MailSettingsRow | null> {
     namedTemplates: row?.namedTemplates ?? [],
     signature: row?.signature ?? "",
     signatureLogo: row?.signatureLogo ?? false,
+    signatureLogoBelow: row?.signatureLogoBelow ?? false,
     updatedAt: row?.updatedAt ?? new Date(0),
   };
 }

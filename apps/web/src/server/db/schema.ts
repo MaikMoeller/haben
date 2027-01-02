@@ -1167,8 +1167,9 @@ export const mailSettings = pgTable(
     namedTemplates: jsonb("named_templates").$type<MailNamedTemplate[]>().notNull().default([]),
     /** Signatur unter Mails an Kunden (#4021), reiner Text; leer: keine. Ein Markenprofil kann eine eigene haben (letterhead_profiles) */
     signature: text("signature").notNull().default(""),
-    /** Logo des Markenprofils über der Signatur, als eingebettetes Bild (modules/mail/signatur.ts) */
+    /** Logo des Markenprofils in der Signatur, als eingebettetes Bild (modules/mail/signatur.ts) */
     signatureLogo: boolean("signature_logo").notNull().default(false),
+    signatureLogoBelow: boolean("signature_logo_below").notNull().default(false),
     /** Kopf der Kette im Audit-Log wöchentlich an reminder_to, damit er außerhalb des Servers liegt */
     pruefwertMail: boolean("pruefwert_mail").notNull().default(true),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),

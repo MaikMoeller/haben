@@ -1289,9 +1289,11 @@ describe.skipIf(!testDatabaseUrl)("Einstellungen übernehmen (Postgres)", { time
     it("geht mit, allgemein und je Markenprofil, samt dem Schalter für das Logo", async () => {
       await testinstanz({ mitLayout: true });
       await mitSignaturen("Max Mustermann\nIT-Beratung", "Dein Studio", true);
+      await sql`update mail_settings set signature_logo_below = true`;
       const zip = await exportierenUndNeu();
       await mailEinrichten();
       await instanzwechsel.importSettings(actor, zip, HEUTE);
+      expect(await sql`select signature_logo_below from mail_settings`).toEqual([{ signature_logo_below: true }]);
       expect(await signaturen()).toEqual({
         allgemein: { signature: "Max Mustermann\nIT-Beratung", signature_logo: true },
         profil: { mail_signature: "Dein Studio" },
@@ -1303,12 +1305,14 @@ describe.skipIf(!testDatabaseUrl)("Einstellungen übernehmen (Postgres)", { time
       await mitSignaturen("aus der Datei", "aus der Datei", true);
       const zip = await exportierenUndNeu();
       const { sha256: _, ...inhalt } = einstellungen(zip);
-      const { signature: _s, signatureLogo: _l, ...mail } = inhalt.mail;
+      const { signature: _s, signatureLogo: _l, signatureLogoBelow: _p, ...mail } = inhalt.mail;
       const letterheadProfiles = inhalt.letterheadProfiles.map(({ mailSignature: _m, ...profil }: Zeile) => profil);
       const alt = withChecksum({ ...inhalt, version: 52, mail, letterheadProfiles });
       await mailEinrichten();
       await mitSignaturen("von hier", "Studio von hier", false);
+      await sql`update mail_settings set signature_logo_below = true`;
       await instanzwechsel.importSettings(actor, neuGepackt(unzipSync(zip), { "einstellungen.json": strToU8(JSON.stringify(alt)) }), HEUTE);
+      expect(await sql`select signature_logo_below from mail_settings`).toEqual([{ signature_logo_below: true }]);
       expect(await signaturen()).toEqual({
         allgemein: { signature: "von hier", signature_logo: false },
         profil: { mail_signature: "Studio von hier" },
