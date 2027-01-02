@@ -2,7 +2,7 @@ import { ergebnisOhneUst, FORM43, form43KostenartZeile } from "./bwa.ts";
 import { FORM01, form01KostenartZeile } from "./bwa-form01.ts";
 import type { BwaForm } from "./bwa-kennzahlen.ts";
 import { istPlanbar, planForm01, planForm43, type PlanKostenart } from "./bwa-plan.ts";
-import { planWerte, type PlanHerkunft, type PlanZeile } from "./bwa-plan-zeilen.ts";
+import { geltendeZeilen, planWerte, type PlanHerkunft, type PlanZeile } from "./bwa-plan-zeilen.ts";
 import type { Cents } from "./money.ts";
 
 /*
@@ -57,11 +57,12 @@ const imJahr = (form: BwaForm, zeile: PlanZeile): Cents => {
 
 const nachBetrag = (a: PlanBestandteil, b: PlanBestandteil) => Math.abs(b.jahr) - Math.abs(a.jahr);
 
-/** Woraus eine Zeile der BWA im Plan besteht, die größten zuerst */
+/** Woraus eine Zeile der BWA im Plan besteht, die größten zuerst; je Monat zählt nur, was gilt, damit die Bestandteile die Zeile ergeben */
 export function planBestandteile(form: BwaForm, zeilen: readonly PlanZeile[], key: string): PlanBestandteil[] {
+  const geltend = (zeilen[0]?.betraege ?? []).map((_, i) => new Set(geltendeZeilen(zeilen, i).map((g) => g.zeile)));
   return zeilen
     .filter((z) => z.ausgenommen === null && zeileDer(form, z.kostenart) === key)
-    .map((zeile) => ({ zeile, jahr: imJahr(form, zeile) }))
+    .map((zeile) => ({ zeile, jahr: imJahr(form, { ...zeile, betraege: zeile.betraege.map((b, i) => (geltend[i]!.has(zeile) ? b : null)) }) }))
     .sort(nachBetrag);
 }
 
