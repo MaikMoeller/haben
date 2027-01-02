@@ -77,6 +77,11 @@ describe("Vorschau in der Vorlage", () => {
     expect(blatt.props.at(-1)!.input).toMatchObject({ anchorDay: 28 });
   });
 
+  it("nennt bis zum Vortag denselben Zeitraum wie der Lauf, wenn der Termin auf das Monatsende gekürzt ist (#4633)", () => {
+    const gekuerzt = vorlage({ nextDate: "2027-02-28", anchorDay: 31, servicePeriod: "vortag" });
+    expect(formular(gekuerzt)).toContain("Leistungszeitraum 31.01.2027 – 27.02.2027");
+  });
+
   it("setzt ausgeblendet kein Blatt", () => {
     expect(formular(vorlage(), false)).not.toContain("data-blatt");
     expect(blatt.props).toEqual([]);

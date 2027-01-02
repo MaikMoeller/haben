@@ -147,8 +147,16 @@ describe("letzte Rechnung nach der Kündigung (#4643)", () => {
     expect(letzte(felder, ende)).toEqual({ bis, zeitraum: { from, to } });
   });
 
-  it("die Zeiträume „laufend“, „folgend“, „bis“ und „keiner“ enden mit dem Vertragsende", () => {
-    for (const servicePeriod of ["laufend", "folgend", "bis", "keiner"] as const) {
+  it.each([
+    ["jährlich bis zum Vertragsende", { nextDate: "2026-11-15", recurrence: "P1Y" }, "2027-11-14", "2027-11-15", "2026-11-15", "2027-11-14"],
+    ["monatlich, Vertragsende mitten im Zeitraum", { nextDate: "2027-01-15" }, "2027-06-30", "2027-07-15", "2027-06-15", "2027-07-14"],
+    ["monatlich, Vertragsende am Tag der Rechnung", { nextDate: "2027-01-15" }, "2027-06-15", "2027-07-15", "2027-06-15", "2027-07-14"],
+  ])("bis zum Vortag abgerechnet, kommt die letzte Rechnung ebenso dazu (#4633): %s", (_fall, felder, ende, bis, from, to) => {
+    expect(letzte({ ...felder, anchorDay: 15, servicePeriod: "vortag" }, ende)).toEqual({ bis, zeitraum: { from, to } });
+  });
+
+  it("die Zeiträume „laufend“, „ab“, „folgend“, „bis“ und „keiner“ enden mit dem Vertragsende", () => {
+    for (const servicePeriod of ["laufend", "ab", "folgend", "bis", "keiner"] as const) {
       expect(letzte({ servicePeriod })).toEqual({ bis: "2027-06-30", zeitraum: null });
     }
   });

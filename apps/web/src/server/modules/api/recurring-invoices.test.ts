@@ -236,6 +236,14 @@ describe.skipIf(!testDatabaseUrl)("REST-API für wiederkehrende Vorlagen (#1899,
     expect((await rechnungen.getRecurring(id))?.recurring.servicePeriod).toBe("ab");
   });
 
+  it("nimmt den Zeitraum bis zum Vortag an und liest ihn zurück (#4633)", async () => {
+    const id = await create({ recurrence: "P1Y", nextDate: "2027-11-15", servicePeriod: "vortag" });
+    expect(await (await call(readToken, "GET", path(id))).json()).toMatchObject({ id, servicePeriod: "vortag", nextDate: "2027-11-15" });
+    expect((await call(editToken, "PATCH", path(id), { servicePeriod: "laufend" })).status).toBe(200);
+    expect((await call(editToken, "PATCH", path(id), { servicePeriod: "vortag" })).status).toBe(200);
+    expect((await rechnungen.getRecurring(id))?.recurring.servicePeriod).toBe("vortag");
+  });
+
   it("nimmt den folgenden Zeitraum an und liest ihn zurück", async () => {
     const id = await create({ nextDate: "2026-12-17", servicePeriod: "folgend" });
     expect(await (await call(readToken, "GET", path(id))).json()).toMatchObject({ id, servicePeriod: "folgend", nextDate: "2026-12-17" });

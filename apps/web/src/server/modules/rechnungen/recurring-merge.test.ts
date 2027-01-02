@@ -110,6 +110,17 @@ describe.skipIf(!testDatabaseUrl)("Wiederkehrende Rechnungen zusammenfassen (#24
     ]);
   });
 
+  it("fasst Zeiträume bis zum Vortag nach dem Monat ihres Endes zusammen, am Monatsersten also nach dem Vormonat (#4633)", async () => {
+    await recurring.createRecurring(actor, monatlich({ servicePeriod: "vortag" }));
+    await recurring.createRecurring(actor, jaehrlich({ servicePeriod: "vortag" }));
+    await recurring.createRecurring(actor, monatlich({ name: "C Hosting", servicePeriod: "laufend", lines: [line("Hosting", 1_000)] }));
+    expect((await run()).created).toBe(2);
+    expect((await rechnungen()).map(({ von, bis }) => [von, bis]).sort()).toEqual([
+      ["2025-12-01", "2026-11-30"],
+      ["2026-12-01", "2026-12-31"],
+    ]);
+  });
+
   it("lässt eine einzelne Vorlage wie bisher, ohne Zeitraum an der Position", async () => {
     await recurring.createRecurring(actor, monatlich());
     await run();

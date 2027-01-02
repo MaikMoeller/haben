@@ -253,6 +253,8 @@ test("Freie Intervalle eingeben, in der Vorschau prüfen und nach dem Speichern 
   await expect(preview).toContainText("01.06.2027 – 30.09.2027");
   await pickOption(page.getByLabel("Leistungszeitraum", { exact: true }), "Ab Rechnungsdatum");
   await expect(preview).toContainText("31.05.2027 – 29.09.2027");
+  await pickOption(page.getByLabel("Leistungszeitraum", { exact: true }), "Bis zum Vortag");
+  await expect(preview).toContainText("31.01.2027 – 30.05.2027");
   await pickOption(page.getByLabel("Leistungszeitraum", { exact: true }), "Bis zum Rechnungsmonat");
   await expect(preview).toContainText("01.02.2027 – 31.05.2027");
   await pickOption(page.getByLabel("Leistungszeitraum", { exact: true }), "Vergangener Zeitraum");

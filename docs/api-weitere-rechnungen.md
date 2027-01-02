@@ -104,7 +104,7 @@ Jede Rechnung aus einer Vorlage trägt `recurringId` und den Termin `recurringDa
 
 Ein ungültiges Intervall lehnt Haben mit `400` ab. Ohne `paymentTermDays` gilt das [Zahlungsziel des Kunden](api-kontakte.md#zahlungsziel-am-kontakt).
 
-`servicePeriod` wählt den [Leistungszeitraum](rechnungen-wiederkehrend.md#wiederkehrende-rechnungen): `laufend` (Vorgabe), `ab`, `folgend`, `vorher`, `bis` oder `keiner`.
+`servicePeriod` wählt den [Leistungszeitraum](rechnungen-wiederkehrend.md#wiederkehrende-rechnungen): `laufend` (Vorgabe), `ab`, `folgend`, `vorher`, `vortag`, `bis` oder `keiner`.
 
 Die Antwort `201 Created` enthält die ID und unter `url` den Link zur Vorlage. Öffne die pausierte Vorlage in Haben, prüfe die Daten und aktiviere sie dort. Nach der Aktivierung legt Haben zu jedem Termin einen Rechnungsentwurf an.
 

@@ -320,4 +320,27 @@ describe.skipIf(!testDatabaseUrl)("Liquiditätsvorschau: Dauerbelege und wiederk
     const ust = bericht.vorschau.zeitraeume.flatMap((z) => z.posten).filter((p) => p.quelle.art === "umsatzsteuer");
     expect(ust.map((p) => [p.datum, p.richtung, p.betrag, p.text])).toEqual([["2026-12-10", "aus", 19_000, "Umsatzsteuer November 2026"]]);
   }, 30_000);
+
+  it.each([
+    ["SKR03", "soll"],
+    ["SKR04", "soll"],
+    ["SKR03", "ist"],
+    ["SKR04", "ist"],
+  ] as const)(
+    "„vortag“ am Monatsersten: Umsatzsteuer im Vormonat bei Soll, mit der Zahlung bei Ist (#4633, %s, %s)",
+    async (kontenrahmen, versteuerung) => {
+      await firma(sql, { kontenrahmen, versteuerung });
+      const contactId = await kunde(contacts);
+      const lines = [{ description: "Wartung", quantity: 1000, unit: "Monat", unitPrice: 100_000, taxRate: 1900 }];
+      await sql`insert into recurring_invoices (name, active, contact_id, payment_term_days, lines, recurrence, anchor_day, next_date, service_period)
+      values ('Abrechnung', true, ${contactId}, 14, ${JSON.stringify(lines)}::jsonb, 'P1M', 1, '2026-12-01', 'vortag')`;
+
+      const posten = await wiederkehrend.wiederkehrendPosten(await kontext.ladeKontext("2026-11-20", "4w"));
+      // Die Rechnung vom 01.12. rechnet den November ab, ausgeführt am 30.11.; fällig ist sie am 15.12.
+      expect(posten.map((p) => [p.datum, p.steuer])).toEqual([
+        ["2026-12-15", { betrag: 19_000, ...(versteuerung === "soll" ? { datum: "2026-11-30" } : { datum: "2026-12-15", mitZahlung: true }) }],
+      ]);
+    },
+    30_000,
+  );
 });

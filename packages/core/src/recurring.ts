@@ -8,10 +8,11 @@ import { recurrenceParts } from "./recurrence.ts";
  * Rechnungen und Dauerbelege (dauerbeleg.ts) mit einer Dauer nach ISO 8601 (recurrence.ts, #1691).
  */
 /**
- * Leistungszeitraum der Rechnung, bis auf „ab“ in ganzen Kalendermonaten: laufend = ab dem Monat des Rechnungsdatums
+ * Leistungszeitraum der Rechnung, bis auf „ab“ und „vortag“ in ganzen Kalendermonaten: laufend = ab dem Monat des Rechnungsdatums
  * (Vorauszahlung), ab = ab dem Rechnungsdatum bis zum Tag vor dem nächsten Termin (Vertrag ab Monatsmitte, #4581),
  * folgend = ab dem Monat danach (Vorauszahlung mit Vorlauf: Rechnung im Dezember für Januar), vorher = die Monate davor
- * (Abrechnung), bis = die Monate bis einschließlich Rechnungsmonat (Abrechnung zum Ende des Zeitraums, #2516),
+ * (Abrechnung), vortag = ab dem vorigen Termin bis zum Tag vor dem Rechnungsdatum (Abrechnung eines Vertrags ab
+ * Monatsmitte, #4633), bis = die Monate bis einschließlich Rechnungsmonat (Abrechnung zum Ende des Zeitraums, #2516),
  * keiner = ohne.
  */
 export const SERVICE_PERIOD_MODES = {
@@ -19,6 +20,7 @@ export const SERVICE_PERIOD_MODES = {
   ab: { label: "Ab Rechnungsdatum", description: "Auf den Tag genau, bis zum Tag vor dem nächsten Termin." },
   folgend: { label: "Folgender Zeitraum", description: "Ab dem Monat nach dem Rechnungsmonat, etwa bei Vorauszahlung mit Vorlauf." },
   vorher: { label: "Vergangener Zeitraum", description: "Die Monate vor dem Rechnungsmonat, etwa zur Abrechnung." },
+  vortag: { label: "Bis zum Vortag", description: "Auf den Tag genau ab dem vorigen Termin, etwa bei einem Vertrag ab Monatsmitte." },
   bis: { label: "Bis zum Rechnungsmonat", description: "Die Monate bis einschließlich Rechnungsmonat." },
   keiner: { label: "Kein Leistungszeitraum", description: "Als Leistungsdatum gilt das Rechnungsdatum." },
 } as const;
@@ -42,6 +44,7 @@ export function servicePeriodModes(recurrence: string): Record<ServicePeriodMode
     ab: { label: "Ab Rechnungsdatum", description: "Bei Wochen dasselbe wie der laufende Zeitraum." },
     folgend: { label: "Folgender Zeitraum", description: "Ab dem nächsten Rechnungstermin, etwa bei Vorauszahlung mit Vorlauf." },
     vorher: { label: "Vergangener Zeitraum", description: "Die Wochen vor dem Rechnungsdatum, etwa zur Abrechnung." },
+    vortag: { label: "Bis zum Vortag", description: "Bei Wochen dasselbe wie der vergangene Zeitraum." },
     bis: { label: "Bis zum Rechnungsdatum", description: "Die Tage bis einschließlich Rechnungsdatum." },
     keiner: SERVICE_PERIOD_MODES.keiner,
   };
@@ -70,7 +73,7 @@ export function addMonthsAnchored(date: string, months: number, anchorDay: numbe
 }
 
 /** Modi, die bei Monaten in ganzen Kalendermonaten rechnen */
-type CalendarPeriodMode = Exclude<ServicePeriodMode, "ab">;
+type CalendarPeriodMode = Exclude<ServicePeriodMode, "ab" | "vortag">;
 
 /** Erster Monat des Leistungszeitraums, in Monaten ab dem Rechnungsmonat */
 const startMonthOffset = (mode: Exclude<CalendarPeriodMode, "keiner">, interval: number) =>
@@ -94,7 +97,7 @@ export function nextRecurrenceDate(date: string, recurrence: string, anchorDay: 
   return nthRecurrenceDate(date, recurrence, anchorDay, 1);
 }
 
-/** Der n-te Termin nach dem Start (n = 0: der Start), ohne Zwischenschritte: Monate am Ankertag, Wochen in Tagen */
+/** Der n-te Termin nach dem Start (n = 0: der Start, negativ: davor), ohne Zwischenschritte: Monate am Ankertag, Wochen in Tagen */
 export function nthRecurrenceDate(start: string, recurrence: string, anchorDay: number, n: number): string {
   const { weeks, months } = recurrenceParts(recurrence);
   return weeks === null ? addMonthsAnchored(start, months * n, anchorDay) : addDays(start, 7 * weeks * n);
@@ -112,7 +115,8 @@ export function recurringAnchorDay(previous: { nextDate: string; recurrence: str
 
 /**
  * Leistungszeitraum einer Rechnung. „ab“ endet am Tag vor dem nächsten Termin und braucht dafür den Ankertag: Vom 28.02.
- * geht es bei Ankertag 31 bis zum 30.03., damit sich die Zeiträume lückenlos anschließen.
+ * geht es bei Ankertag 31 bis zum 30.03., damit sich die Zeiträume lückenlos anschließen. „vortag“ beginnt ebenso am
+ * vorigen Termin, berechnet aus Intervall und Ankertag, auch bei der ersten Rechnung.
  * Sonst Monate wie servicePeriodFor; Wochen: laufend = die Tage ab dem Rechnungsdatum, folgend = die Tage ab dem nächsten
  * Termin, vorher = die Tage bis zum Vortag, bis = die Tage bis einschließlich Rechnungsdatum.
  */
@@ -123,6 +127,7 @@ export function invoiceServicePeriod(
   anchorDay = Number(issueDate.slice(8, 10)),
 ): { from: string; to: string } | null {
   if (mode === "ab") return { from: issueDate, to: addDays(nextRecurrenceDate(issueDate, recurrence, anchorDay), -1) };
+  if (mode === "vortag") return { from: nthRecurrenceDate(issueDate, recurrence, anchorDay, -1), to: addDays(issueDate, -1) };
   const { weeks, months } = recurrenceParts(recurrence);
   if (weeks === null) return servicePeriodFor(issueDate, months, mode);
   if (mode === "keiner") return null;

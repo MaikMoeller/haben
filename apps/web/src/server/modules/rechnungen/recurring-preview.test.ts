@@ -209,6 +209,7 @@ describe.skipIf(!testDatabaseUrl)("Vorschau der nächsten Rechnung einer Vorlage
     ["mit Fälligkeit am Feiertag des Bundeslands", { paymentTermDays: 98 }, "07.01.2027"],
     ["im Wochenabstand", { recurrence: "P2W", servicePeriod: "vorher" }, "16.09.2026"],
     ["ab Rechnungsdatum", { recurrence: "P1Y", servicePeriod: "ab" }, "29.09.2027"],
+    ["bis zum Vortag", { recurrence: "P1Y", servicePeriod: "vortag" }, "30.09.2025"],
   ] as const)("zeigt %s dasselbe wie der Entwurf des Laufs", async (_fall, patch, erwartet) => {
     const form = vorlage(patch as Partial<import("./recurring.ts").RecurringInput>);
     const blatt = await vorschau(form);
@@ -219,6 +220,11 @@ describe.skipIf(!testDatabaseUrl)("Vorschau der nächsten Rechnung einer Vorlage
   it("richtet den Zeitraum ab Rechnungsdatum nach dem Ankertag der Vorlage (#4581)", async () => {
     const form = { ...vorlage({ servicePeriod: "ab", nextDate: "2027-02-28" }), anchorDay: 31 };
     expect(zeilen(await vorschau(form))).toContain("28.02.2027 – 30.03.2027");
+  });
+
+  it("richtet den Zeitraum bis zum Vortag nach dem Ankertag der Vorlage (#4633)", async () => {
+    const form = { ...vorlage({ servicePeriod: "vortag", nextDate: "2027-02-28" }), anchorDay: 31 };
+    expect(zeilen(await vorschau(form))).toContain("31.01.2027 – 27.02.2027");
   });
 
   it("nimmt das gewählte Markenprofil vor dem des Kunden", async () => {
