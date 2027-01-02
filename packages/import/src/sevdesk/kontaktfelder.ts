@@ -36,6 +36,17 @@ const german = (value: string | number | null | undefined) => String(sevNumber(v
 /** Ganze Tage, auch als „14.00“ oder „14,0“; sonst null */
 const wholeDays = (value: string) => (/^\d+(?:[.,]0+)?$/.test(value) ? Number.parseInt(value, 10) : null);
 
+/**
+ * Zahlungsziel an Kontakt (defaultTimeToPay) oder Vorlage (timeToPay): days ist null, wenn sevDesk keins nennt oder Haben es
+ * nicht annimmt; dann steht in rejected, was sevDesk nennt.
+ */
+export function readPaymentTerm(value: string | number | null | undefined): { days: number | null; rejected: string | null } {
+  const term = text(value);
+  const days = wholeDays(term);
+  if (days !== null && days <= MAX_ZAHLUNGSZIEL) return { days, rejected: null };
+  return { days: null, rejected: term ? term.replace(".", ",") : null };
+}
+
 export interface SevContactDetails {
   sevdeskId: string;
   /** Leer, wenn sevDesk keine nennt oder die Käuferreferenz keine Leitweg-ID ist */
@@ -61,11 +72,8 @@ export function mapSevContactDetails(raw: SevContact): SevContactDetails {
   if (buyerReference && buyerReference.length > MAX_LEITWEG_ID) problems.leitwegId = `Leitweg-ID: höchstens ${MAX_LEITWEG_ID} Zeichen`;
   else if (buyerReference && !valid) problems.leitwegId = `Käuferreferenz „${buyerReference}“ ist keine Leitweg-ID, nur im Archiv`;
   if (sevFlag(c.exemptVat)) problems.steuerfrei = SEV_EXEMPT_VAT_HINT;
-  const timeToPay = text(c.defaultTimeToPay);
-  const days = wholeDays(timeToPay);
-  const zahlungsziel = days !== null && days <= MAX_ZAHLUNGSZIEL ? days : null;
-  if (timeToPay && zahlungsziel === null)
-    problems.zahlungsziel = `Zahlungsziel ${timeToPay.replace(".", ",")} Tage: Haben nimmt ganze Tage von 0 bis ${MAX_ZAHLUNGSZIEL}, nur im Archiv`;
+  const term = readPaymentTerm(c.defaultTimeToPay);
+  if (term.rejected !== null) problems.zahlungsziel = `Zahlungsziel ${term.rejected} Tage: Haben nimmt ganze Tage von 0 bis ${MAX_ZAHLUNGSZIEL}, nur im Archiv`;
   const skonto = readSkonto(c);
   if (skonto.problem) problems.skonto = skonto.problem;
   const iban = compactIban(text(c.bankAccount));
@@ -74,7 +82,7 @@ export function mapSevContactDetails(raw: SevContact): SevContactDetails {
   return {
     sevdeskId: String(c.id),
     leitwegId: valid ? buyerReference : "",
-    zahlungsziel,
+    zahlungsziel: term.days,
     skonto: skonto.stufe,
     iban: validIban ? iban : "",
     problems,

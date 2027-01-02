@@ -24,6 +24,8 @@ Jede Vorlage kommt als [wiederkehrende Rechnung](rechnungen-wiederkehrend.md#wie
 
 Nicht übernommen und als offener Punkt genannt werden Vorlagen mit anderem Intervall, in Fremdwährung, mit anderem Steuersatz, Rabatt an einer Position, ohne Positionen, mit anderer Steuerart oder ohne übernommenen Kunden; Skonto nennt Haben.
 
+Nennt die Vorlage kein Zahlungsziel, gilt das [des Kunden in Haben](rechnungen-zahlung.md#zahlungsziel-vom-kunden), sonst das aus deinen Firmendaten. Dasselbe gilt für ein Ziel, das keine ganze Zahl von 0 bis 120 Tagen ist; dann steht ein Hinweis auf der Seite der Vorlage.
+
 Ein neuer Abruf überspringt übernommene Vorlagen, auch gelöschte.
 
 ## Angebote, Auftragsbestätigungen und Lieferscheine
