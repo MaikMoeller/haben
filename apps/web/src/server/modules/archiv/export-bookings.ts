@@ -10,7 +10,7 @@ import { today } from "../../today.ts";
 import { loadFile } from "../../storage.ts";
 import { EXTENSIONS, safeName, uniquePath } from "./export-paths.ts";
 import type { ArchiveFile } from "./export-zip.ts";
-import { groupBy } from "./group-by.ts";
+import { groupBy } from "../../../lib/group-by.ts";
 import { yearEnd, yearStart } from "./jahr.ts";
 import { loadCompany } from "../stammdaten/index.ts";
 

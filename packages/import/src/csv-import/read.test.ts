@@ -54,6 +54,11 @@ describe("readCsvTable", () => {
     expect(result.ok && result.table.rows[1]!.cells[0]).toBe("C\nD");
   });
 
+  it("lehnt eine Datei ab, die kein Text ist, etwa eine Excel-Datei mit der Endung .csv", () => {
+    const workbook = new TextEncoder().encode("PK\u0003\u0004\u0014\0\u0006\0;Name\nA;B");
+    expect(readCsvTable(workbook, { encoding: "auto", delimiter: "auto" })).toEqual({ ok: false, error: expect.stringContaining("keine Textdatei") });
+  });
+
   it("meldet leere Dateien, eine Kopfzeile ohne Daten und zu viele Zeilen", () => {
     expect(readCsvTable(new Uint8Array(), auto)).toEqual({ ok: false, error: "Die Datei ist leer." });
     expect(readCsvTable(utf8("Name;Ort\n"), auto)).toEqual({ ok: false, error: expect.stringContaining("nur eine Kopfzeile") });

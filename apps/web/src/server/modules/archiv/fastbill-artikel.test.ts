@@ -74,17 +74,7 @@ describe.skipIf(!testDatabaseUrl)("Artikel aus FastBill (Postgres)", () => {
   });
 
   const login = () => zugang.saveFastbillKey(actor, { email: "inhaber@example.de", apiKey: KEY, callsPerHour: 50 });
-  const importCsv = (text: string) =>
-    csv.runCsvImport(actor, new TextEncoder().encode(text), {
-      kind: "artikel",
-      encoding: "auto",
-      delimiter: "auto",
-      mapping: null,
-      stichtag: null,
-      confirm: [],
-      createNew: [],
-      existingArticles: "ueberspringen",
-    });
+  const importCsv = (text: string) => csv.runCsvImport(actor, new TextEncoder().encode(text), csv.csvImportOptionsSchema.parse({ kind: "artikel" }));
 
   it("verlangt hinterlegte Zugangsdaten", async () => {
     await expect(artikel.fastbillArticlesCsv()).rejects.toThrow(/API-Schlüssel hinterlegen/);

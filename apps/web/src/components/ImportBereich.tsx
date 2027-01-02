@@ -19,13 +19,14 @@ const ARTEN = [
   { value: "kontakte", label: "Kontakte" },
   { value: "artikel", label: "Artikel" },
   { value: "anlagen", label: "Anlagen" },
+  { value: "fahrten", label: "Fahrten" },
 ] as const;
 
 type Art = (typeof ARTEN)[number]["value"];
 
 /**
  * Einstieg in den CSV-Import unter Einstellungen › Import (docs/csv-import.md). Ein Import ist selten, meist einmal beim
- * Umzug; deshalb brauchen ihn nur die ⋯-Menüs der drei Listen als zusätzlichen Weg, während hier die Übersicht steht.
+ * Umzug; deshalb brauchen ihn nur die ⋯-Menüs der vier Seiten als zusätzlichen Weg, während hier die Übersicht steht.
  * Den Umzug eines ganzen Programms zeigt derselbe Bereich darunter.
  */
 function CsvImportCard() {

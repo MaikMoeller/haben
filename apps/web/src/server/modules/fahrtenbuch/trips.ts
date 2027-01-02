@@ -1,21 +1,10 @@
-import {
-  formatKm,
-  germanDay,
-  sortTrips,
-  TRIP_KIND_LABEL,
-  tripConflict,
-  type TripLogEntry,
-  tripLogSummary,
-  tripsInPeriod,
-  type TripSpan,
-  type Zeitraum,
-} from "@haben/core";
+import { germanDay, sortTrips, tripConflict, type TripLogEntry, tripLogSummary, tripsInPeriod, type TripSpan, type Zeitraum } from "@haben/core";
 import { and, eq } from "drizzle-orm";
-import { formatDate } from "../../../lib/format.ts";
 import { withActor } from "../../db/actor.ts";
 import { db, schema, type Db, type Tx } from "../../db/index.ts";
 import { loadCompany } from "../stammdaten/index.ts";
 import { TripLogError } from "./error.ts";
+import { spanProblem, storedConflictText, toValues } from "./trip-rules.ts";
 import { type TripInput, tripInputSchema } from "./trip-schema.ts";
 import { validTrip } from "./valid-trip.ts";
 import { lockVehicle } from "./vehicles.ts";
@@ -27,43 +16,19 @@ import { lockVehicle } from "./vehicles.ts";
 
 const { trips } = schema;
 
-type TripValues = Omit<typeof trips.$inferInsert, "id" | "createdAt" | "reversesId">;
-
-/** Der Kilometerstand hat Tag und Stand nur einmal, die Tabelle führt ihn als Zeile ohne Strecke */
-const toValues = (input: TripInput): TripValues =>
-  input.kind === "stand"
-    ? { kind: "stand", vehicleId: input.vehicleId, startDate: input.date, endDate: input.date, startKm: input.km, endKm: input.km }
-    : input;
-
-function checkSpan({ kind, startDate, endDate, startKm, endKm }: TripValues, today: string): void {
-  if (endDate > today) throw new TripLogError("Der Eintrag liegt in der Zukunft.");
-  if (endDate < startDate) throw new TripLogError("Die Fahrt endet vor ihrem Beginn.");
-  if (kind !== "stand" && endKm <= startKm) throw new TripLogError("Der Kilometerstand am Ende muss höher sein als zu Beginn.");
-}
-
-const days = ({ startDate, endDate }: TripSpan) =>
-  startDate === endDate ? `vom ${formatDate(startDate)}` : `vom ${formatDate(startDate)} bis ${formatDate(endDate)}`;
-
-const kilometres = ({ startKm, endKm }: TripSpan) => (startKm === endKm ? formatKm(startKm) : `${formatKm(startKm)} bis ${formatKm(endKm)}`);
-
 async function checkConflict(tx: Tx, vehicleId: string, added: TripSpan): Promise<void> {
   const entries = await tx
     .select()
     .from(trips)
     .where(and(eq(trips.vehicleId, vehicleId), validTrip()));
   const conflict = tripConflict(entries, added);
-  if (!conflict) return;
-  const other = `„${TRIP_KIND_LABEL[conflict.entry.kind]}“ ${days(conflict.entry)} (${kilometres(conflict.entry)})`;
-  throw new TripLogError(
-    conflict.reason === "km"
-      ? `Die Kilometer überschneiden sich mit ${other}. Prüf den Kilometerstand oder storniere den anderen Eintrag.`
-      : `Tag und Kilometerstand passen nicht zu ${other}: Ein höherer Stand kann nicht an einem früheren Tag liegen.`,
-  );
+  if (conflict) throw new TripLogError(storedConflictText(conflict));
 }
 
 export async function createTrip(actor: string, input: TripInput, today: string): Promise<{ id: string }> {
   const values = toValues(tripInputSchema.parse(input));
-  checkSpan(values, today);
+  const problem = spanProblem(values, today);
+  if (problem) throw new TripLogError(problem);
   return withActor(actor, async (tx) => {
     const vehicle = await lockVehicle(tx, values.vehicleId);
     if (vehicle.archivedAt) throw new TripLogError("Das Fahrzeug ist archiviert. Stell es wieder her, um etwas einzutragen.");

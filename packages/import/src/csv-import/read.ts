@@ -22,7 +22,7 @@ export const CSV_ENCODING_LABEL: Record<CsvEncoding, string> = {
 
 export const CSV_DELIMITER_LABEL: Record<CsvDelimiter, string> = { ";": "Semikolon", ",": "Komma", "\t": "Tabulator" };
 
-/** Mehr Zeilen braucht kein Kontakt- oder Artikelbestand eines Freiberuflers; schützt den Server vor Riesendateien */
+/** Mehr Zeilen braucht kein Kontakt- oder Artikelbestand eines Freiberuflers und kein Jahr im Fahrtenbuch; schützt den Server vor Riesendateien */
 export const MAX_IMPORT_ROWS = 5000;
 export const MAX_IMPORT_BYTES = 5 * 1024 * 1024;
 
@@ -86,6 +86,8 @@ export function readCsvTable(bytes: Uint8Array, options: { encoding: CsvEncoding
   if (bytes.length > MAX_IMPORT_BYTES) return { ok: false, error: "Die Datei ist größer als 5 MB." };
   const decoded = decodeWholeCsv(bytes, options.encoding);
   if ("error" in decoded) return { ok: false, error: decoded.error };
+  // Eine Excel-Datei mit der Endung .csv; ihre NUL-Zeichen nähme auch PostgreSQL nicht an
+  if (decoded.text.includes("\0")) return { ok: false, error: "Das ist keine Textdatei. Speichere eine Tabelle aus Excel oder Numbers zuerst als CSV." };
   const delimiter = options.delimiter === "auto" ? detectDelimiter(decoded.text) : options.delimiter;
   const records = parseCsv(decoded.text, delimiter).map((cells, i) => ({ line: i + 1, cells }));
   const [head, ...rest] = records.filter((r) => !isBlankRow(r.cells));

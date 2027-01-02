@@ -200,6 +200,7 @@ export const nav: Nav = [
           ["csv-import-datev", "Kontakte aus DATEV"],
           ["csv-import-artikel", "Artikel"],
           ["csv-import-anlagen", "Anlagen"],
+          ["csv-import-fahrten", "Fahrten"],
         ],
       },
       ["belegimport", "JSON-Eingang für Umzüge"],

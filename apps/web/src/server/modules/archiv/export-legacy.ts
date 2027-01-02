@@ -21,7 +21,7 @@ import { legacyBankFile } from "./export-legacy-bank.ts";
 import { paymentStatesFile, paymentsFile } from "./export-legacy-zahlungen.ts";
 import { EXTENSIONS, safeName, uniquePath } from "./export-paths.ts";
 import type { ArchiveFile } from "./export-zip.ts";
-import { groupBy } from "./group-by.ts";
+import { groupBy } from "../../../lib/group-by.ts";
 import { yearEnd, yearStart } from "./jahr.ts";
 import { legacyTagsByObject } from "./sevdesk-zusatzdaten.ts";
 

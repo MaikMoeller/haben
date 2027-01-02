@@ -15,6 +15,7 @@ import { useServerFn } from "@tanstack/react-start";
 import { type ComponentProps, type ReactNode, useRef, useState } from "react";
 import { FreierZeitraum } from "../../components/FreierZeitraum.tsx";
 import { zeitraeume } from "../../components/Ledger.tsx";
+import { MoreActionsMenu } from "../../components/MoreActionsMenu.tsx";
 import { NewTabLink } from "../../components/NewTabLink.tsx";
 import { NoticeBanner } from "../../components/NoticeBanner.tsx";
 import { JahrAuswahl, ZeitraumAuswahl, Zeitraumwahl } from "../../components/Zeitraumwahl.tsx";
@@ -148,6 +149,10 @@ function Seitenkopf({
                 Fahrt eintragen
               </button>
             )}
+            <MoreActionsMenu
+              label="Aktionen für das Fahrtenbuch"
+              items={[{ key: "csv", label: "CSV importieren", href: `/csv-import?art=fahrten&fahrzeug=${fahrzeug.id}` }]}
+            />
           </>
         ) : (
           <button type="button" className="btn btn-primary" onClick={onAnlegen}>

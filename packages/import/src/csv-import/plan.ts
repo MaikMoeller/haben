@@ -19,6 +19,8 @@ export interface RowCandidate<T> {
   title: string;
   value: T | null;
   errors: string[];
+  /** Warum die Zeile weder übernommen wird noch fehlerhaft ist, etwa eine Fahrt mit 0 km */
+  skip?: string;
   /** Was die Vorschau an einer neuen Zeile nennt, die übernommen wird, etwa ein gekürzter Tag */
   hint?: string | null;
   keys: DuplicateKey[];
@@ -30,6 +32,7 @@ export type PlannedRow<T> =
   | { line: number; title: string; status: "neu"; value: T; message: string | null }
   /** `createAnyway` steht nur da, wenn sich die Zeile trotzdem anlegen lässt */
   | { line: number; title: string; status: "dublette"; value: null; message: string; createAnyway?: T }
+  | { line: number; title: string; status: "uebersprungen"; value: null; message: string }
   | { line: number; title: string; status: "fehler"; value: null; message: string };
 
 export function duplicateKey(label: string, value: string | null | undefined): DuplicateKey[] {
@@ -60,6 +63,7 @@ export function planRows<T>(candidates: readonly RowCandidate<T>[], existing: re
   const inFile = linesByKey();
   const plan = candidates.map((row): PlannedRow<T> => {
     const base = { line: row.line, title: row.title };
+    if (row.skip) return { ...base, status: "uebersprungen", value: null, message: row.skip };
     if (row.errors.length > 0 || row.value === null) return { ...base, status: "fehler", value: null, message: row.errors.join("; ") };
     const unique = row.keys.filter((k) => k.label !== sharedLabel);
     for (const keys of [unique, row.keys]) {

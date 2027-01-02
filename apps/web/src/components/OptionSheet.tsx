@@ -1,4 +1,5 @@
 import { createContext, type ReactNode, type RefObject, useLayoutEffect, useRef, useSyncExternalStore } from "react";
+import { fokusZurueck } from "../lib/fokus-zurueck.ts";
 import { scrollleisteMerken } from "../lib/seitensperre.ts";
 import { useKeyboardInset } from "../lib/use-keyboard-inset.ts";
 import { useSwipeToClose } from "../lib/use-swipe-to-close.ts";
@@ -88,8 +89,8 @@ export function OptionSheet({
     return () => {
       // React räumt auf, bevor es den Dialog entfernt: Solange er modal ist, ist das Feld inert und nähme keinen Fokus
       sheet.close();
-      // Das Feld bekommt den Fokus zurück, ohne dass die Seite dorthin springt
-      if (field?.isConnected) field.focus({ preventScroll: true });
+      // Das Feld bekommt den Fokus zurück, ohne dass die Seite dorthin springt; sperrt die Wahl es, erst danach
+      if (field?.isConnected) fokusZurueck(field, { preventScroll: true });
     };
   }, [initialFocus, returnFocus]);
 

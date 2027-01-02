@@ -10,7 +10,7 @@ import {
   TAG_NAME_MAX,
   tagName,
 } from "@haben/core";
-import { type ColumnMapping, type ImportField, rowReader } from "./mapping.ts";
+import { type ColumnMapping, type ImportField, rowReader, withoutFormulaGuard } from "./mapping.ts";
 import { type DuplicateKey, duplicateKey, type PlannedRow, planRows, type RowCandidate } from "./plan.ts";
 import type { CsvTable } from "./read.ts";
 import { parseImportCountry, parseImportTelefon } from "./values.ts";
@@ -136,8 +136,7 @@ export interface ContactRow {
  * Datenbank (`ensureTags`).
  */
 function parseTags(cell: string): { tags: string[]; hint: string | null } {
-  const names = cell
-    .replace(/^'(?=[=+@-])/, "")
+  const names = withoutFormulaGuard(cell)
     .split(",")
     .flatMap((text) => (text.trim() ? [{ text: text.trim(), tag: fitTagName(text) }] : []));
   const tags = [...new Set(names.flatMap(({ tag }) => tag ?? []))];

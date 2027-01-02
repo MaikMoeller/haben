@@ -1,8 +1,8 @@
 ---
 title: "Fahrtenbuch: Kilometer und betrieblicher Anteil"
 description: >-
-  Fahrten je Fahrzeug mit Kilometerstand festhalten, betrieblichen Anteil ausrechnen, den Privatanteil
-  mit den tatsächlichen Kosten buchen, als CSV und PDF ausgeben.
+  Fahrten je Fahrzeug mit Kilometerstand festhalten oder importieren, betrieblichen Anteil ausrechnen, den
+  Privatanteil mit den tatsächlichen Kosten buchen, als CSV und PDF ausgeben.
 ---
 
 # Fahrtenbuch
@@ -44,6 +44,15 @@ An deren Buchungen ändert das nichts, beim [Privatanteil](#privatanteil-buchen)
 - **Geschäftspartner:** Haben schlägt deine [Kontakte](kontakte.md) vor, ein freier Text geht auch. Gespeichert wird nur der Text, ohne Verbindung zum Kontakt.
 
 Überschneiden sich die Kilometerstände mit einem anderen Eintrag oder passen die Tage nicht zur Reihenfolge, lehnt Haben den Eintrag ab und nennt den anderen.
+
+### Fahrten aus einer App oder Tabelle
+
+Hältst du deine Fahrten in einer App oder Tabelle fest, übernimmst du sie mit **⋯ › CSV importieren** ([Fahrten importieren](csv-import-fahrten.md)).
+
+> [!WARNING]
+> Eine Tabelle, etwa in Excel oder Calc, die sich ändern lässt, ohne dass die Datei es zeigt, ist kein ordnungsgemäßes Fahrtenbuch, auch wenn du jede Fahrt sofort einträgst (BFH vom 16.11.2005, [VI R 64/04](https://lexetius.com/2005,3467); BMF-Schreiben vom 18.11.2009, Rn. 23 und 24). Für den Privatanteil nach den [tatsächlichen Kosten](#privatanteil-buchen) reicht sie deshalb nicht.
+>
+> Der Import macht daraus kein ordnungsgemäßes Fahrtenbuch: Haben hält Änderungen erst ab dem Import fest, nicht davor.
 
 ## Korrigieren
 
@@ -129,4 +138,3 @@ Haben bucht zum 31. Dezember nur den Unterschied, der auch negativ sein kann. In
 - Die 1-%-Regel gilt an einer Anlage für alle Jahre. Ist dort schon AfA oder ein Privatanteil gebucht, lässt sie sich weder ein- noch ausschalten. Ein Wechsel der Methode geht dann auch zum nächsten Jahr nicht.
 - In der GbR trifft eine Buchung einen Gesellschafter. Nutzen mehrere dasselbe Fahrzeug privat, teilt Haben den Privatanteil nicht zwischen ihnen auf.
 - Nach einem Tausch des Tachos legst du das Fahrzeug neu an: Einen niedrigeren Kilometerstand an einem späteren Tag lehnt Haben ab.
-- Fahrten aus einer App oder Tabelle kannst du nicht importieren.

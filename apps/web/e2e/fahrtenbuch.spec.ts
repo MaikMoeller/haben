@@ -4,13 +4,14 @@ import { addDays } from "@haben/core";
 import { formatDate } from "../src/lib/format.ts";
 import { currentDay, currentYear, SESSION } from "./daten.ts";
 import { axeVerstoesse, bestaetigen, enterFreeText, faktenZeigen } from "./einrichtung.ts";
+import { HANDY } from "./kopfzeile.ts";
 import { pickOption } from "./pick-option.ts";
 import { fokusAuf, gehe } from "./warten.ts";
 
 /*
  * Fahrtenbuch (#1092): Fahrzeug anlegen, Kilometerstand und Fahrten eintragen, Lücke füllen, stornieren, als CSV laden, den
- * Privatanteil buchen. Nur diese Datei legt Fahrzeuge an; löschen lassen sie sich nicht, eine Wiederholung nimmt deshalb ein
- * weiteres. Alle Angaben sind erfunden.
+ * Privatanteil buchen, Fahrten aus CSV übernehmen (#4635). Nur diese Datei legt Fahrzeuge an; löschen lassen sie sich
+ * nicht, eine Wiederholung nimmt deshalb ein weiteres. Alle Angaben sind erfunden.
  */
 
 test.use({ storageState: SESSION });
@@ -217,4 +218,88 @@ test("Fahrtenbuch: Privatanteil berechnen, buchen und stornieren", async ({ page
   await bestaetigen(page, "Stornieren");
   await expect(zeileGebucht.getByText("Storniert", { exact: true })).toBeVisible();
   await fokusAuf(page, page.getByRole("status").filter({ hasText: /^Privatanteil für .* storniert\.$/ }));
+});
+
+async function csvVorschau(page: Page, ...zeilen: string[]) {
+  const buffer = Buffer.from(["Datum;km von;km bis;Fahrtart;Ziel;Zweck", ...zeilen].join("\r\n"));
+  await page.getByLabel("CSV-Datei").setInputFiles({ name: "fahrten.csv", mimeType: "text/csv", buffer });
+  await page.getByRole("button", { name: "Vorschau", exact: true }).click();
+}
+
+test("Fahrtenbuch: Fahrten aus CSV übernehmen, beim zweiten Mal nur die neuen", async ({ page }, testInfo) => {
+  const name = `E2E Import ${testInfo.retry + 1}`;
+  await gehe(page, SEITE);
+  await fahrzeugAnlegen(page, name);
+  await page.getByRole("button", { name: "Aktionen für das Fahrtenbuch" }).click();
+  await page.getByRole("menuitem", { name: "CSV importieren", exact: true }).click();
+  await expect(page.getByRole("navigation", { name: "Was importieren" }).getByRole("link", { name: "Fahrten", exact: true })).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
+  const fahrzeug = new URL(page.url()).searchParams.get("fahrzeug");
+
+  const tag = formatDate(HEUTE);
+  const fahrten = [`${tag};20000;20040;Geschäftlich;Musterstadt;Workshop`, `${tag};20040;20060;Privat;;`, `${tag};20060;20060;Privat;;`];
+  const vorschau = page.getByRole("region", { name: "Vorschau" });
+
+  // Ohne Kennzeichen in der Datei gilt das Fahrzeug, von dem aus der Import geöffnet ist
+  await csvVorschau(page, ...fahrten, `${tag};20060;20100;Geschäftlich;Musterstadt;`);
+  await expect(page.getByRole("combobox", { name: "Fahrzeug", exact: true })).toContainText(`${name} (XX-HB 123)`);
+  await expect(vorschau.getByRole("status")).toContainText("2 neu, 0 Dubletten, 1 ohne Eintrag, 1 mit Fehlern.");
+  await expect(vorschau.getByRole("row").filter({ hasText: "Zweck fehlt" })).toContainText("Fehler");
+  expect(await axeVerstoesse(page)).toEqual([]);
+  await vorschau.getByRole("button", { name: "2 Fahrten übernehmen" }).click();
+  await fokusAuf(page, page.getByRole("status").filter({ hasText: "2 Fahrten übernommen, 1 Zeile ohne Eintrag und 1 fehlerhafte Zeile übersprungen." }));
+
+  await csvVorschau(page, ...fahrten, `${tag};20060;20100;Geschäftlich;Musterstadt;Abnahme`);
+  await expect(vorschau.getByRole("row").filter({ hasText: `Gibt es schon (Fahrzeug ${name})` })).toHaveCount(2);
+  await vorschau.getByRole("button", { name: "1 Fahrt übernehmen" }).click();
+  await expect(page.getByText("1 Fahrt übernommen, 2 Dubletten und 1 Zeile ohne Eintrag übersprungen.")).toBeVisible();
+
+  await gehe(page, `${SEITE}&fahrzeug=${fahrzeug}`);
+  await expect(eintraege(page).getByRole("row").filter({ hasText: "Musterstadt" })).toHaveCount(2);
+  await expect(zeile(page, "Privatfahrt")).toHaveCount(1);
+  await expect(anteil(page)).toHaveText("80\u00a0%");
+});
+
+test("Fahrtenbuch: Das beim CSV-Import gewählte Fahrzeug gilt auch für die nächste Datei", async ({ page }, testInfo) => {
+  const [vorgeschlagen, gewaehlt] = [`E2E Vorschlag ${testInfo.retry + 1}`, `E2E Wahl ${testInfo.retry + 1}`];
+  await gehe(page, SEITE);
+  await fahrzeugAnlegen(page, gewaehlt);
+  await fahrzeugAnlegen(page, vorgeschlagen);
+  await page.getByRole("button", { name: "Aktionen für das Fahrtenbuch" }).click();
+  await page.getByRole("menuitem", { name: "CSV importieren", exact: true }).click();
+  const feld = page.getByRole("combobox", { name: "Fahrzeug", exact: true });
+  const vorschau = page.getByRole("region", { name: "Vorschau" });
+  const tag = formatDate(HEUTE);
+
+  await csvVorschau(page, `${tag};500;;Privat;;`);
+  await expect(feld).toContainText(vorgeschlagen);
+  // Die Vorschau rechnet neu und sperrt das Feld solange; danach ist der Fokus wieder dort, am Handy auch nach dem Blatt
+  const desktop = page.viewportSize()!;
+  for (const [groesse, wahl] of [
+    [HANDY, gewaehlt],
+    [desktop, vorgeschlagen],
+    [desktop, gewaehlt],
+  ] as const) {
+    await page.setViewportSize(groesse);
+    await pickOption(feld, `${wahl} (XX-HB 123)`);
+    await expect(feld).toContainText(wahl);
+    await expect(feld).toBeFocused();
+  }
+
+  // Scheitert die Vorschau, bleibt es beim Fahrzeug, das noch dasteht
+  await page.route("**/_serverFn/**", (route) => route.abort(), { times: 1 });
+  await feld.click();
+  await page.getByRole("option", { name: vorgeschlagen }).click();
+  await expect(page.getByRole("alert")).toBeVisible();
+  await expect(feld).toContainText(gewaehlt);
+
+  await csvVorschau(page, `${tag};500;520;Privat;;`);
+  await expect(vorschau.getByRole("status")).toContainText("1 neu");
+  await expect(feld).toContainText(gewaehlt);
+  const zurueck = page.locator(".eyebrow").getByRole("link", { name: "Fahrtenbuch" });
+  await expect(zurueck).toHaveAttribute("href", (await vorschau.getByRole("link", { name: "Zum Fahrtenbuch" }).getAttribute("href"))!);
+  await zurueck.click();
+  await expect(page.getByRole("heading", { name: gewaehlt, level: 2 })).toBeVisible();
 });

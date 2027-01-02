@@ -4,7 +4,7 @@ import { db, schema } from "../../db/index.ts";
 import { listDeletedSevdeskContacts } from "../stammdaten/index.ts";
 import { csv } from "./csv.ts";
 import type { ArchiveFile } from "./export-zip.ts";
-import { groupBy } from "./group-by.ts";
+import { groupBy } from "../../../lib/group-by.ts";
 import { yearEnd, yearStart } from "./jahr.ts";
 import { createOf, latestContactNotes } from "./sevdesk-notizen.ts";
 import { legacyContactFields } from "./sevdesk-zusatzdaten.ts";

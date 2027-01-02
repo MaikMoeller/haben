@@ -15,14 +15,16 @@ const STATUS: Record<Row["status"], StatusLook> = {
   neu: { text: "Neu", tone: "ok" },
   zuordnen: { text: "Vorschlag", tone: "info", emphasis: "notice" },
   dublette: { text: "Dublette", tone: "info" },
+  uebersprungen: { text: "Ohne Eintrag", tone: "info" },
   geaendert: { text: "Geändert", tone: "warn", emphasis: "notice" },
   unveraendert: { text: "Unverändert", tone: "info" },
   fehler: { text: "Fehler", tone: "danger", emphasis: "urgent" },
 };
 
-/** So viele Zeilen zeigt die Vorschau; Fehler, Dubletten und neue Zeilen mit Hinweis stehen vorn, damit keine im Rest untergeht */
+/** So viele Zeilen zeigt die Vorschau je Ergebnis: Sonst stünde neben vielen Dubletten, etwa beim zweiten Import eines Jahres, keine neue */
 const SHOWN_ROWS = 200;
-const ORDER = { fehler: 0, zuordnen: 1, dublette: 2, geaendert: 3, unveraendert: 4, neu: 5 } as const;
+/** Fehler, Dubletten und neue Zeilen mit Hinweis stehen vorn, damit keine im Rest untergeht */
+const ORDER = { fehler: 0, zuordnen: 1, dublette: 2, uebersprungen: 3, geaendert: 4, unveraendert: 5, neu: 6 } as const;
 
 const hasChoice = (row: Row) => row.status === "zuordnen" || row.canCreate;
 const isShared = (row: Row) => row.status === "dublette" && row.canCreate;
@@ -32,7 +34,7 @@ function visibleRows(preview: Preview): Row[] {
     (a, b) => ORDER[a.status] - ORDER[b.status] || Number(!hasChoice(a)) - Number(!hasChoice(b)) || Number(!a.message) - Number(!b.message) || a.line - b.line,
   );
   // Zeilen mit einer Wahl stehen alle in der Liste, sonst ließe sich eine jenseits der Grenze nicht wählen; die Grenze gilt für den Rest
-  const limited = new Set(rows.filter((r) => !hasChoice(r)).slice(0, SHOWN_ROWS));
+  const limited = new Set(Object.keys(ORDER).flatMap((status) => rows.filter((r) => r.status === status && !hasChoice(r)).slice(0, SHOWN_ROWS)));
   return rows.filter((r) => hasChoice(r) || limited.has(r));
 }
 
@@ -41,15 +43,17 @@ function PreviewSummary({ preview, shared }: { preview: Preview; shared: number 
   const proposals = counts.zuordnen ?? 0;
   const changed = counts.geaendert ?? 0;
   const unchanged = counts.unveraendert ?? 0;
+  const skipped = counts.uebersprungen ?? 0;
   return (
     <p style={{ margin: 0 }} role="status">
       {counts.neu} neu, {changed > 0 && `${changed} geändert, `}
       {unchanged > 0 && `${unchanged} unverändert, `}
       {proposals > 0 && `${proposals} ${proposals === 1 ? "Vorschlag" : "Vorschläge"} zum Bestätigen, `}
-      {counts.dublette} {counts.dublette === 1 ? "Dublette" : "Dubletten"}, {counts.fehler} mit Fehlern. Übernommen werden die neuen
+      {counts.dublette} {counts.dublette === 1 ? "Dublette" : "Dubletten"}, {skipped > 0 && `${skipped} ohne Eintrag, `}
+      {counts.fehler} mit Fehlern. Übernommen werden die neuen
       {changed > 0 && " und die geänderten Artikel"}
       {proposals > 0 && " und die bestätigten Vorschläge"}
-      {shared > 0 && " und die gewählten"}; Dubletten und fehlerhafte Zeilen überspringt Haben.
+      {shared > 0 && " und die gewählten"}; {skipped > 0 ? "alle anderen Zeilen" : "Dubletten und fehlerhafte Zeilen"} überspringt Haben.
       {shared > 0 && " Stimmt nur die E-Mail-Adresse überein, kannst du den Kontakt trotzdem anlegen."}
     </p>
   );
@@ -151,12 +155,15 @@ export function PreviewCard({
   busy,
   meta,
   onImport,
+  vehicleId,
   choices,
   onChoose,
 }: {
   preview: Preview;
   busy: boolean;
-  meta: { list: "/kontakte" | "/artikel" | "/anlagen"; back: string; singular: string; plural: string };
+  /** Fahrzeug, das das Fahrtenbuch beim Zurückgehen zeigt */
+  vehicleId: string | null;
+  meta: { list: "/kontakte" | "/artikel" | "/anlagen" | "/fahrtenbuch"; back: string; singular: string; plural: string };
   onImport: () => void;
   choices: Choices;
   onChoose: (choices: Choices) => void;
@@ -173,21 +180,21 @@ export function PreviewCard({
           Schlüssel, die Rolle folgt aus dem Kontenbereich.
         </p>
       )}
-      <PreviewSummary preview={preview} shared={shared.length} />
+      {preview.rows.length > 0 && <PreviewSummary preview={preview} shared={shared.length} />}
       {preview.problem && (
         <div className="banner banner-danger" role="alert">
           {preview.problem}
         </div>
       )}
       <SharedForAll lines={shared} choices={choices} busy={busy} onChoose={onChoose} />
-      <PreviewTable rows={shown} singular={meta.singular} busy={busy} choices={choices} onChoose={onChoose} />
+      {shown.length > 0 && <PreviewTable rows={shown} singular={meta.singular} busy={busy} choices={choices} onChoose={onChoose} />}
       {preview.rows.length > shown.length && (
         <p className="small muted" style={{ margin: 0 }}>
-          Weitere {preview.rows.length - shown.length} neue Zeilen sind nicht aufgeführt.
+          Weitere {preview.rows.length - shown.length} Zeilen sind nicht aufgeführt.
         </p>
       )}
       <div className="actions">
-        <Link to={meta.list} className="btn">
+        <Link to={meta.list} search={vehicleId ? { fahrzeug: vehicleId } : {}} className="btn">
           {meta.back}
         </Link>
         <button type="button" className="btn btn-primary" disabled={busy || taken === 0 || preview.problem !== null} onClick={onImport}>

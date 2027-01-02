@@ -14,7 +14,7 @@ body:
         - Lexware Office
         - sevDesk
         - DATEV-Buchungsstapel
-        - CSV-Import (Kontakte, Artikel, Anlagen)
+        - CSV-Import (Kontakte, Artikel, Anlagen, Fahrten)
         - Anderes Programm
   - type: input
     id: tarif

@@ -2,6 +2,7 @@ import { ARTICLE_FIELDS } from "./articles.ts";
 import { ASSET_FIELDS } from "./assets.ts";
 import { CONTACT_FIELDS } from "./contacts.ts";
 import type { ImportField } from "./mapping.ts";
+import { TRIP_FIELDS } from "./trips.ts";
 
 export { ARTICLE_FIELDS, articleCandidates, articleKeys, articleStockKeys, type ArticleRow } from "./articles.ts";
 export { ASSET_FIELDS, assetCandidates, assetKeys, assetKindFromText, takeoverProblems, type AssetRow } from "./assets.ts";
@@ -20,15 +21,17 @@ export {
   type CsvEncodingChoice,
   type CsvTable,
 } from "./read.ts";
+export { TRIP_FIELDS, tripCandidates, type TripRow } from "./trips.ts";
 
 /** Was sich per CSV übernehmen lässt; der Schlüssel steht so auch in der Adresse der Seite (?art=kontakte) */
-export type CsvImportKind = "kontakte" | "artikel" | "anlagen";
-export const CSV_IMPORT_KINDS = ["kontakte", "artikel", "anlagen"] as const satisfies readonly CsvImportKind[];
+export type CsvImportKind = "kontakte" | "artikel" | "anlagen" | "fahrten";
+export const CSV_IMPORT_KINDS = ["kontakte", "artikel", "anlagen", "fahrten"] as const satisfies readonly CsvImportKind[];
 
 export const CSV_IMPORT_FIELDS: Record<CsvImportKind, readonly ImportField[]> = {
   kontakte: CONTACT_FIELDS,
   artikel: ARTICLE_FIELDS,
   anlagen: ASSET_FIELDS,
+  fahrten: TRIP_FIELDS,
 };
 
-export const CSV_IMPORT_LABEL: Record<CsvImportKind, string> = { kontakte: "Kontakte", artikel: "Artikel", anlagen: "Anlagen" };
+export const CSV_IMPORT_LABEL: Record<CsvImportKind, string> = { kontakte: "Kontakte", artikel: "Artikel", anlagen: "Anlagen", fahrten: "Fahrten" };

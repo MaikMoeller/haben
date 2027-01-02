@@ -74,14 +74,56 @@ function conflictWith(entry: TripSpan, added: TripSpan): TripConflict<TripSpan>[
   return after && entry.startDate < added.endDate ? "date" : null;
 }
 
-/** Der erste Eintrag, zu dem `added` nicht passt. `entries` ohne Stornos und ohne Stornierte, sonst blockierten sie die Korrektur. */
-export function tripConflict<T extends TripSpan>(entries: readonly T[], added: TripSpan): TripConflict<T> | null {
-  for (const entry of sortTrips(entries)) {
-    const reason = conflictWith(entry, added);
-    if (reason) return { reason, entry };
+/** Je Stelle der bisher beste Eintrag */
+function running<T>(entries: readonly T[], better: (a: T, b: T) => boolean): T[] {
+  const best: T[] = [];
+  for (const entry of entries) {
+    const previous = best.at(-1);
+    best.push(previous !== undefined && !better(entry, previous) ? previous : entry);
   }
-  return null;
+  return best;
 }
+
+/** Erste Stelle der sortierten Einträge, an der `reached` gilt; davor gilt es nirgends, dahinter überall */
+function firstIndex<T>(sorted: readonly T[], reached: (entry: T) => boolean): number {
+  // let: die Grenzen der binären Suche rücken zusammen
+  let [low, high] = [0, sorted.length];
+  while (low < high) {
+    const middle = (low + high) >> 1;
+    if (reached(sorted[middle]!)) high = middle;
+    else low = middle + 1;
+  }
+  return low;
+}
+
+const kmOrder = (a: TripSpan, b: TripSpan) => a.startKm - b.startKm || a.endKm - b.endKm;
+
+/**
+ * Sucht für beliebig viele Fahrten einen Eintrag, zu dem sie nicht passen, und sortiert die Einträge dafür nur einmal. Die
+ * Einträge dürfen sich auch untereinander widersprechen, und `added` darf selbst darunter sein, wie beim Abgleich der Zeilen
+ * einer Datei. Vier Einträge genügen: Passt `added` zu dem davor mit dem höchsten Kilometerstand und zum nächsten danach,
+ * überschneidet sich nichts; passt es dann auch zum spätesten davor und zum frühesten danach, stimmen alle Tage. Genannt
+ * wird zuerst ein Eintrag mit denselben Kilometern, weil der Widerspruch dort am ehesten liegt.
+ */
+export function tripConflictFinder<T extends TripSpan>(entries: readonly T[]): (added: TripSpan) => TripConflict<T> | null {
+  const sorted = sortTrips(entries);
+  const highest = running(sorted, (a, b) => a.endKm > b.endKm);
+  const latest = running(sorted, (a, b) => a.endDate > b.endDate);
+  const earliest = running(sorted.toReversed(), (a, b) => a.startDate < b.startDate).reverse();
+  return (added) => {
+    const from = firstIndex(sorted, (entry) => kmOrder(entry, added) >= 0);
+    const after = firstIndex(sorted, (entry) => kmOrder(entry, added) > 0);
+    const next = sorted[from] === added ? from + 1 : from;
+    const conflicts = [highest[from - 1], sorted[next], latest[from - 1], earliest[after]].flatMap((entry) => {
+      const reason = entry && conflictWith(entry, added);
+      return reason ? [{ reason, entry }] : [];
+    });
+    return conflicts.find(({ reason }) => reason === "km") ?? conflicts[0] ?? null;
+  };
+}
+
+/** Ein Eintrag, zu dem `added` nicht passt. `entries` ohne Stornos und ohne Stornierte, sonst blockierten sie die Korrektur. */
+export const tripConflict = <T extends TripSpan>(entries: readonly T[], added: TripSpan): TripConflict<T> | null => tripConflictFinder(entries)(added);
 
 type KindedSpan = TripSpan & { kind: TripKind };
 

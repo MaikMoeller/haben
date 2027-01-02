@@ -4,7 +4,7 @@ import { loadFile } from "../../storage.ts";
 import { today } from "../../today.ts";
 import { csv, type CsvValue, iso, money } from "./csv.ts";
 import type { ArchiveFile } from "./export-zip.ts";
-import { groupBy } from "./group-by.ts";
+import { groupBy } from "../../../lib/group-by.ts";
 
 // Umsatzsteuer-Voranmeldungen des Jahresarchivs mit Übermittlungen und Abgabevermerken
 

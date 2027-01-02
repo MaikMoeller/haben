@@ -1,5 +1,5 @@
-/** Gruppiert eine Liste nach Schlüssel, in der Reihenfolge des ersten Auftretens (Jahresarchiv) */
-export function groupBy<T, K>(items: T[], key: (item: T) => K): Map<K, T[]> {
+/** Gruppiert eine Liste nach Schlüssel, in der Reihenfolge des ersten Auftretens */
+export function groupBy<T, K>(items: readonly T[], key: (item: T) => K): Map<K, T[]> {
   const groups = new Map<K, T[]>();
   for (const item of items) {
     const k = key(item);

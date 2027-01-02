@@ -1223,6 +1223,7 @@ test("Import: CSV-Auswahl und alte Umzugslinks führen zum passenden Einstieg", 
   for (const [art, label] of [
     ["artikel", "Artikel"],
     ["anlagen", "Anlagen"],
+    ["fahrten", "Fahrten"],
     ["kontakte", "Kontakte"],
   ]) {
     await pickOption(page.getByRole("combobox", { name: "Was importieren?" }), label!);

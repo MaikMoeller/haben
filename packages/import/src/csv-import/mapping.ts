@@ -56,6 +56,9 @@ export function mappingProblem(mapping: ColumnMapping, header: readonly string[]
   return null;
 }
 
+/** Ohne den Apostroph, den der Export von Haben vor Text setzt, den eine Tabellenkalkulation als Formel läse (`csvText` in @haben/core) */
+export const withoutFormulaGuard = (cell: string): string => cell.replace(/^'(?=[=+@-])/, "");
+
 /**
  * Liest die Felder einer Zeile. `text` prüft auf Formeln (CSV-Injection) und sammelt die Meldung in `errors`, damit die
  * Umsetzung je Art nur noch die fachlichen Regeln enthält. Hat die Zeile mehr Werte als die Kopfzeile Spalten, stand

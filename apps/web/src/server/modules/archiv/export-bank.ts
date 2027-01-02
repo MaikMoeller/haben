@@ -9,7 +9,7 @@ import { bankImportFiles, importsOfYear } from "./export-bankimporte.ts";
 import { kontoauszugFiles } from "./export-kontoauszuege.ts";
 import { safeName, uniquePath } from "./export-paths.ts";
 import type { ArchiveFile } from "./export-zip.ts";
-import { groupBy } from "./group-by.ts";
+import { groupBy } from "../../../lib/group-by.ts";
 import { yearEnd, yearStart } from "./jahr.ts";
 
 // Bankumsätze, Zuordnungen, Verrechnungen, Ausbuchungen und Importe des Jahresarchivs

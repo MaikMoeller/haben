@@ -12,7 +12,7 @@ import { hospitalityFiles, type BelegImArchiv } from "./export-bewirtung.ts";
 import { EXTENSIONS, safeName, uniquePath } from "./export-paths.ts";
 import { RECHNUNGSVERRECHNUNGEN_HEADER, rechnungsVerrechnungenFuerArchiv, VERRECHNUNGEN_HEADER, verrechnungenFuerArchiv } from "./export-verrechnung.ts";
 import type { ArchiveFile } from "./export-zip.ts";
-import { groupBy } from "./group-by.ts";
+import { groupBy } from "../../../lib/group-by.ts";
 import { yearEnd, yearStart } from "./jahr.ts";
 
 // Belege des Jahresarchivs und die Verrechnungen von Belegen und Rechnungen

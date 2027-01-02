@@ -5,8 +5,9 @@
  * (Modulgrenzen, scripts/modulgrenzen/regel.ts).
  */
 export { type TripInput, tripInputSchema, type VehicleInput, vehicleInputSchema } from "./trip-schema.ts";
-export { archiveVehicle, createVehicle, listVehicles, updateVehicle, type VehicleListEntry, vehicleReferences } from "./vehicles.ts";
+export { archiveVehicle, createVehicle, listVehicles, lockVehicles, updateVehicle, type VehicleListEntry, vehicleReferences } from "./vehicles.ts";
 export { createTrip, reverseTrip, tripLog } from "./trips.ts";
+export { insertImportedTrips, planTripImport, type TripImportPlan } from "./trip-import.ts";
 export { tripLogFile, type TripLogFile, tripLogsOfYear } from "./export.ts";
 export { type PrivateUseInput, type PrivateUsePostingInput, privateUsePostingSchema, privateUseSchema } from "./private-use-schema.ts";
 export { bookPrivateUse, type PrivateUsePlan, previewPrivateUse, reversePrivateUse } from "./private-use-posting.ts";

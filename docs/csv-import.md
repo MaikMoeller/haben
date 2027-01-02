@@ -1,17 +1,17 @@
 ---
-title: "CSV-Import für Kontakte, Artikel und Anlagen"
+title: "CSV-Import für Kontakte, Artikel, Anlagen und Fahrten"
 description: >-
-  Kontakte, Artikel und Anlagen aus einer CSV-Datei übernehmen, etwa aus Lexware Office oder Excel – mit
-  Spaltenzuordnung und Vorschau.
+  Kontakte, Artikel, Anlagen und Fahrten aus einer CSV-Datei übernehmen, etwa aus Lexware Office oder
+  Excel – mit Spaltenzuordnung und Vorschau.
 ---
 
 # CSV-Import
 
-Kontakte, Artikel und Anlagen übernimmst du aus einer CSV-Datei, etwa aus einem Export von Lexware Office, einer anderen Buchhaltung oder einer Excel-Liste.
+Kontakte, Artikel, Anlagen und Fahrten übernimmst du aus einer CSV-Datei, etwa aus einem Export von Lexware Office, einer anderen Buchhaltung, einer Fahrtenbuch-App oder einer Excel-Liste.
 
-Den Import öffnest du unter **Einstellungen › Import**: Wähle unter **Was importieren?** Kontakte, Artikel oder Anlagen und klicke **CSV importieren**; die Reiter oben auf der Seite wechseln zwischen den drei Arten.
+Den Import öffnest du unter **Einstellungen › Import**: Wähle unter **Was importieren?** Kontakte, Artikel, Anlagen oder Fahrten und klicke **CSV importieren**; die Reiter oben auf der Seite wechseln zwischen den Arten.
 
-In den Listen **Kontakte**, **Artikel** und **Anlagen** öffnet **⋯ › CSV importieren** im Seitenkopf direkt den Import der jeweiligen Art.
+Auf den Seiten **Kontakte**, **Artikel**, **Anlagen** und **Fahrtenbuch** öffnet **⋯ › CSV importieren** im Seitenkopf direkt den Import der jeweiligen Art.
 
 Rechnungen, Belege und Buchungen gehen nicht per CSV, sondern über den [Umzug nach Haben](umzug.md); Kontoauszüge kommen über den [Bankimport](bank.md).
 
@@ -35,7 +35,7 @@ Rechnungen, Belege und Buchungen gehen nicht per CSV, sondern über den [Umzug n
 | Art | Format |
 | --- | --- |
 | Beträge | Deutsch, `1.234,56`, auch `12,5`, `100 €` oder `EUR 100`, ein Minus vorn. `1.234` ist mehrdeutig und wird abgelehnt: schreibe `1.234,00` oder `1234`. Englische Tausendertrenner wie `1,234.56` lehnt Haben ab. Gerechnet wird in ganzen Cent. |
-| Datum | `TT.MM.JJJJ` oder `JJJJ-MM-TT`. Zweistellige Jahre lehnt Haben ab, weil eine Anschaffung von `99` 1999 oder 2099 sein könnte. |
+| Datum | `TT.MM.JJJJ` oder `JJJJ-MM-TT`. Zweistellige Jahre nimmt Haben nur bei Fahrten an, als 20xx; eine Anschaffung von `99` könnte 1999 oder 2099 sein. |
 | Steuersatz | `19`, `19 %`, `19,00`, `7`, `0`, auch `USt 19%` wie in der Artikelvorlage von Lexware Office. Andere Sätze (16 %, 5 %) kennt der Artikelkatalog nicht. |
 | Land | Ländercode nach ISO 3166-1 (`DE`), die Ziffern daraus wie in Lexware Office (`276`) oder der deutsche Name (`Deutschland`, `Österreich`, `Schweiz` …). Leer ist Deutschland. |
 
@@ -55,7 +55,7 @@ Haben legt nichts doppelt an. Bei Artikeln kannst du zusätzlich wählen, ob vor
     Stimmt noch etwas überein, auch mit einer neuen Zeile weiter unten, nennt die Vorschau dieses Merkmal, und die Zeile bleibt übersprungen.
 - **Fehler:** Zeilen mit Fehlern übernimmt Haben nicht; die Vorschau nennt jeden Fehler mit dem Feld. Korrigiere die Datei und lade sie noch einmal: Was schon übernommen ist, zählt dann als Dublette.
 - **Alles oder nichts:** Alle neuen Zeilen entstehen in einer Transaktion. Scheitert eine beim Speichern, wird keine angelegt.
-- Die Vorschau zeigt bis zu 200 Zeilen, Fehler und Dubletten zuerst, dann neue Zeilen mit einem Hinweis; Vorschläge aus [DATEV-Stammdaten](csv-import-datev.md#kontakte-aus-datev) und Kontakte, die du trotzdem anlegen kannst, stehen immer alle darin.
+- Die Vorschau zeigt je Ergebnis bis zu 200 Zeilen, Fehler und Dubletten zuerst, dann neue Zeilen mit einem Hinweis; Vorschläge aus [DATEV-Stammdaten](csv-import-datev.md#kontakte-aus-datev) und Kontakte, die du trotzdem anlegen kannst, stehen immer alle darin.
 - Jede angelegte Zeile steht wie beim Anlegen von Hand im Änderungsprotokoll.
 
 | Art | Wiedererkannt an |
@@ -64,6 +64,7 @@ Haben legt nichts doppelt an. Bei Artikeln kannst du zusätzlich wählen, ob vor
 | Kontakte aus DATEV | Debitor oder Kreditor; am Namen nur als Vorschlag ([Kontakte aus DATEV](csv-import-datev.md#kontakte-aus-datev)) |
 | Artikel | Artikelnummer; eine Zeile ohne Nummer an der Bezeichnung, auch gegen einen Artikel mit Nummer |
 | Anlagen | Bezeichnung, Anschaffungsdatum und Anschaffungskosten zusammen |
+| Fahrten | Kennzeichen, Tagen, Kilometerständen und Art zusammen |
 
 Eine Debitor- oder Kreditornummer, die schon ein Kontakt trägt (auch ein archivierter) oder die weiter oben in der Datei steht, zeigt die Vorschau so als Dublette mit der Nummer; Haben überschreibt und vergibt sie nicht ein zweites Mal.
 
@@ -91,6 +92,10 @@ Bei Kontakten zählt auch der Name, wie beim [Abruf im Umzug](umzug-abruf.md#sch
 
     Übernahme ohne Buchung.
 
+- :material-map-outline: **[Fahrten](csv-import-fahrten.md)**
+
+    Aus einer App ins Fahrtenbuch.
+
 </div>
 
 ## Beispiele
@@ -117,6 +122,14 @@ Anlagen zum ersten Tag in Haben 01.01.2026:
 Bezeichnung;Art;Anschaffungsdatum;Anschaffungskosten;Nutzungsdauer;Restbuchwert
 VW Passat;Fahrzeug;15.03.2024;36.000,00;6;25.000,00
 Schreibtisch;Büromöbel;01.07.2023;1.300,00;13;1.050,00
+```
+
+Fahrten:
+
+```
+Kennzeichen;Beginn;Ende;km von;km bis;Art;Ziel;Zweck;Partner
+XX-HB 123;05.01.2026;05.01.2026;48200;48254;Geschäftlich;Musterstadt, Hauptstraße 1;Workshop;Muster GmbH
+XX-HB 123;05.01.2026;06.01.2026;48254;48290;Privat;;;
 ```
 
 [Zurück zur Übersicht](ueberblick.md)

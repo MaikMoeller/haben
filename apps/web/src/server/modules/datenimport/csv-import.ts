@@ -12,13 +12,14 @@ import {
   readCsvTable,
   suggestMapping,
 } from "@haben/import";
-import { assetDateIssue } from "@haben/core";
+import { assetDateIssue, germanDay } from "@haben/core";
 import { sql } from "drizzle-orm";
 import { z } from "zod";
 import { withActor } from "../../db/actor.ts";
 import { db, type Db, type Tx } from "../../db/index.ts";
 import { UserError } from "../../errors.ts";
 import { assetImportStichtagProblem, insertImportedAssets, planAssetImport } from "../buchhaltung/index.ts";
+import { insertImportedTrips, lockVehicles, planTripImport, type TripImportPlan } from "../fahrtenbuch/index.ts";
 import {
   applyDatevContactImport,
   applyArticleUpdateImport,
@@ -31,7 +32,7 @@ import {
 } from "../stammdaten/index.ts";
 
 /*
- * CSV-Import von Kontakten, Artikeln und Anlagen (docs/csv-import.md). Vorschau und Import lesen dieselbe Datei mit
+ * CSV-Import von Kontakten, Artikeln, Anlagen und Fahrten (docs/csv-import.md). Vorschau und Import lesen dieselbe Datei mit
  * denselben Einstellungen; der Import plant in seiner Transaktion neu, damit zwischen Vorschau und Klick angelegte
  * Datensätze als Dubletten zählen. Übernommen werden nur neue Zeilen, alle in einer Transaktion: Scheitert eine, bleibt
  * nichts angelegt. Eine DATEV-Datei „Debitoren/Kreditoren“ (EXTF Kategorie 16) erkennt der Import am Kopf und liest sie
@@ -49,6 +50,8 @@ export const csvImportOptionsSchema = z.object({
   mapping: z.record(z.string(), z.int().min(0).nullable()).nullable().default(null),
   /** Erster Tag in Haben, nur für Anlagen */
   stichtag: z.iso.date().nullable().default(null),
+  /** Nur Fahrten ohne Spalte mit dem Kennzeichen: das Fahrzeug für die ganze Datei */
+  vehicleId: z.uuid().nullable().default(null),
   /** DATEV-Stammdaten: erste Zeile je bestätigtem Vorschlag, einem vorhandenen Kontakt die Nummer zu geben */
   confirm: z.array(z.int().min(1)).max(5000).default([]),
   /**
@@ -88,19 +91,35 @@ const withChosen = <T>(rows: readonly PlannedRow<T>[], lines: ReadonlySet<number
       : row,
   );
 
-type PreviewStatus = "neu" | "geaendert" | "unveraendert" | "zuordnen" | "dublette" | "fehler";
-type PreviewCounts = { neu: number; dublette: number; fehler: number; zuordnen?: number; geaendert?: number; unveraendert?: number };
+type PreviewStatus = "neu" | "geaendert" | "unveraendert" | "zuordnen" | "dublette" | "uebersprungen" | "fehler";
+type PreviewCounts = {
+  neu: number;
+  dublette: number;
+  fehler: number;
+  zuordnen?: number;
+  geaendert?: number;
+  unveraendert?: number;
+  /** Nur Fahrten: Zeilen ohne Eintrag, etwa mit 0 km */
+  uebersprungen?: number;
+};
+const count = (rows: readonly { status: PreviewStatus }[], status: PreviewStatus) => rows.filter((r) => r.status === status).length;
 const importCounts = (rows: readonly { status: PreviewStatus }[]) => ({
-  neu: rows.filter((r) => r.status === "neu").length,
-  dublette: rows.filter((r) => r.status === "dublette").length,
-  fehler: rows.filter((r) => r.status === "fehler").length,
+  neu: count(rows, "neu"),
+  dublette: count(rows, "dublette"),
+  fehler: count(rows, "fehler"),
 });
 const articleCounts = (rows: readonly { status: PreviewStatus }[]) => ({
   ...importCounts(rows),
-  geaendert: rows.filter((r) => r.status === "geaendert").length,
-  unveraendert: rows.filter((r) => r.status === "unveraendert").length,
+  geaendert: count(rows, "geaendert"),
+  unveraendert: count(rows, "unveraendert"),
 });
-const counted = (rows: readonly { status: PreviewStatus }[]) => ({ ...importCounts(rows), zuordnen: rows.filter((r) => r.status === "zuordnen").length });
+const tripCounts = (rows: readonly { status: PreviewStatus }[]) => ({ ...importCounts(rows), uebersprungen: count(rows, "uebersprungen") });
+const counted = (rows: readonly { status: PreviewStatus }[]) => ({ ...importCounts(rows), zuordnen: count(rows, "zuordnen") });
+
+function countsFor({ kind, existingArticles }: CsvImportOptions, rows: readonly { status: PreviewStatus }[]): PreviewCounts {
+  if (kind === "fahrten") return tripCounts(rows);
+  return kind === "artikel" && existingArticles === "aktualisieren" ? articleCounts(rows) : importCounts(rows);
+}
 
 /** DATEV-Stammdaten lesen; nur Kontakte haben Debitoren und Kreditoren */
 function readDatev(bytes: Uint8Array, options: CsvImportOptions) {
@@ -112,16 +131,18 @@ function readDatev(bytes: Uint8Array, options: CsvImportOptions) {
 
 /**
  * Plan je Art: die Zeilen, `problem` sperrt den ganzen Import (etwa ein Stichtag in einem gebuchten Jahr), `insert`
- * legt die neuen Zeilen in der Transaktion an.
+ * legt die neuen Zeilen in der Transaktion an, `locked` sind die dort gesperrten Fahrzeuge.
  */
 async function plan(
   q: Db | Tx,
   table: CsvTable,
   mapping: ColumnMapping,
   options: CsvImportOptions,
+  locked?: Awaited<ReturnType<typeof lockVehicles>>,
 ): Promise<{
   rows: readonly { status: PreviewStatus; line: number; title: string; message: string | null; createAnyway?: unknown }[];
   problem: string | null;
+  vehicle?: TripImportPlan["vehicle"];
   apply: (tx: Tx) => Promise<{ created: number; updated?: number }>;
 }> {
   if (options.kind === "kontakte") {
@@ -135,6 +156,10 @@ async function plan(
     }
     const rows = await planArticleImport(q, table, mapping);
     return { rows, problem: null, apply: async (tx) => ({ created: await insertImportedArticles(tx, fresh(rows)) }) };
+  }
+  if (options.kind === "fahrten") {
+    const planned = await planTripImport(q, table, mapping, { vehicleId: options.vehicleId, today: germanDay(), locked });
+    return { ...planned, apply: async (tx) => ({ created: await insertImportedTrips(tx, fresh(planned.rows)) }) };
   }
   if (!options.stichtag) throw new CsvImportError("Für Anlagen fehlt der erste Tag in Haben.");
   // Vor den Zeilen: Der Plan der degressiven AfA rechnet schon mit dem Jahr des Stichtags (#3804)
@@ -160,6 +185,7 @@ export async function previewCsvImport(bytes: Uint8Array, options: CsvImportOpti
       header: [] as string[],
       fields: [] as { key: string; label: string; hint: string | null }[],
       mapping: {} as ColumnMapping,
+      vehicle: null as TripImportPlan["vehicle"],
       problem: null as string | null,
       counts: counted(rows) as PreviewCounts,
       rows: rows.map((r) => ({
@@ -174,7 +200,7 @@ export async function previewCsvImport(bytes: Uint8Array, options: CsvImportOpti
   }
   const table = readTable(bytes, options);
   const mapping = mappingFor(table, options);
-  const { rows, problem } = await plan(db, table, mapping, { ...options, createNew: [] });
+  const { rows, problem, vehicle = null } = await plan(db, table, mapping, { ...options, createNew: [] });
   return {
     kind: options.kind,
     source: "csv" as "csv" | "datev",
@@ -183,8 +209,9 @@ export async function previewCsvImport(bytes: Uint8Array, options: CsvImportOpti
     header: table.header,
     fields: CSV_IMPORT_FIELDS[options.kind].map(({ key, label, hint }) => ({ key, label, hint: hint ?? null })),
     mapping,
+    vehicle,
     problem,
-    counts: (options.kind === "artikel" && options.existingArticles === "aktualisieren" ? articleCounts(rows) : importCounts(rows)) as PreviewCounts,
+    counts: countsFor(options, rows),
     rows: rows.map(({ line, title, status, message, createAnyway }) => ({
       line,
       lines: [line],
@@ -203,6 +230,8 @@ export interface CsvImportResult {
   updated?: number;
   duplicates: number;
   failed: number;
+  /** Nur Fahrten: Zeilen ohne Eintrag, etwa mit 0 km */
+  skipped?: number;
   /** Nur DATEV-Stammdaten: bestätigte und nicht bestätigte Vorschläge an vorhandene Kontakte */
   assigned?: number;
   unconfirmed?: number;
@@ -216,12 +245,14 @@ export async function runCsvImport(actor: string, bytes: Uint8Array, options: Cs
   const mapping = mappingFor(table, options);
   return withActor(actor, async (tx) => {
     await lock(tx);
-    const { rows, problem, apply } = await plan(tx, table, mapping, options);
+    const locked = options.kind === "fahrten" ? await lockVehicles(tx) : undefined;
+    const { rows, problem, apply } = await plan(tx, table, mapping, options, locked);
     if (problem) throw new CsvImportError(problem);
-    const counts = articleCounts(rows);
-    if (counts.neu + counts.geaendert === 0) throw new CsvImportError(NOTHING);
-    const result = await apply(tx);
-    return { ...result, duplicates: counts.dublette, failed: counts.fehler };
+    if (count(rows, "neu") + count(rows, "geaendert") === 0) {
+      throw new CsvImportError(options.kind === "fahrten" ? "Nichts zu übernehmen: Keine Zeile ist eine neue Fahrt." : NOTHING);
+    }
+    const { dublette, fehler, uebersprungen } = countsFor(options, rows);
+    return { ...(await apply(tx)), duplicates: dublette, failed: fehler, ...(uebersprungen !== undefined && { skipped: uebersprungen }) };
   });
 }
 
