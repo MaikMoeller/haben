@@ -15,7 +15,7 @@ export const bwaSuche = z.object({
   zeitraum: z.optional(z.string().check(z.regex(/^(jahr|q[1-4]|m([1-9]|1[0-2])|frei)$/))),
   von: z.optional(datum),
   bis: z.optional(datum),
-  vergleich: z.optional(z.enum(["vorjahr", "vorperiode", "keiner"])),
+  vergleich: z.optional(z.enum(["vorjahr", "vorperiode", "plan", "keiner"])),
   zeile: z.optional(z.enum([...new Set([...FORM43_ZEILEN, ...FORM01_ZEILEN])] as [string, ...string[]])),
   leer: z.optional(z.literal(1)),
 });

@@ -63,6 +63,7 @@ export * from "./bwa-afa.ts";
 export * from "./bwa-plan.ts";
 export * from "./bwa-plan-zeilen.ts";
 export * from "./bwa-plan-kostenart.ts";
+export * from "./bwa-plan-vergleich.ts";
 export * from "./bwa-plan-vorbelegung.ts";
 export * from "./bwa-plan-bekannt.ts";
 export * from "./bwa-plan-ansicht.ts";

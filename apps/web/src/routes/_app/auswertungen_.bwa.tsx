@@ -1,10 +1,12 @@
 import { tabTitel } from "../../lib/tab-titel.ts";
 import {
-  BWA_ERKLAERUNG,
   FORM01_ZEILEN,
   FORM43_ZEILEN,
+  bwaErklaerung,
   bwaZeitraumText,
   formatEuro,
+  istPlanbar,
+  mitPlanvergleich,
   type Form01Zeile,
   type Form43Zeile,
   type Vergleich,
@@ -15,6 +17,7 @@ import { Link, createFileRoute, useNavigate } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { BwaKonten, Form01Hinweis } from "../../components/BwaForm01.tsx";
 import { BwaKennzahlen } from "../../components/BwaKennzahlen.tsx";
+import { BwaPlanHerkunft } from "../../components/BwaPlanHerkunft.tsx";
 import { BwaTabelle } from "../../components/BwaTabelle.tsx";
 import { BwaUnvollstaendig } from "../../components/BwaUnvollstaendig.tsx";
 import { BwaWarum } from "../../components/BwaWarum.tsx";
@@ -54,7 +57,9 @@ export const Route = createFileRoute("/_app/auswertungen_/bwa")({
     const zeile01 = form01 && (FORM01_ZEILEN as readonly string[]).includes(deps.zeile ?? "") ? (deps.zeile as Form01Zeile) : undefined;
     const [details, warum, konten] = await Promise.all([
       zeile43 ? getBwaZeile({ data: { zeitraum, zeile: zeile43 } }) : null,
-      zeile43 && vergleich !== "keiner" && bericht.vergleich ? getBwaWarum({ data: { zeitraum, vergleich, zeile: zeile43 } }) : null,
+      zeile43 && (vergleich === "vorjahr" || vergleich === "vorperiode") && bericht.vergleich
+        ? getBwaWarum({ data: { zeitraum, vergleich, zeile: zeile43 } })
+        : null,
       zeile01 ? getBwaKonten({ data: { zeitraum, zeile: zeile01 } }) : null,
     ]);
     return { bericht, details, warum, konten };
@@ -66,6 +71,7 @@ export const Route = createFileRoute("/_app/auswertungen_/bwa")({
 const VERGLEICHE: [Vergleich, string][] = [
   ["vorjahr", "Vorjahreszeitraum"],
   ["vorperiode", "Vorperiode"],
+  ["plan", "Plan"],
   ["keiner", "Kein Vergleich"],
 ];
 
@@ -78,6 +84,12 @@ function BwaPage() {
   const neu = (s: Partial<Suche>) =>
     navigate({ search: { jahr, zeitraum: art, vergleich, leer: suche.leer, ...(art === "frei" ? { von: zeitraum.von, bis: zeitraum.bis } : {}), ...s } });
   const offeneZeile = suche.zeile ? bericht.zeilen.find((z) => z.key === suche.zeile) : undefined;
+  const planHerkunft = bericht.plan && offeneZeile && (
+    <BwaPlanHerkunft
+      teile={bericht.plan.herkunft[offeneZeile.key] ?? []}
+      geplant={istPlanbar(bericht.kapitalgesellschaft ? "form01" : "form43", offeneZeile.key)}
+    />
+  );
 
   return (
     <>
@@ -107,11 +119,11 @@ function BwaPage() {
         <FreierZeitraum zeitraum={zeitraum} onChange={(z) => neu({ von: z.von, bis: z.bis, jahr: bwaJahr(z.bis, wirtschaftsjahrBeginn), zeile: undefined })} />
       )}
 
-      {bericht.vergleichHinweis && (
-        <div className="banner banner-info" role="note">
-          {bericht.vergleichHinweis}
+      {[...(bericht.vergleichHinweis ? [bericht.vergleichHinweis] : []), ...(bericht.plan?.hinweise ?? [])].map((hinweis) => (
+        <div className="banner banner-info" role="note" key={hinweis}>
+          {hinweis}
         </div>
-      )}
+      ))}
       <BwaUnvollstaendig hinweise={bericht.unvollstaendig.hinweise} zeitraum={bericht.zeitraum} rolle={user.role} />
       {bericht.afaAnteilig && <AfaHinweis rolle={user.role} />}
       <BwaKennzahlen bericht={bericht} />
@@ -135,7 +147,9 @@ function BwaPage() {
               anlagen={konten.anlagen}
               rolle={user.role}
               wirtschaftsjahrBeginn={wirtschaftsjahrBeginn}
-            />
+            >
+              {planHerkunft}
+            </BwaKonten>
           )}
         </>
       ) : (
@@ -148,7 +162,7 @@ function BwaPage() {
             titel="Einnahmen-Ausgaben-BWA"
             aufklappbar={FORM43_ZEILEN}
           >
-            <p className="small muted">{BWA_ERKLAERUNG.form43} Eine Zeile öffnet, was darin steht.</p>
+            <p className="small muted">{bwaErklaerung("form43", mitPlanvergleich(bericht))} Eine Zeile öffnet, was darin steht.</p>
           </BwaTabelle>
           {offeneZeile && details && (
             <ZeileDetails
@@ -157,6 +171,7 @@ function BwaPage() {
               gruppen={details}
               rolle={user.role}
             >
+              {planHerkunft}
               {warum && bericht.vergleich && (
                 <BwaWarum warum={warum} zeitraum={bwaZeitraumText(zeitraum, true)} vergleich={bwaZeitraumText(bericht.vergleich, true)} rolle={user.role} />
               )}

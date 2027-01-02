@@ -1,5 +1,19 @@
 import { describe, expect, it } from "vitest";
-import { BWA_AFA_ANTEILIG, bwaHinweise, bwaKopf, bwaSpalten, bwaToCsv, type BwaExport, type BwaExportZeile, zeitraumImDateinamen } from "./bwa-export.ts";
+import {
+  BWA_AFA_ANTEILIG,
+  bwaExportZeilen,
+  bwaHinweise,
+  bwaKopf,
+  bwaPlanHerkunft,
+  bwaSpalten,
+  bwaToCsv,
+  type BwaExport,
+  type BwaExportZeile,
+  zeitraumImDateinamen,
+} from "./bwa-export.ts";
+import { planMonate } from "./bwa-plan.ts";
+import { planHerkunft as herkunftAusPlan, type PlanVergleichsbasis } from "./bwa-plan-vergleich.ts";
+import { planWerte, type PlanZeile } from "./bwa-plan-zeilen.ts";
 import { bwaKumuliertText, bwaZeitraumText } from "./bwa-zeitraum.ts";
 
 /* Export der BWA (#1635): Zeitraum im Dateinamen, Kopf, CSV. Alle Daten sind erfunden. */
@@ -42,6 +56,7 @@ const beispiel: BwaExport = {
     zeitraum: [{ key: "kostenquote", label: "Kostenquote", erklaerung: "Summe der Kosten in % der Erlöse", wert: 3_988 }],
     vergleich: [{ key: "kostenquote", label: "Kostenquote", erklaerung: "Summe der Kosten in % der Erlöse", wert: null }],
   },
+  vergleichHinweise: [],
   unvollstaendig: ["1 Beleg im Zeitraum oder ohne Datum noch nicht gebucht; fehlt in den Kosten."],
   afaAnteilig: true,
   nachweis: [
@@ -128,7 +143,10 @@ describe("Kopf und Spalten", () => {
   it("Vorperiode im Kopf; kumulierter Vergleich nur beim Vorjahr", () => {
     const vorperiode = { ...beispiel, vergleichArt: "vorperiode" as const, vergleich: { von: "2026-02-01", bis: "2026-02-28" }, vergleichKumuliert: null };
     expect(bwaKopf(vorperiode).find((k) => k.label === "Vergleich")?.wert).toBe("Vorperiode: Februar 2026 (01.02.2026–28.02.2026)");
-    expect(bwaSpalten(vorperiode)).toEqual({ zeitraum: "Mär 2026", vergleich: "Feb 2026", kumuliert: "Kumuliert Jan–Mär 2026", vergleichKumuliert: null });
+    expect(bwaSpalten(vorperiode)).toEqual({
+      ...{ zeitraum: "Mär 2026", vergleich: "Feb 2026", kumuliert: "Kumuliert Jan–Mär 2026", vergleichKumuliert: null },
+      ...{ richtung: null, offen: null },
+    });
   });
 
   it("Hinweise: Unvollständiges, dann die anteilige AfA, nur wenn es sie gibt", () => {
@@ -193,18 +211,153 @@ describe("BWA als CSV", () => {
     expect(csv).toContain("Vergleich;Kein Vergleich");
   });
 
+  it("Vergleich mit dem Plan: Richtung, Plan kumuliert und noch offen; nicht geplante Zeilen bleiben leer", () => {
+    const mitPlan: BwaExport = {
+      ...beispiel,
+      vergleichArt: "plan",
+      vergleich: beispiel.zeitraum,
+      vergleichKumuliert: beispiel.kumuliert,
+      vergleichHinweise: ["Hinweis zum Plan"],
+      zeilen: [
+        zeile("raum", "Raumkosten", "zeile", 60_000, 50_000, { plan: { richtung: { text: "Über Plan", bewertung: "schlechter" }, offen: 420_000 } }),
+        zeile("vorsteuer", "Vorsteuer", "zeile", 1_900, null, { plan: { richtung: null, offen: null } }),
+      ],
+    };
+    const csv = zeilen(bwaToCsv(mitPlan));
+    expect(csv).toContain("Vergleich;Plan: März 2026 (01.03.2026–31.03.2026)");
+    expect(csv).toContain(
+      "Position;Mär 2026 (EUR);Anteil (%);Plan Mär 2026 (EUR);Abweichung (EUR);Abweichung (%);Zum Plan;Kumuliert Jan–Mär 2026 (EUR);Plan kumuliert Jan–Mär 2026 (EUR);Noch offen im Jahr (EUR)",
+    );
+    expect(csv).toContain("Raumkosten;600,00;;500,00;100,00;20,00;Über Plan;1800,00;1000,00;4200,00");
+    expect(csv).toContain("Vorsteuer;19,00;;;;;;57,00;;");
+    expect(csv).toContain("Kennzahl;Mär 2026 (%);Plan Mär 2026 (%);Berechnung");
+    expect(csv.find((z) => z.startsWith("Erläuterung;"))).toContain("Ergebnis ohne Umsatzsteuer");
+    expect(csv).toContain("Hinweis;Hinweis zum Plan");
+  });
+
+  it("Planherkunft: alle Bestandteile mit BWA-Zeile, Bezeichnung und Betrag, ohne Planvergleich unverändert", () => {
+    const planHerkunft = {
+      raum: [
+        { herkunft: "Bisherige Buchungen 2025", bezeichnung: "", betrag: 30_000 },
+        { herkunft: "Dauerbelege", bezeichnung: "Büromiete", betrag: 20_000 },
+      ],
+      erloese: [{ herkunft: "Von Hand", bezeichnung: "", betrag: 10_000 }],
+    };
+    const mitHerkunft = {
+      ...beispiel,
+      vergleichArt: "plan" as const,
+      vergleich: beispiel.zeitraum,
+      vergleichKumuliert: beispiel.kumuliert,
+      planHerkunft,
+    };
+    const csv = zeilen(bwaToCsv(mitHerkunft));
+    expect(csv).toContain("Planherkunft");
+    expect(csv).toContain("Zeile;Herkunft;Bezeichnung;Plan (EUR)");
+    expect(csv).toContain("Raumkosten;Bisherige Buchungen 2025;–;300,00");
+    expect(csv).toContain("Raumkosten;Dauerbelege;Büromiete;200,00");
+    expect(csv).toContain("Erlöse aus betrieblicher Tätigkeit;Von Hand;–;100,00");
+    // Der Record steht absichtlich mit raum vor erloese; der Export folgt der Form.
+    const block = csv.slice(csv.indexOf("Planherkunft")).join("\n");
+    expect(block.indexOf("Erlöse aus betrieblicher Tätigkeit;Von Hand")).toBeLessThan(block.indexOf("Raumkosten;Bisherige Buchungen 2025"));
+
+    const ohnePlan = { ...beispiel, planHerkunft };
+    expect(bwaToCsv(ohnePlan)).toBe(bwaToCsv(beispiel));
+    expect(bwaToCsv(ohnePlan)).not.toContain("Planherkunft");
+    expect(bwaToCsv(beispiel)).not.toContain("Planherkunft");
+  });
+
+  it("Planherkunft folgt den exportierten BWA-Zeilen, mit Sichtbarkeit und Nullbeträgen", () => {
+    const e: BwaExport = {
+      ...beispiel,
+      vergleichArt: "plan",
+      vergleich: beispiel.zeitraum,
+      vergleichKumuliert: beispiel.kumuliert,
+      leer: false,
+      zeilen: [
+        zeile("erloese", "Erlöse", "zeile", 100, 100),
+        zeile("material", "Material", "zeile", 0, 0),
+        zeile("raum", "Raumkosten", "zeile", 20, 20),
+        zeile("summeKosten", "Summe der Kosten", "summe", 0, 0),
+      ],
+      // Absichtlich entgegen der Form: raum → material → erloese. Die Summe hat keine Herkunft.
+      planHerkunft: {
+        raum: [
+          { herkunft: "Raum null", bezeichnung: "", betrag: 0 },
+          { herkunft: "Raum positiv", bezeichnung: "Miete", betrag: 20 },
+        ],
+        material: [{ herkunft: "Ausgeblendet", bezeichnung: "", betrag: 0 }],
+        erloese: [{ herkunft: "Erlös", bezeichnung: "", betrag: 100 }],
+      },
+    };
+    const kompakt = (x: BwaExport) => bwaPlanHerkunft(x).map((z) => [z.zeile, z.herkunft, z.bezeichnung, z.betrag]);
+
+    expect(bwaExportZeilen(e).map((z) => z.key)).toEqual(["erloese", "raum", "summeKosten"]);
+    expect(kompakt(e)).toEqual([
+      ["Erlöse", "Erlös", "–", 100],
+      ["Raumkosten", "Raum null", "–", 0],
+      ["Raumkosten", "Raum positiv", "Miete", 20],
+    ]);
+
+    // Mit „Leere Zeilen anzeigen“ ist Material tatsächlich exportiert und steht in Formreihenfolge dazwischen.
+    expect(bwaExportZeilen({ ...e, leer: true }).map((z) => z.key)).toEqual(["erloese", "material", "raum", "summeKosten"]);
+    expect(kompakt({ ...e, leer: true })).toEqual([
+      ["Erlöse", "Erlös", "–", 100],
+      ["Material", "Ausgeblendet", "–", 0],
+      ["Raumkosten", "Raum null", "–", 0],
+      ["Raumkosten", "Raum positiv", "Miete", 20],
+    ]);
+  });
+
+  it("eine echte manuelle Nullherkunft erreicht den gemeinsamen CSV-/PDF-Export", () => {
+    const jahr = { von: "2026-01-01", bis: "2026-12-31" };
+    const monate = planMonate(jahr);
+    const planZeilen: PlanZeile[] = [
+      { kostenart: "raum", herkunft: "hand", herkunftId: null, bezeichnung: "Nullplan", basis: null, betraege: Array<number>(12).fill(0), ausgenommen: null },
+    ];
+    const plan: PlanVergleichsbasis = {
+      zeitraum: jahr,
+      monate,
+      zeilen: planZeilen,
+      werte: planWerte(planZeilen, monate),
+      basis: { von: "2025-01-01", bis: "2025-12-31" },
+      regler: 0,
+      reglerJeKostenart: {},
+      zeitraumGeaendert: false,
+    };
+    const e: BwaExport = {
+      ...beispiel,
+      vergleichArt: "plan",
+      vergleich: beispiel.zeitraum,
+      vergleichKumuliert: beispiel.kumuliert,
+      planHerkunft: herkunftAusPlan("form43", plan, beispiel.zeitraum),
+    };
+    expect(bwaPlanHerkunft(e)).toEqual([{ zeile: "Raumkosten", herkunft: "Von Hand", bezeichnung: "Nullplan", betrag: 0 }]);
+    expect(zeilen(bwaToCsv(e))).toContain("Raumkosten;Von Hand;Nullplan;0,00");
+  });
+
+  it.each([
+    ["plan", "Plan", "Kein Plan"],
+    ["vorjahr", "Vorjahreszeitraum", "Andere Gewinnermittlung"],
+    ["vorperiode", "Vorperiode", "Zu kurze Vorperiode"],
+  ] as const)("entfällt der gewählte Vergleich (%s): Kopf und Hinweis nennen Art und Grund", (art, name, grund) => {
+    const csv = zeilen(bwaToCsv({ ...beispiel, vergleichArt: art, vergleich: null, vergleichKumuliert: null, vergleichHinweise: [grund] }));
+    expect(csv).toContain(`Vergleich;${name} entfällt, siehe Hinweise`);
+    expect(csv).toContain(`Hinweis;${grund}`);
+    expect(csv).toContain("Position;Mär 2026 (EUR);Anteil (%);Kumuliert Jan–Mär 2026 (EUR)");
+  });
+
   it("die Überleitung „+ nicht abziehbare Ausgaben“ ohne „+ “, damit der Formelschutz kein Hochkomma davorsetzt", () => {
     const label = "+ nicht abziehbare Ausgaben (Bewirtung 30 %, Gewerbesteuer)";
     const csv = zeilen(
       bwaToCsv({
         ...beispiel,
-        zeilen: [zeile("nichtAbziehbar", label, "zeile", 5_520, null)],
+        zeilen: [zeile("nichtAbziehbar", label, "zeile", 5_520, 0)],
         nachweis: [
           { key: "nichtAbziehbar", label, posten: [{ konto: "4650", bezeichnung: "Bewirtung", betrag: 5_520, vermerk: "nicht abziehbar" }], davon: [] },
         ],
       }),
     );
-    expect(csv).toContain("nicht abziehbare Ausgaben (Bewirtung 30 %, Gewerbesteuer);55,20;;0,00;0,00;;165,60;0,00");
+    expect(csv).toContain("nicht abziehbare Ausgaben (Bewirtung 30 %, Gewerbesteuer);55,20;;0,00;55,20;;165,60;0,00");
     expect(csv).toContain("nicht abziehbare Ausgaben (Bewirtung 30 %, Gewerbesteuer);4650;Bewirtung;55,20;nicht abziehbar");
     expect(csv.filter((z) => z.startsWith("'") || z.startsWith("+"))).toEqual([]);
   });

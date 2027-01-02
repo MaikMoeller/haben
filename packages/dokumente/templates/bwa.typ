@@ -3,6 +3,7 @@
 
 #let d = json(bytes(sys.inputs.data))
 #import "barrierefreiheit.typ": titel-h1
+#import "footer-format.typ": zellentext
 
 #let ink = rgb(d.palette.ink)
 #let muted = rgb(d.palette.muted)
@@ -59,14 +60,34 @@
 
 #v(3mm)
 #let n = d.spalten.len()
+// Nur die neue mehrzeilige Richtungsauskunft beginnt mit allen Zellen auf der ersten Textzeile; alles übrige bleibt bottom.
+#let richtungsspalte = d.spalten.position(s => s == "Zum Plan")
+#let mitRichtungsauskunft(y) = richtungsspalte != none and y > 0 and d.zeilen.at(y - 1).zellen.at(richtungsspalte).contains("\n")
 #table(
   columns: (1fr,) + (auto,) * (n - 1),
-  align: (x, y) => if x == 0 { left + bottom } else { right + bottom },
+  align: (x, y) => {
+    let vertikal = if mitRichtungsauskunft(y) { top } else { bottom }
+    if x == 0 { left + vertikal } else { right + vertikal }
+  },
   stroke: (x, y) => if y == 0 { (bottom: 0.6pt + ink) } else if y > 0 and d.zeilen.at(y - 1).art != "zeile" { (top: 0.6pt + ink, bottom: 0.4pt + rule) } else { (bottom: 0.4pt + rule) },
   inset: (x: 0.7em, y: 0.42em),
   table.header(..d.spalten.map(s => text(fill: muted, s))),
   ..d.zeilen.map(z => z.zellen.map(c => if z.art == "zeile" { c } else { semibold(c) })).flatten(),
 )
+
+#if d.planHerkunft.len() > 0 {
+  v(3mm)
+  heading(level: 2, outlined: false, "Planherkunft")
+  // Nur die Bezeichnung ist frei vom Nutzer; zellentext bricht auch ein Wort ohne Leerzeichen in der tatsächlichen Zellbreite.
+  table(
+    columns: (1fr, 1fr, 1fr, auto),
+    align: (x, y) => if x == 3 { right + bottom } else { left + bottom },
+    stroke: (x, y) => if y == 0 { (bottom: 0.6pt + ink) } else { (bottom: 0.4pt + rule) },
+    inset: (x: 0.7em, y: 0.42em),
+    table.header("Zeile", "Herkunft", "Bezeichnung", "Plan (EUR)"),
+    ..d.planHerkunft.map(h => (h.zeile, h.herkunft, zellentext(h.bezeichnung), h.betrag)).flatten(),
+  )
+}
 
 #pagebreak()
 #heading(level: 2, outlined: false, d.nachweisTitel)

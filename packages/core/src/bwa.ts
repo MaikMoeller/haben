@@ -324,10 +324,15 @@ export const ergebnisOhneUst = (w: Readonly<Form43Werte>): Cents => w.summeErloe
 
 /**
  * Abweichung zum Vergleich in Cent und in Basispunkten des Vergleichsbetrags. Ohne Prozent, wenn der Vergleich 0 ist oder
- * das Vorzeichen wechselt (#1611): „+150 %“ von −1.000 € auf 500 € sagt nichts.
+ * das Vorzeichen wechselt (#1611): „+150 %“ von −1.000 € auf 500 € sagt nichts. Mit `istNullOhneProzent` entfällt der
+ * Prozentwert zusätzlich bei Ist-Betrag 0; das nutzt nur der Plan-Vergleich, Vorjahr und Vorperiode bleiben bei ±100 %.
  */
-export function abweichung(betrag: Cents, vergleich: Cents): { betrag: Cents; prozent: BasisPoints | null } {
+export function abweichung(
+  betrag: Cents,
+  vergleich: Cents,
+  { istNullOhneProzent = false }: { istNullOhneProzent?: boolean } = {},
+): { betrag: Cents; prozent: BasisPoints | null } {
   const differenz = betrag - vergleich;
-  const ohneProzent = vergleich === 0 || Math.sign(betrag) === -Math.sign(vergleich);
+  const ohneProzent = vergleich === 0 || (istNullOhneProzent && betrag === 0) || Math.sign(betrag) === -Math.sign(vergleich);
   return { betrag: differenz, prozent: ohneProzent ? null : roundHalfAwayFromZero((differenz * 10_000) / Math.abs(vergleich)) };
 }

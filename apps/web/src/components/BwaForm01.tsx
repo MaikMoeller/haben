@@ -1,6 +1,7 @@
 import { BWA_ERKLAERUNG, formatEuro, wirtschaftsjahrZu, type Zeitraum } from "@haben/core";
 import { formatDate } from "../lib/format.ts";
 import { Link } from "@tanstack/react-router";
+import type { ReactNode } from "react";
 import { siehtSeite } from "../lib/rollen.ts";
 import type { BwaForm01Anlage, BwaForm01Konto } from "../server/modules/auswertungen/index.ts";
 import { ScrollBox } from "./ScrollTable.tsx";
@@ -32,6 +33,7 @@ export function BwaKonten({
   anlagen,
   rolle,
   wirtschaftsjahrBeginn,
+  children,
 }: {
   titel: string;
   zeitraum: Zeitraum;
@@ -39,12 +41,15 @@ export function BwaKonten({
   anlagen: BwaForm01Anlage[];
   rolle: string;
   wirtschaftsjahrBeginn: number;
+  /** Mit Plan: woraus er besteht */
+  children?: ReactNode;
 }) {
   const blatt = kontenblattZeitraum(zeitraum, wirtschaftsjahrBeginn);
   const linkTitel = blatt.von === zeitraum.von ? "Kontenblatt im Zeitraum" : `Kontenblatt ab ${formatDate(blatt.von)}`;
   return (
     <section className="card bwa-details" id="details" aria-labelledby="details-titel">
       <h2 id="details-titel">{titel}</h2>
+      {children}
       {konten.length === 0 && <p className="muted">Keine Beträge im Zeitraum.</p>}
       {(konten.length > 0 || anlagen.length > 0) && (
         // Beide Tabellen in einem Rahmen: gleich breit, auch wenn die Konten am Handy breiter sind als die Karte (#1635)

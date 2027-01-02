@@ -8,7 +8,7 @@ import { zeitraumSchema } from "./schemas.ts";
 /** BWA für die Seite „Auswertungen › BWA“ */
 export const getBwa = createServerFn({ method: "GET" })
   .middleware([readMiddleware])
-  .validator(z.object({ zeitraum: zeitraumSchema, vergleich: z.enum(["vorjahr", "vorperiode", "keiner"]) }))
+  .validator(z.object({ zeitraum: zeitraumSchema, vergleich: z.enum(["vorjahr", "vorperiode", "plan", "keiner"]) }))
   .handler(({ data }) => bwaBericht(data.zeitraum, data.vergleich));
 
 /** Was in einer Zeile der BWA steht, bis zur Rechnung bzw. zum Beleg */

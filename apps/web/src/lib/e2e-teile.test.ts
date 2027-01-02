@@ -134,6 +134,17 @@ describe("E2E-Teile", () => {
     for (const datei of MIT_DATEN_DATEIEN) expect(() => readFileSync(new URL(`../../e2e/${datei}`, import.meta.url)), datei).not.toThrow();
   });
 
+  it("sperrt direkte Plan-Schreiber in „mit-daten“ exklusiv", () => {
+    // Strukturprüfung ohne Browser: Die Advisory-Sperre selbst seriellisiert die parallel laufenden Gruppen in Postgres.
+    const schreibend = /(?:insert into|update|delete from) business_plan(?:s|_values)\b/;
+    const schreiber = MIT_DATEN_DATEIEN.map((datei) => [datei, readFileSync(new URL(`../../e2e/${datei}`, import.meta.url), "utf8")] as const).filter(
+      ([, quelle]) => schreibend.test(quelle),
+    );
+    expect(schreiber.map(([datei]) => datei)).toEqual(expect.arrayContaining(["bwa.spec.ts", "liquiditaet-planwerte.spec.ts"]));
+    for (const [datei, quelle] of schreiber)
+      expect(quelle.includes('planSperre(test, "allein")'), `${datei}: direkter Plan-Schreiber ohne exklusive Sperre`).toBe(true);
+  });
+
   it("deckt sich mit den Jobs in ci.yml und ci-voll.yml", () => {
     // Die Teile 1 bis n, alle in einer Matrix, ohne Job, auf den andere warten (#1742)
     expect(matrixTeile()).toEqual(Array.from({ length: anzahl }, (_, index) => index + 1));

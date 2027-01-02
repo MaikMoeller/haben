@@ -47,4 +47,8 @@ In EÜR-Jahren stehen Zinserträge und andere steuerfreie Einnahmen bei den Erl�
 
 Die Zahlen sind vorläufig; was später gebucht wird, ändert sie.
 
+Beim Vergleich mit dem Plan steht in beiden Dateien zusätzlich ein Block **Planherkunft**: Je Bestandteil nennt er die BWA-Zeile, die Herkunft (etwa „Bisherige Buchungen 2025“ oder „Dauerbelege“), eine optionale Bezeichnung und den Planbetrag im gewählten Zeitraum. Die Reihenfolge folgt den exportierten BWA-Zeilen, innerhalb einer Zeile der Reihenfolge ihrer Bestandteile. Herkünfte ausgeblendeter Zeilen fehlen ebenfalls; mit „Leere Zeilen anzeigen“ erscheinen sie in Formreihenfolge. Nullbeträge auf exportierten Zeilen werden nicht unterdrückt; auch eine ausdrücklich von Hand geplante 0 und Planzeilen, deren Monate sich auf 0 ausgleichen, bleiben als Herkunft sichtbar.
+
+Entfällt ein gewählter Vergleich, etwa nach einem Wechsel der Gewinnermittlung, steht das im Kopf („Vorjahreszeitraum entfällt, siehe Hinweise“ beziehungsweise mit der anderen Vergleichsart), und der Grund steht am Ende bei den Hinweisen. Das gilt für Vorjahr, Vorperiode und Plan.
+
 Die CSV hat das [CSV-Format der Exporte](exporte-inhalt.md#csv-format), Prozente stehen als Zahl mit zwei Nachkommastellen. Die Datei heißt nach Zeitraum und Betrieb, etwa `BWA-2026-Q1-Muster-GmbH.csv`.

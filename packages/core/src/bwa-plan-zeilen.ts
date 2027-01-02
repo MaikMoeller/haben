@@ -45,16 +45,27 @@ export interface PlanWertMitHerkunft extends PlanWert {
   herkuenfte: PlanHerkunft[];
 }
 
-/** Der geltende Betrag je Kostenart und Monat: von Hand, sonst die Summe der übrigen Herkünfte */
-export function planWerte(zeilen: readonly PlanZeile[], monate: readonly string[]): PlanWertMitHerkunft[] {
+/** Was je Kostenart und Monat gilt, je mit seiner Planzeile: der Betrag von Hand, sonst die übrigen Herkünfte */
+export function planTeile(
+  zeilen: readonly PlanZeile[],
+  monate: readonly string[],
+): { kostenart: PlanKostenart; monat: string; teile: { zeile: PlanZeile; betrag: Cents }[] }[] {
   const jeMonat = monate.map((_, i) => geltendeZeilen(zeilen, i));
   const kostenarten = new Set(zeilen.flatMap((zeile) => (zeile.ausgenommen === null ? [zeile.kostenart] : [])));
   return [...kostenarten].flatMap((kostenart) =>
     monate.flatMap((monat, i) => {
-      const geltende = jeMonat[i]!.filter((teil) => teil.zeile.kostenart === kostenart);
-      if (geltende.length === 0) return [];
-      const betrag = geltende.reduce((summe, teil) => summe + teil.betrag, 0);
-      return [{ kostenart, monat, betrag, herkuenfte: [...new Set(geltende.map((teil) => teil.zeile.herkunft))] }];
+      const teile = jeMonat[i]!.filter((teil) => teil.zeile.kostenart === kostenart);
+      return teile.length > 0 ? [{ kostenart, monat, teile }] : [];
     }),
   );
+}
+
+/** Der geltende Betrag je Kostenart und Monat: von Hand, sonst die Summe der übrigen Herkünfte */
+export function planWerte(zeilen: readonly PlanZeile[], monate: readonly string[]): PlanWertMitHerkunft[] {
+  return planTeile(zeilen, monate).map(({ kostenart, monat, teile }) => ({
+    kostenart,
+    monat,
+    betrag: teile.reduce((summe, teil) => summe + teil.betrag, 0),
+    herkuenfte: [...new Set(teile.map((teil) => teil.zeile.herkunft))],
+  }));
 }

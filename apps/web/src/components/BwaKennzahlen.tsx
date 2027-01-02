@@ -1,4 +1,4 @@
-import { bwaAnteilText, bwaZeitraumText } from "@haben/core";
+import { bwaAnteilText, bwaVergleichText } from "@haben/core";
 import type { BwaBericht } from "../server/modules/auswertungen/index.ts";
 
 /*
@@ -19,7 +19,7 @@ export function BwaKennzahlen({ bericht }: { bericht: BwaBericht }) {
             <div className="kpi-value">{bwaAnteilText(k.wert)}</div>
             {bericht.vergleich && (
               <div className="small muted">
-                {bwaZeitraumText(bericht.vergleich, true)}: {bwaAnteilText(vgl?.wert ?? null)}
+                {bwaVergleichText(bericht)}: {bwaAnteilText(vgl?.wert ?? null)}
               </div>
             )}
             <div className="small muted">{k.erklaerung}</div>

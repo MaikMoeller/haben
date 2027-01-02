@@ -1,4 +1,5 @@
 import type { BwaZeileDefinition } from "./bwa.ts";
+import type { BwaPlanWerte } from "./bwa-plan-vergleich.ts";
 import type { BasisPoints, Cents } from "./money.ts";
 
 /*
@@ -14,11 +15,13 @@ export interface BwaZeileBetraege {
   kumuliert: Cents;
   vergleich: Cents | null;
   vergleichKumuliert: Cents | null;
+  /** Nur im Vergleich mit dem Plan (#1611) */
+  plan?: BwaPlanWerte;
 }
 
 /** Zeile mit Beträgen, die in keiner Spalte etwas hat */
 export const bwaZeileLeer = (z: BwaZeileBetraege): boolean =>
-  z.art === "zeile" && z.betrag === 0 && z.kumuliert === 0 && (z.vergleich ?? 0) === 0 && (z.vergleichKumuliert ?? 0) === 0;
+  z.art === "zeile" && [z.betrag, z.kumuliert, z.vergleich, z.vergleichKumuliert, z.plan?.offen].every((betrag) => (betrag ?? 0) === 0);
 
 /** Die Zeilen in der Reihenfolge der Form; `alle` zeigt auch leere */
 export function sichtbareZeilen<Z extends BwaZeileBetraege>(zeilen: readonly Z[], alle: boolean): Z[] {

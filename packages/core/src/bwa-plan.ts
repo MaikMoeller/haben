@@ -104,13 +104,20 @@ const NICHT_GEPLANT: Record<BwaForm, ReadonlySet<string>> = {
 /** Ob die Zeile einer Form einen Planbetrag haben kann; sonst steht im Vergleich „nicht geplant“ */
 export const istPlanbar = (form: BwaForm, zeile: string): boolean => !NICHT_GEPLANT[form].has(zeile);
 
+/** Zeile der Form, in der ein Planbetrag einer Kostenart steht, und sein Betrag dort */
+export function inPlanZeile(form: BwaForm, kostenart: PlanKostenart, betrag: Cents): { zeile: string; betrag: Cents } {
+  if (form === "form01") return { zeile: form01KostenartZeile(kostenart), betrag };
+  // Form 01 zeigt die verrechneten kalkulatorischen Kosten als Ertrag, Form 43 mindert mit ihnen die verschiedenen Kosten
+  return { zeile: form43KostenartZeile(kostenart), betrag: kostenart === "kalkulatorisch" ? 0 - betrag : betrag };
+}
+
 /** Summe der Planwerte im Zeitraum je Zeile; `leer` hat für jede Zeile der Form 0 */
-function jeZeile<W extends Record<string, Cents>>(leer: W, werte: readonly PlanWert[], { von, bis }: Zeitraum, zeileVon: (k: PlanKostenart) => keyof W): W {
-  const summen = new Map<keyof W, Cents>();
+function jeZeile<W extends Record<string, Cents>>(leer: W, werte: readonly PlanWert[], { von, bis }: Zeitraum, form: BwaForm): W {
+  const summen = new Map<string, Cents>();
   for (const w of werte) {
     if (monatVon(w.monat) < monatVon(von) || monatVon(w.monat) > monatVon(bis)) continue;
-    const zeile = zeileVon(w.kostenart);
-    summen.set(zeile, (summen.get(zeile) ?? 0) + w.betrag);
+    const { zeile, betrag } = inPlanZeile(form, w.kostenart, w.betrag);
+    summen.set(zeile, (summen.get(zeile) ?? 0) + betrag);
   }
   return { ...leer, ...Object.fromEntries(summen) };
 }
@@ -121,13 +128,11 @@ function jeZeile<W extends Record<string, Cents>>(leer: W, werte: readonly PlanW
  */
 export function planForm43(werte: readonly PlanWert[], zeitraum: Zeitraum): Form43Werte {
   const leer = Object.fromEntries(FORM43.map((d) => [d.key, 0])) as Form43Werte;
-  // Form 01 zeigt die verrechneten kalkulatorischen Kosten als Ertrag, Form 43 mindert mit ihnen die verschiedenen Kosten
-  const werte43 = werte.map((w) => (w.kostenart === "kalkulatorisch" ? { ...w, betrag: -w.betrag } : w));
-  return form43Summen(jeZeile(leer, werte43, zeitraum, form43KostenartZeile));
+  return form43Summen(jeZeile(leer, werte, zeitraum, "form43"));
 }
 
 /** Der Plan in den Zeilen der Form 01 */
 export function planForm01(werte: readonly PlanWert[], zeitraum: Zeitraum): Form01Werte {
   const leer = Object.fromEntries(FORM01.map((d) => [d.key, 0])) as Form01Werte;
-  return form01Summen(jeZeile(leer, werte, zeitraum, form01KostenartZeile));
+  return form01Summen(jeZeile(leer, werte, zeitraum, "form01"));
 }

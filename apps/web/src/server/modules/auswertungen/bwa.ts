@@ -3,13 +3,18 @@ import {
   FORM43,
   abweichung,
   anteil,
+  bwaZeilenMitPlan,
+  bwaZeilenwert,
   euerZeileLabel,
   euerZeilenKonto,
   form43,
   form43Anteile,
   heutigesKonto,
   imZeitraum,
+  istPlanbar,
   jahreVon,
+  planHinweise,
+  planRichtung,
   type WirtschaftsjahrEinstellung,
   kennzahlen,
   kontenblattKonto,
@@ -18,6 +23,7 @@ import {
   type BwaEuerPosten,
   type BwaForm,
   type BwaKennzahl,
+  type BwaPlanWerte,
   type Cents,
   type Form01Summe,
   type Form01Werte,
@@ -27,6 +33,7 @@ import {
   type Form43Werte,
   type Form43Zeile,
   type Kontenrahmen,
+  type PlanErgebniszeile,
   type Vergleich,
   type Warum,
   type WarumPosten,
@@ -51,6 +58,7 @@ import { afaJeAnlage, anlagenText } from "./bwa-afa-vorgaenge.ts";
 import { angabeZu, quellenAngaben } from "./bwa-angaben.ts";
 import { form01Werte } from "./bwa-form01.ts";
 import { bwaGewinnermittlung } from "./bwa-gewinnermittlung.ts";
+import { planVergleich, type BwaPlan } from "./bwa-plan-vergleich.ts";
 
 /*
  * BWA (#1380): rechnet aus denselben Beträgen wie die EÜR aus dem Journal (euerAusJournal), je Buchung mit Datum, und ordnet
@@ -61,17 +69,20 @@ import { bwaGewinnermittlung } from "./bwa-gewinnermittlung.ts";
  */
 
 export interface BwaZeileWerte {
-  key: Form43Zeile | Form43Summe | Form01Zeile | Form01Summe;
+  key: Form43Zeile | Form43Summe | Form01Zeile | Form01Summe | PlanErgebniszeile;
   label: string;
   art: "zeile" | "summe" | "ergebnis";
   betrag: Cents;
   kumuliert: Cents;
+  /** null ohne Vergleich und in Zeilen, die niemand plant */
   vergleich: Cents | null;
   vergleichKumuliert: Cents | null;
   abweichung: { betrag: Cents; prozent: BasisPoints | null } | null;
   /** Anteil an der Bezugsgröße (#1635), etwa Kosten in % der Summe der Kosten; null ohne Anteil */
   anteil: BasisPoints | null;
   anteilKumuliert: BasisPoints | null;
+  /** Nur im Vergleich mit dem Plan (#1611) */
+  plan?: BwaPlanWerte;
 }
 
 /** Kennzahlen je Spalte (#1635); ohne Vergleich null */
@@ -87,10 +98,15 @@ export interface BwaBericht {
   kapitalgesellschaft: boolean;
   zeitraum: Zeitraum;
   kumuliert: Zeitraum;
+  vergleichArt: Vergleich;
+  /** Beim Plan derselbe Zeitraum */
   vergleich: Zeitraum | null;
-  /** Kumulierter Vergleich nur mit dem Vorjahr; „seit Jahresbeginn“ der Vorperiode wäre ein anderes Jahr */
+  /** Kumulierter Vergleich nur mit Vorjahr und Plan; „seit Jahresbeginn“ der Vorperiode wäre ein anderes Jahr */
   vergleichKumuliert: Zeitraum | null;
+  /** Warum der gewählte Vergleich entfällt */
   vergleichHinweis: string | null;
+  /** Nur im Vergleich mit dem Plan (#1611) */
+  plan: BwaPlan | null;
   zeilen: BwaZeileWerte[];
   kennzahlen: BwaKennzahlen;
   /** Abschreibungen stehen anteilig aus dem Anlagenverzeichnis in einer der Spalten (#1635): Die Seite weist darauf hin */
@@ -141,28 +157,46 @@ export async function anteile(zeitraeume: readonly (Zeitraum | null)[], q: Db | 
   return posten.flatMap(form43Anteile);
 }
 
-/** Die Zeilen einer Form mit den Beträgen und Anteilen je Spalte und ihre Kennzahlen; ohne Vergleich null */
+/**
+ * Die Zeilen einer Form mit den Beträgen und Anteilen je Spalte und ihre Kennzahlen; ohne Vergleich null. Mit `jahresplan` ist
+ * der Vergleich der Plan (#1611): Zeilen, die niemand plant, haben dann keinen.
+ */
 function zeilenWerte(
   form: BwaForm,
   [werte, werteKum, werteVgl, werteVglKum]: readonly (Form43Werte | Form01Werte | null)[],
+  jahresplan: Form43Werte | Form01Werte | null,
 ): { zeilen: BwaZeileWerte[]; kennzahlen: BwaKennzahlen } {
-  const spalte = (x: Form43Werte | Form01Werte | null | undefined, key: string) => (x ? (x as Readonly<Record<string, Cents>>)[key]! : null);
-  const definitionen: readonly { key: string; label: string; art: BwaZeileWerte["art"] }[] = form === "form01" ? FORM01 : FORM43;
+  const spalte = (x: Form43Werte | Form01Werte | null | undefined, key: string) => (x ? bwaZeilenwert(x, key) : null);
+  const definitionen: readonly { key: string; label: string; art: BwaZeileWerte["art"] }[] = jahresplan
+    ? bwaZeilenMitPlan(form)
+    : form === "form01"
+      ? FORM01
+      : FORM43;
   const kennzahlenVon = (x: Form43Werte | Form01Werte | null | undefined) => (x ? kennzahlen(form, x) : null);
   const zeilen = definitionen.map((d) => {
     const betrag = spalte(werte, d.key)!;
-    const vergleich = spalte(werteVgl, d.key);
+    const kum = spalte(werteKum, d.key)!;
+    const vergleichbar = !jahresplan || istPlanbar(form, d.key);
+    const vergleich = vergleichbar ? spalte(werteVgl, d.key) : null;
     return {
       key: d.key as BwaZeileWerte["key"],
       label: d.label,
       art: d.art,
       betrag,
-      kumuliert: spalte(werteKum, d.key)!,
+      kumuliert: kum,
       vergleich,
-      vergleichKumuliert: spalte(werteVglKum, d.key),
-      abweichung: vergleich === null ? null : abweichung(betrag, vergleich),
+      vergleichKumuliert: vergleichbar ? spalte(werteVglKum, d.key) : null,
+      abweichung: vergleich === null ? null : abweichung(betrag, vergleich, { istNullOhneProzent: jahresplan !== null }),
       anteil: anteil(form, werte!, d.key),
       anteilKumuliert: anteil(form, werteKum!, d.key),
+      ...(jahresplan
+        ? {
+            plan: {
+              richtung: vergleich === null ? null : planRichtung(form, d.key, betrag, vergleich),
+              offen: vergleichbar ? bwaZeilenwert(jahresplan, d.key) - kum : null,
+            },
+          }
+        : {}),
     };
   });
   return {
@@ -188,27 +222,29 @@ export async function bwaBerichtMitAnteilen(
   heute = today(),
 ): Promise<{ bericht: BwaBericht; anteile: Form43Anteil[] | null }> {
   const company = await loadCompany(q);
+  const einstellung = wirtschaftsjahrEinstellung(company);
   const { kapitalgesellschaft, kum, vgl, vglKum, vergleichHinweis } = bwaGewinnermittlung(company, zeitraum, vergleich);
+  const form = kapitalgesellschaft ? "form01" : "form43";
+  const ausPlan = vergleich === "plan" ? await planVergleich(form, zeitraum, einstellung, q) : null;
+  const plan = ausPlan && "plan" in ausPlan ? ausPlan : null;
   const zeitraeume = [zeitraum, kum, vgl, vglKum];
-  const anlagen = await anlagenFuerBwa(jahreAus(zeitraeume, wirtschaftsjahrEinstellung(company)), q);
+  const anlagen = await anlagenFuerBwa(jahreAus(zeitraeume, einstellung), q);
   const alle = kapitalgesellschaft ? null : await anteile(zeitraeume, q, anlagen);
-  const spalten = alle
-    ? zeilenWerte(
-        "form43",
-        zeitraeume.map((z) => (z ? form43(alle, z) : null)),
-      )
-    : zeilenWerte("form01", await form01Werte(zeitraeume, q, anlagen));
+  const [ist, istKum, ...istVgl] = alle ? zeitraeume.map((z) => (z ? form43(alle, z) : null)) : await form01Werte(zeitraeume, q, anlagen);
+  const spalten = zeilenWerte(form, [ist!, istKum!, ...(plan ? [plan.zeitraum, plan.kumuliert] : istVgl)], plan?.jahr ?? null);
   const offen = await offeneVorgaenge(zeitraum.von, addDays(zeitraum.bis, 1), q);
   const konten = kontenNurBis(await kontoAbdeckung(q), zeitraum, heute);
   const bericht = {
     kapitalgesellschaft,
     zeitraum,
     kumuliert: kum,
-    vergleich: vgl,
-    vergleichKumuliert: vglKum,
-    vergleichHinweis,
+    vergleichArt: vergleich,
+    vergleich: plan ? zeitraum : vgl,
+    vergleichKumuliert: plan ? kum : vglKum,
+    vergleichHinweis: ausPlan && "hindernis" in ausPlan ? ausPlan.hindernis : vergleichHinweis,
+    plan: plan && { hinweise: planHinweise(form, spalten.zeilen, plan.plan), herkunft: plan.herkunft },
     afaAnteilig: zeitraeume.some((z) => z !== null && afaAnteiligIn(anlagen, z)),
-    unvollstaendig: { stand: heute, hinweise: unvollstaendig(offen, konten, kapitalgesellschaft ? "form01" : "form43") },
+    unvollstaendig: { stand: heute, hinweise: unvollstaendig(offen, konten, form) },
     ...spalten,
   };
   return { bericht, anteile: alle };
@@ -296,7 +332,7 @@ export async function bwaZeileDetails(zeitraum: Zeitraum, zeile: Form43Zeile, q:
 /**
  * „Warum?“ (#1380): die Abweichung einer Zeile der Form 43 zum Vergleichszeitraum nach Kontakt bzw. Anlage, die fünf größten einzeln.
  * Ein Vorgang ist eine Buchung; ihre Anteile aus mehreren Zeilen der EÜR (etwa zwei Steuersätze) zählen zusammen. Ohne
- * Vergleich und für GmbH und UG (ihre Form 01 rechnet aus Salden, nicht je Vorgang) null.
+ * Vergleich, mit dem Plan und für GmbH und UG (ihre Form 01 rechnet aus Salden, nicht je Vorgang) null.
  */
 export async function bwaWarum(zeitraum: Zeitraum, vergleich: Vergleich, zeile: Form43Zeile, q: Db | Tx = db): Promise<Warum | null> {
   const { vgl, kapitalgesellschaft } = bwaGewinnermittlung(await loadCompany(q), zeitraum, vergleich);

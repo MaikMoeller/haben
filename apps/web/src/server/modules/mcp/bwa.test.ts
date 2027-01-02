@@ -23,6 +23,9 @@ interface Zeile {
   vergleichKumuliert: number | null;
   abweichung: { betrag: number; prozent: number | null } | null;
   anteil: number | null;
+  zumPlan?: string | null;
+  bewertung?: string | null;
+  nochOffenImJahr?: number | null;
 }
 interface Antwort {
   form: "43" | "01";
@@ -44,6 +47,7 @@ interface Antwort {
     uebrige: { anzahl: number; differenz: number } | null;
   } | null;
   warumHinweis?: string;
+  planHerkunft?: { herkunft: string; bezeichnung: string; betrag: number }[];
   link: string;
 }
 
@@ -82,7 +86,7 @@ describe.skipIf(!testDatabaseUrl)("MCP: BWA (Postgres, #1517)", () => {
   async function firma(rechtsform: "einzelunternehmen" | "gmbh", kontenrahmen: Kontenrahmen, versteuerung: Versteuerung, beginn = 1) {
     await leeren(
       sql,
-    )`truncate mcp_calls, mcp_tokens, own_accounts, document_settlements, asset_depreciations, assets, pauschalen, allocations, bank_transactions,
+    )`truncate business_plan_values, business_plans, mcp_calls, mcp_tokens, own_accounts, document_settlements, asset_depreciations, assets, pauschalen, allocations, bank_transactions,
       bank_imports, bank_accounts, cash_entries, write_offs, journal_lines, journal_entries, document_splits, document_amounts, documents, invoice_lines,
       invoices, invoice_number_counters, contact_versions, contacts, accounting_transitions, year_closings, company cascade`;
     await sql`insert into company (id, name, strasse, plz, ort, email, telefon, steuernummer, ust_id, bundesland, iban, versteuerung, kontenrahmen, rechtsform,
@@ -180,6 +184,18 @@ describe.skipIf(!testDatabaseUrl)("MCP: BWA (Postgres, #1517)", () => {
     await beleg("2026-10-06", 10_000, "Rechenzentrum Süd");
   }
 
+  /** Plan 2026: je Monat 1.500 € Erlöse und 300 € Wartung aus einem Dauerbeleg */
+  async function plan() {
+    const [p] = await sql`insert into business_plans (fiscal_year, period_from, period_to, basis_from, basis_to, distribution, adjustment, adjustments)
+      values (2026, '2026-01-01', '2026-12-31', '2025-01-01', '2025-12-31', 'gleichmaessig', 0, '{}') returning id`;
+    for (const [art, herkunft, name, betrag] of [
+      ["erloese", "vorjahr", "", 150_000],
+      ["instandhaltung", "dauerbeleg", "Wartungsvertrag", 30_000],
+    ] as const)
+      await sql`insert into business_plan_values (plan_id, cost_type, source, label, amounts)
+        values (${p!.id}, ${art}, ${herkunft}, ${name}, to_jsonb(array_fill(${betrag}::bigint, array[12])))`;
+  }
+
   const bwa = (args: Record<string, unknown>) =>
     tools.MCP_TOOLS.find((t) => t.name === "bwa")!.run({ vergleich: "vorjahr", ...args } as never, { today: HEUTE }) as Promise<Antwort>;
   const zeile = (a: Antwort, key: string) => a.zeilen.find((z) => z.zeile === key)!;
@@ -238,13 +254,52 @@ describe.skipIf(!testDatabaseUrl)("MCP: BWA (Postgres, #1517)", () => {
     ["2026-Q3", { von: "2026-07-01", bis: "2026-09-30" }],
     ["2026", { von: "2026-01-01", bis: "2026-12-31" }],
   ] as const;
-  const VERGLEICHE: Vergleich[] = ["vorjahr", "vorperiode", "keiner"];
+  const VERGLEICHE: Vergleich[] = ["vorjahr", "vorperiode", "plan", "keiner"];
 
   describe("Form 43, Einzelunternehmen (SKR03, Ist)", () => {
     beforeAll(async () => {
       await firma("einzelunternehmen", "SKR03", "ist");
       await vorgaenge();
+      await plan();
     }, 60_000);
+
+    it("mit dem Plan: netto gegen netto, Richtung, noch offen und Herkunft, von Hand gerechnet", async () => {
+      const a = await bwa({ zeitraum: "2026-10", vergleich: "plan", zeile: "instandhaltung" });
+      expect(a).toMatchObject({ vergleich: { von: "2026-10-01", bezeichnung: "Plan Oktober 2026" }, hinweise: [], warum: null });
+      expect(zeile(a, "erloese")).toMatchObject({
+        ...{ betrag: 2000, vergleich: 1500, abweichung: { betrag: 500, prozent: 33.33 }, zumPlan: "Über Plan", bewertung: "besser" },
+        ...{ kumuliert: 2500, vergleichKumuliert: 15_000, nochOffenImJahr: 15_500 },
+      });
+      expect(zeile(a, "instandhaltung")).toMatchObject({ betrag: 400, vergleich: 300, zumPlan: "Über Plan", bewertung: "schlechter" });
+      expect(zeile(a, "ergebnisOhneUst")).toMatchObject({ bezeichnung: "Ergebnis ohne Umsatzsteuer", betrag: 1600, vergleich: 1200, bewertung: "besser" });
+      expect(zeile(a, "umsatzsteuer")).toMatchObject({ betrag: 380, vergleich: null, abweichung: null, zumPlan: null, nochOffenImJahr: null });
+      expect(a.planHerkunft).toEqual([{ herkunft: "Dauerbelege", bezeichnung: "Wartungsvertrag", betrag: 300 }]);
+    });
+
+    it("mit ausdrücklich geplanter 0: die manuelle Herkunft bleibt in planHerkunft sichtbar", async () => {
+      const [p] = await sql`select id from business_plans where fiscal_year = 2026`;
+      await sql`insert into business_plan_values (plan_id, cost_type, source, label, amounts)
+        values (${p!.id}, 'raum', 'hand', 'Nullplan', to_jsonb(array_fill(0::bigint, array[12])))`;
+      try {
+        const a = await bwa({ zeitraum: "2026-10", vergleich: "plan", zeile: "raum" });
+        expect(a.planHerkunft).toEqual([{ herkunft: "Von Hand", bezeichnung: "Nullplan", betrag: 0 }]);
+      } finally {
+        await sql`delete from business_plan_values where plan_id = ${p!.id} and cost_type = 'raum'`;
+      }
+    });
+
+    it("mit dem Plan und einer Zeile der Form 01: eindeutiger Form-43-Hinweis statt Planherkunft und Zeilink", async () => {
+      const a = await bwa({ zeitraum: "2026-10", vergleich: "plan", zeile: "umsatzerloese" });
+      expect(a).toMatchObject({ warum: null, warumHinweis: expect.stringMatching(/^Die Zeile „umsatzerloese“ gibt es in Form 43 nicht/) });
+      expect(a).not.toHaveProperty("planHerkunft");
+      expect(a.link).not.toContain("zeile=");
+    });
+
+    it("ohne Plan für das Jahr: der Grund als Hinweis, keine Planwerte", async () => {
+      const a = await bwa({ zeitraum: "2025-10", vergleich: "plan" });
+      expect(a).toMatchObject({ vergleich: null, hinweise: [expect.stringMatching(/Für 2025 gibt es noch keinen Plan/)] });
+      expect(zeile(a, "erloese")).not.toHaveProperty("zumPlan");
+    });
 
     it("Oktober 2026 mit dem Vorjahr: von Hand gerechnete Zahlen, Form und Bezeichnungen", async () => {
       const a = await bwa({ zeitraum: "2026-10" });
@@ -432,7 +487,15 @@ describe.skipIf(!testDatabaseUrl)("MCP: BWA (Postgres, #1517)", () => {
     beforeAll(async () => {
       await firma("gmbh", "SKR04", "soll");
       await vorgaenge();
+      await plan();
     }, 60_000);
+
+    it("mit dem Plan: derselbe Plan in den Zeilen der Form 01", async () => {
+      const a = await bwa({ zeitraum: "2026-10", vergleich: "plan", zeile: "umsatzerloese" });
+      expect(zeile(a, "umsatzerloese")).toMatchObject({ betrag: 2000, vergleich: 1500, zumPlan: "Über Plan", nochOffenImJahr: 15_500 });
+      expect(zeile(a, "vorlaeufigesErgebnis")).toMatchObject({ betrag: 1600, vergleich: 1200, bewertung: "besser" });
+      expect(a.planHerkunft).toEqual([{ herkunft: "Bisherige Buchungen 2025", bezeichnung: "", betrag: 1500 }]);
+    });
 
     it("Oktober 2026 mit dem Vorjahr: periodengerecht ohne Umsatz- und Vorsteuer, von Hand gerechnet", async () => {
       const a = await bwa({ zeitraum: "2026-10" });

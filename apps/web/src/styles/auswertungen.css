@@ -55,6 +55,7 @@
 .euer-table .euer-zero td, .euer-table .euer-zero .euer-label { color: var(--muted); }
 .euer-table .euer-total th, .euer-table .euer-total td { font-weight: 600; border-top: 1px solid var(--line-strong); }
 .euer-table .euer-result th, .euer-table .euer-result td { font-weight: 600; font-size: 16px; border-top: 2px solid var(--ink); padding-top: 14px; }
+.euer-table .bwa-plan-richtung > .status { vertical-align: baseline; }
 
 .open-table { min-width: 720px; }
 .open-table td.ellipsis { max-width: 260px; }
@@ -289,6 +290,8 @@
 .bwa-warum h3 { margin: 16px 0 4px; font-size: 14px; font-weight: 600; }
 /* Kontakt und „3 × 240,00 € statt 1 × 90,00 €“ je in einer Zeile; am Handy scrollt die Tabelle statt hoher Zeilen */
 .bwa-warum table { white-space: nowrap; }
+/* Nur die freie Planbezeichnung bricht um; Herkunft und Betrag bleiben wie in „Warum?“ auf einer Zeile */
+.bwa-warum .bwa-plan-bezeichnung { white-space: normal; overflow-wrap: anywhere; }
 /* Kartenkopf der BWA: Titel links, „Leere Zeilen anzeigen“ rechts, am Handy darunter (#1635) */
 .bwa-kopf { align-items: center; }
 /* Am Handy steht eine Auswahl neben dem Zeitraum (BWA, Kunden, Kostenstellen) in eigener Zeile, CSV und PDF füllen die

@@ -14,7 +14,7 @@ export interface Zeitraum {
 }
 
 export type ZeitraumArt = "monat" | "quartal" | "jahr" | "frei";
-export type Vergleich = "vorjahr" | "vorperiode" | "keiner";
+export type Vergleich = "vorjahr" | "vorperiode" | "plan" | "keiner";
 
 const pad = (n: number) => String(n).padStart(2, "0");
 const tageImMonat = (jahr: number, monat: number) => new Date(Date.UTC(jahr, monat, 0)).getUTCDate();
@@ -36,7 +36,7 @@ export function bwaZeitraum(art: Exclude<ZeitraumArt, "frei">, jahr: number, num
 }
 
 /** Ob der Zeitraum aus ganzen Monaten besteht (erster bis letzter Tag) */
-function ganzeMonate({ von, bis }: Zeitraum): boolean {
+export function ganzeMonate({ von, bis }: Zeitraum): boolean {
   const [, , vonTag] = teile(von);
   const [bisJahr, bisMonat, bisTag] = teile(bis);
   return vonTag === 1 && bisTag === tageImMonat(bisJahr, bisMonat);
@@ -87,7 +87,7 @@ export function kumuliert(z: Zeitraum, einstellung: WirtschaftsjahrEinstellung):
   return { von: wirtschaftsjahrZu(z.bis, einstellung).von, bis: z.bis };
 }
 
-/** Der Vergleichszeitraum oder null ohne Vergleich */
+/** Der Vergleichszeitraum; null ohne Vergleich und beim Plan, der denselben Zeitraum mit Planwerten vergleicht (bwa-plan-vergleich.ts) */
 export function vergleichszeitraum(z: Zeitraum, vergleich: Vergleich): Zeitraum | null {
   if (vergleich === "vorjahr") return vorjahreszeitraum(z);
   if (vergleich === "vorperiode") return vorperiode(z);

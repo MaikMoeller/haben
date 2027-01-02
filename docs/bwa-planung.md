@@ -1,7 +1,7 @@
 ---
 title: "Planung: Plan für ein Wirtschaftsjahr"
 description: >-
-  Erwartete Einnahmen und Kosten je Monat festhalten: Vorschlag aus Verträgen und Vorjahr, eigene Änderungen und Grenzen.
+  Plan je Monat aus Verträgen und Vorjahr festhalten und in der BWA mit Ist-Zahlen vergleichen.
 ---
 
 # Planung
@@ -41,3 +41,18 @@ Unter **Nicht eingeplant** steht mit Grund, was nicht zählt:
 - Kommen für ein Darlehen keine Raten mehr, obwohl noch etwas offen ist, bleibt es bei den Zinsen des Vorjahres.
 - Bei mehreren [Betrieben](buchhaltung-betriebe.md#vorsteuerabzug-je-betrieb) mit unterschiedlichem Vorsteuerabzug gilt für künftige Belege der Abzug aus den Firmendaten.
 - Nach einer Umstellung des Wirtschaftsjahres passen die Monate nicht mehr. Haben weist darauf hin; lösche den Plan und leg ihn neu an, solange sich das Jahr noch planen lässt. Danach ist ein gelöschter Plan endgültig weg.
+
+## Vergleich mit dem Plan
+
+**Plan** im Feld „Vergleich“ stellt den gespeicherten Plan des Wirtschaftsjahres neben die Zahlen, in Form 43 wie in Form 01. Dazu kommen zwei Spalten:
+
+- **Zum Plan:** „Über Plan“, „Unter Plan“ oder „Im Plan“. Bei einer Abweichung steht die Auskunft „Ergebnis besser“ oder „Ergebnis schlechter“ darunter, ob sie dem Ergebnis hilft: Mehr Erlöse sind besser, mehr Kosten schlechter. In schmalen Spalten bricht sie auf zwei Zeilen um. Die Farbe ist nur Zusatz.
+- **Noch offen im Jahr:** Jahresplan minus kumuliertes Ist; negativ, wenn der Jahresplan schon überschritten ist.
+
+Bei Ist-Betrag 0 und einem Plan ungleich 0 steht bei der Abweichung kein Prozentwert. Sind Ist und Plan beide 0, bleibt die Richtungszelle „–“, während Plan 0 und die Herkunft sichtbar bleiben. Im Vergleich mit dem Vorjahr und der Vorperiode bleiben es dagegen ±100 %; die allgemeine Prozentregel steht unter [Spalten](bwa.md#spalten).
+
+Ein Klick auf eine Zeile zeigt, woher ihr Planbetrag kommt, etwa „Dauerbelege“, „Bisherige Buchungen 2025, +5,0 %“ oder „Von Hand“.
+
+- „–“ steht in Zeilen, die niemand plant, etwa Umsatzsteuer und Vorsteuer. In EÜR-Jahren vergleichst du deshalb das **Ergebnis ohne Umsatzsteuer**, das nur hier steht.
+- In Bilanzjahren enthalten Summen und Ergebnisse auch Bestandsveränderungen, „Besondere Kosten“ und Beträge unter „Kontenklasse unbesetzt“, der Plan nicht. Gibt es sie, weist die BWA darauf hin.
+- Der Vergleich gilt für ganze Monate eines einzigen Wirtschaftsjahres. Zeiträume über mehrere Wirtschaftsjahre, angebrochene Monate und fehlende Pläne entfallen mit Begründung. Im Rumpfjahr zählt der Monat der Gründung ab ihrem Tag ganz: Bei Gründung am 15. Oktober sind Zeiträume ab 1. oder 15. Oktober zulässig, ab 20. Oktober dagegen nicht.
