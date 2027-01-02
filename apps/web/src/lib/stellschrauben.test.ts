@@ -1,12 +1,15 @@
 import { readdirSync, readFileSync } from "node:fs";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
+import { UmsatzBetrag } from "../components/BankGebuehr.tsx";
 import { THEMES } from "./theme.ts";
 
 /**
  * Stellschrauben für Betreiber (#3241, #3395): Hintergrund, Schatten und Rand der Karten, Glas schwebender Flächen, Fokus
- * und Strich unter Links. Jede ist optional, ihre Vorgabe ist der Wert von vorher, sodass sich ohne `betreiber.css` nichts
- * ändert (docs/installation-marke.md › Farben und Rundungen). Ob die Werte im Browser greifen, prüft
- * e2e/design-variablen.spec.ts.
+ * und Strich unter Links, Maße der Navigation, Auswahl und „In Ordnung“ (#4540). Jede ist optional, ihre Vorgabe ist der
+ * Wert von vorher, sodass sich ohne `betreiber.css` nichts ändert (docs/installation-marke.md › Farben und Rundungen). Ob
+ * die Werte im Browser greifen, prüft e2e/design-variablen.spec.ts.
  */
 
 const ohneKommentare = (text: string) => text.replace(/\/\*[\s\S]*?\*\//g, "").replace(/^[ \t]+/gm, "");
@@ -53,6 +56,11 @@ describe("Stellschrauben für Betreiber", () => {
     expect(vorgaben["--link-decoration-line"]).toBe("underline");
     expect(vorgaben["--link-decoration-color"]).toBe("currentColor");
     expect(vorgaben["--card-border-color"]).toBe("var(--border-color)");
+    expect(vorgaben["--nav-wordmark-height"]).toBe("28px");
+    expect(vorgaben["--nav-width"]).toBe("232px");
+    expect(vorgaben["--chip-radius"]).toBe("18px");
+    // Ohne Wert: Je Stelle gilt der Rückfall aus var(), siehe unten
+    for (const name of ["--surface-selected", "--overlay-shadow", "--success"]) expect(vorgaben[name], name).toBe("initial");
     // Nur unter :root, damit --focus-ring-color, --card-shadow und --card-border-color jedem Modus und jedem Theme folgen
     for (const selektor of THEMES.flatMap(({ id }) => [`[data-theme="${id}"]`, `[data-theme="${id}"][data-mode="dark"]`]).concat('[data-mode="dark"]'))
       for (const name of [
@@ -64,6 +72,12 @@ describe("Stellschrauben für Betreiber", () => {
         "--link-decoration-line",
         "--link-decoration-color",
         "--card-border-color",
+        "--nav-wordmark-height",
+        "--nav-width",
+        "--chip-radius",
+        "--surface-selected",
+        "--overlay-shadow",
+        "--success",
       ])
         expect(ebene.includes(`\n${selektor} {`) ? block(selektor, ebene)[name] : undefined, `${name} in ${selektor}`).toBeUndefined();
   });
@@ -104,6 +118,89 @@ describe("Stellschrauben für Betreiber", () => {
     expect(glas[0]!.selektor).toBe(
       ":is(.combobox-popup, .split-menu, .month-picker-popup, .erklaerung-text, .format-bar, .hilfe-tipp-blase, .chart-tooltip, .option-sheet, .design-sheet, .confirm-dialog, .form-dialog, .muster-dialog, .cmd-dialog)",
     );
+  });
+
+  // Der Rückfall ist der Wert von vorher; ohne ihn stünde die Stelle ab Werk ganz ohne Schatten da (#4540)
+  it("nehmen auf schwebenden Flächen --overlay-shadow und sonst ihren eigenen Schatten", () => {
+    const mitSchatten = stylesheets().flatMap(([, text]) => regeln(text).filter((regel) => regel.deklarationen.includes("var(--overlay-shadow")));
+    expect(mitSchatten.filter((regel) => !/box-shadow: var\(--overlay-shadow, 0 \d+px \d+px rgba?\([^)]+\)\);/.test(regel.deklarationen))).toEqual([]);
+    const selektoren = mitSchatten.map((regel) => regel.selektor).join("\n");
+    // Was Glas trägt, trägt auch den Schatten, außer Blättern (er fällt nach oben) und Dialogen (sie haben keinen)
+    const glas = regeln(css).find((regel) => regel.deklarationen.includes("backdrop-filter: var(--overlay-backdrop-filter)"))!;
+    const schwebend = [...glas.selektor.matchAll(/\.[\w-]+/g)].map((m) => m[0]).filter((klasse) => !/-(?:sheet|dialog)$/.test(klasse));
+    expect(schwebend.filter((klasse) => !selektoren.includes(klasse))).toEqual([]);
+    for (const klasse of [
+      ".nav-flyout",
+      ".nav-tip",
+      ".theme-picker-list",
+      ".firma-dropdown-menue",
+      ".status-tip",
+      ".btn-tip",
+      ".brand-firma-voll",
+      ".sortable-block.dragging",
+    ])
+      expect(selektoren, klasse).toContain(klasse);
+  });
+
+  it("tönen Gewähltes mit --surface-selected, sonst wie vorher mit dem Akzent", () => {
+    const gewaehlt = stylesheets().flatMap(([datei, text]) =>
+      regeln(text)
+        .filter((regel) => regel.deklarationen.includes("var(--surface-selected"))
+        .map(
+          (regel) =>
+            `${datei}: ${regel.selektor.replace(/\s+/g, " ")} ${regel.deklarationen.match(/var\(--surface-selected, var\((--accent-surface(?:-subtle)?)\)\)/)?.[1]}`,
+        ),
+    );
+    expect(gewaehlt.sort()).toEqual(
+      [
+        "styles.css: .korrektur-auswahl .checkbox:has(:checked) --accent-surface",
+        'styles.css: .settings-nav-link:is([aria-current="page"], [data-standard]) --accent-surface',
+        "styles.css: .card:has(.tx-check) .tx-wrap:has(> .tx-row.selected) --accent-surface-subtle",
+        "styles.css: .tx-row.selected --accent-surface-subtle",
+        'styles.css: .segmented .btn[aria-current="page"], .segmented .btn[aria-pressed="true"] --accent-surface',
+        'styles.css: .layout-kachel[aria-current="true"] --accent-surface',
+        "styles/auswertungen.css: .report-table tr[aria-current] > td --accent-surface",
+        "styles/auswertungen.css: .stack-table tr[aria-current] --accent-surface",
+        'styles/auswertungen.css: .kunden-tabelle td:has(> [aria-expanded="true"]) --accent-surface-subtle',
+        'styles/bank.css: .konto-kachel[aria-current="page"], .konto-kachel[aria-current="page"]:hover --accent-surface',
+        "styles/kontakte.css: .table-row.selected --accent-surface-subtle",
+        "styles/kontakte.css: .year-bars .year.selected .hit --accent-surface-subtle",
+        "styles/plan.css: .plan-tabelle tr[aria-current] > * --accent-surface",
+      ].sort(),
+    );
+  });
+
+  it("zeigen „In Ordnung“ in --success, sonst wie vorher im Akzent", () => {
+    expect(block(".status-ok")).toEqual({
+      "--status-dot": "var(--success, var(--accent))",
+      "--status-ink": "var(--success-text)",
+      "--status-soft": "var(--success-surface)",
+    });
+    expect(block(".banner-ok")).toEqual({
+      background: "var(--success-surface)",
+      color: "var(--success-text)",
+    });
+    const archiv = ohneKommentare(readFileSync(new URL("../styles/archiv.css", import.meta.url), "utf8"));
+    expect(block(".checks .ok", archiv).color).toBe("var(--success, var(--link))");
+    expect(block(".vorpruefung-erledigt svg").color).toBe("var(--success-text)");
+    // Ohne --success ist auch die Mischung ungültig, erst dann greift der Rückfall: Beide Modi müssen sie aus --success mischen
+    expect(block(":root", ebene)).toMatchObject({
+      "--success-text": "var(--from-success-text, var(--accent-text))",
+      "--success-surface": "var(--from-success-surface, var(--accent-surface))",
+    });
+    for (const selektor of [":root", '[data-mode="dark"]'])
+      for (const name of ["--from-success-text", "--from-success-surface"])
+        expect(block(selektor, ebene)[name], `${name} in ${selektor}`).toMatch(/^color-mix\(in srgb, var\(--success\) /);
+  });
+
+  it("zeigen Geldeingänge in --success-text, Ausgänge und Vorgemerktes nicht", () => {
+    const betrag = (cent: number, vorgemerkt = false) => renderToStaticMarkup(createElement(UmsatzBetrag, { betrag: cent, gebuehr: null, vorgemerkt }));
+    expect(betrag(12_345)).toContain("color:var(--success-text)");
+    expect(betrag(-12_345)).not.toContain("color:");
+    expect(betrag(12_345, true)).not.toContain("color:");
+    const lies = (pfad: string) => readFileSync(new URL(pfad, import.meta.url), "utf8");
+    expect(block(".tx-detail-kopf > .zugang", ohneKommentare(lies("../styles/bank.css"))).color).toBe("var(--success-text)");
+    expect(lies("../routes/_app/-kasse-liste.tsx")).toContain('e.amount < 0 ? "var(--text)" : "var(--success-text)"');
   });
 
   // WebKit zeichnet die Auswahl nicht mehr selbst, sobald eine Regel für ::selection greift, auch mit revert oder einem
