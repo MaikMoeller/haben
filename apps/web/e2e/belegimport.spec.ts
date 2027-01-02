@@ -191,7 +191,7 @@ async function seedImportedInvoices() {
   const { storeLegacyVoucher, takeOverLegacyItem } = await import("../src/server/modules/archiv/index.ts");
   const [oldImport] = await db.select({ id: schema.lexofficeImports.id }).from(schema.lexofficeImports).limit(1);
   for (const [source, label] of [
-    ["lexoffice", "Lexoffice"],
+    ["lexoffice", "Lexware Office"],
     ["sevdesk", "sevDesk"],
     ["import", "Beispiel-Programm"],
   ] as const) {

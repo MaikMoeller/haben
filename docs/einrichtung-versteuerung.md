@@ -27,7 +27,7 @@ Details zur Berechnung stehen unter [Wie die Kennzahlen entstehen](umsatzsteuer-
 
 ## Kontenrahmen: SKR03 oder SKR04
 
-Der Kontenrahmen legt fest, auf welche Kontonummern Haben bucht. Wähle denselben wie in Lexoffice oder bei deiner Steuerberatung.
+Der Kontenrahmen legt fest, auf welche Kontonummern Haben bucht. Wähle denselben wie in Lexware Office oder bei deiner Steuerberatung.
 
 - **Wirkung:** auf alle Buchungen (Rechnungen, Belege, Zahlungen) und auf die Kontonamen im Journal. Jede Buchung speichert den Kontenrahmen, mit dem sie erstellt wurde; ein späterer Wechsel ändert bestehende Buchungen nicht.
 - **Wechsel:** nur zum Jahresbeginn, bevor im neuen Jahr gebucht wird.

@@ -12,7 +12,7 @@ Die Tabellen zeigen je Vorgang die Zeilen einer Buchung. Kontenrahmen, Ist- und 
 - Bei mehreren Steuersätzen entstehen Erlös-, Aufwands- und Steuerzeilen je Satz; Zeilen mit 0 € entfallen.
 - Negative Beträge (Storno, Korrektur, Gutschrift, Rückzahlung) drehen Soll und Haben.
 
-Weitere Vorgänge: [Belege](buchhaltung-buchungssaetze-belege.md), [Bankumsätze ohne Rechnung oder Beleg](buchhaltung-buchungssaetze-bank.md), [Lohnabrechnung](buchhaltung-buchungssaetze-lohn.md), [Umzug aus Lexoffice](buchhaltung-buchungssaetze-umzug.md).
+Weitere Vorgänge: [Belege](buchhaltung-buchungssaetze-belege.md), [Bankumsätze ohne Rechnung oder Beleg](buchhaltung-buchungssaetze-bank.md), [Lohnabrechnung](buchhaltung-buchungssaetze-lohn.md), [Umzug aus Lexware Office](buchhaltung-buchungssaetze-umzug.md).
 
 ## Rechnung festschreiben
 
@@ -83,7 +83,9 @@ Die Rechnung ist in den alten Büchern bezahlt. Deshalb bucht Haben die Steuer w
 
 Die Rückzahlung im Bankabgleich bucht sie auf „Umsatzsteuer“ um ([Storno oder Korrektur zu einer Rechnung vor dem Start](rechnungen-fremdsystem-storno.md#storno-oder-korrektur-zu-einer-rechnung-vor-dem-start)).
 
-### Aus Lexoffice übernommen
+<a id="aus-lexoffice-übernommen"></a>
+
+### Aus Lexware Office übernommen
 
 Storno und Korrektur gehen gegen den Saldenvortrag statt gegen die Erlöse, auch das Storno einer Korrektur dazu, siehe [Eröffnungsbuchungen](buchhaltung-buchungssaetze-umzug.md).
 

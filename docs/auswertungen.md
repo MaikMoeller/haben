@@ -77,4 +77,4 @@ Die Auswertung ist eine Vorschau und ersetzt nicht die Anlage EÜR. Bekannte Lü
 - **Arbeitszimmer:** Es gibt die Jahrespauschale und die Kategorie `arbeitszimmer` ([Pauschalen](pauschalen-arbeitszimmer.md#arbeitszimmer-jahrespauschale)); ob es den Mittelpunkt deiner Arbeit bildet, prüft Haben nicht.
 
 > [!NOTE]
-> Lass die EÜR vor der Abgabe von deiner Steuerberatung prüfen, besonders im ersten Jahr mit Haben und wenn du Altbestand aus Lexoffice übernommen hast.
+> Lass die EÜR vor der Abgabe von deiner Steuerberatung prüfen, besonders im ersten Jahr mit Haben und wenn du Altbestand aus Lexware Office übernommen hast.

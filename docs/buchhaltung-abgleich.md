@@ -156,7 +156,7 @@ Das Zwischenkonto gehört zu:
 
 ### Bei Rechnung und Vorgang gegen Buchung
 
-Nicht verglichen werden Abschlags- und Schlussrechnungen, Rechnungen im Bilanzverfahren sowie aus Lexoffice übernommene Rechnungen und Belege. Ihre Buchungen rechnen Anzahlungen gegen bzw. stehen gegen den Saldenvortrag.
+Nicht verglichen werden Abschlags- und Schlussrechnungen, Rechnungen im Bilanzverfahren sowie aus Lexware Office übernommene Rechnungen und Belege. Ihre Buchungen rechnen Anzahlungen gegen bzw. stehen gegen den Saldenvortrag.
 
 Bei erledigten Ist-Rechnungen außerdem nicht:
 
@@ -164,7 +164,7 @@ Bei erledigten Ist-Rechnungen außerdem nicht:
 - Zuordnungen auf privaten Konten und Kassenzeilen aus dem Datenimport,
 - Belege, die die heutige Buchungslogik nicht mehr annimmt (eine später verschärfte Regel).
 
-Bei Verrechnung vergleicht der Abgleich davon nur, was unter [Bei Rechnungen mit Verrechnung](#bei-rechnungen-mit-verrechnung) steht. Bei Rechnungen aus Lexoffice vergleicht er auch die fällige Umsatzsteuer nicht.
+Bei Verrechnung vergleicht der Abgleich davon nur, was unter [Bei Rechnungen mit Verrechnung](#bei-rechnungen-mit-verrechnung) steht. Bei Rechnungen aus Lexware Office vergleicht er auch die fällige Umsatzsteuer nicht.
 
 ### Bank, Eröffnungen und Altbefunde
 

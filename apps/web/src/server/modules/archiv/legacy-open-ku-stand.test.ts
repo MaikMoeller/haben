@@ -136,12 +136,12 @@ describe.skipIf(!testDatabaseUrl)("Übernahme offener Belege: Kleinunternehmer a
   }
 
   const NACHTRAGEN =
-    "Aus Lexoffice übernommen; die Vorsteuer ist dort nicht angemeldet (Kleinunternehmer am Belegdatum), trage sie für die Zeit nach, in der du Leistung und Rechnung beide hattest, bei Zahlung nach dem Wechsel, aber vor der Leistung, für die Zeit der Zahlung.";
+    "Aus Lexware Office übernommen; die Vorsteuer ist dort nicht angemeldet (Kleinunternehmer am Belegdatum), trage sie für die Zeit nach, in der du Leistung und Rechnung beide hattest, bei Zahlung nach dem Wechsel, aber vor der Leistung, für die Zeit der Zahlung.";
   // Die Minderung im Zeitraum der Gutschrift (§ 17 Abs. 1 Satz 7 UStG), aber nicht vor dem Abzug, also frühestens im Zeitraum der Leistung
   const GUTSCHRIFT_NACHTRAGEN =
-    "Gutschrift aus Lexoffice übernommen; die Minderung der Vorsteuer ist dort nicht angemeldet (Kleinunternehmer am Belegdatum), trage sie für die Zeit der Gutschrift nach, bei einer Leistung danach für die Zeit der Leistung.";
+    "Gutschrift aus Lexware Office übernommen; die Minderung der Vorsteuer ist dort nicht angemeldet (Kleinunternehmer am Belegdatum), trage sie für die Zeit der Gutschrift nach, bei einer Leistung danach für die Zeit der Leistung.";
   const BERICHTIGEN =
-    "Aus Lexoffice übernommen; die Vorsteuer ist dort angemeldet (Regelbesteuerung am Belegdatum), am Tag der Leistung warst du aber Kleinunternehmer: nimm sie mit einer berichtigten Voranmeldung zurück.";
+    "Aus Lexware Office übernommen; die Vorsteuer ist dort angemeldet (Regelbesteuerung am Belegdatum), am Tag der Leistung warst du aber Kleinunternehmer: nimm sie mit einer berichtigten Voranmeldung zurück.";
 
   const OHNE_ABZUG = { vorsteuer: 0, buero: 11_900, gewinn: -11_900, abzug: false, anteil: 0 };
   const VOLLER_ABZUG = { vorsteuer: 1_900, buero: 10_000, gewinn: -11_900, abzug: true, anteil: 10_000 };
@@ -224,7 +224,7 @@ describe.skipIf(!testDatabaseUrl)("Übernahme offener Belege: Kleinunternehmer a
       await bezahlt(id, "20.01.26");
       expect(await ergebnis(id)).toEqual(OHNE_ABZUG);
       const [doc] = await sql`select note from documents where id = ${id}`;
-      expect(doc!.note).toBe("Aus Lexoffice übernommen.");
+      expect(doc!.note).toBe("Aus Lexware Office übernommen.");
     });
   });
 
@@ -292,7 +292,7 @@ describe.skipIf(!testDatabaseUrl)("Übernahme offener Belege: Kleinunternehmer a
     await kleinunternehmerAb2026("SKR03", "ist");
     const id = await beleg({ number: "K-0", date: "2025-12-15", serviceFrom: "2026-01-10", taxes: [{ rate: 0, net: 10_000, tax: 0 }] });
     const [doc] = await sql`select note from documents where id = ${id}`;
-    expect(doc!.note).toBe("Aus Lexoffice übernommen.");
+    expect(doc!.note).toBe("Aus Lexware Office übernommen.");
   });
 
   // Ohne ausgewiesene Steuer (0 %, etwa eine Versicherung) gibt es nichts nachzutragen (§ 15 Abs. 1 Satz 1 Nr. 1 UStG)
@@ -306,7 +306,7 @@ describe.skipIf(!testDatabaseUrl)("Übernahme offener Belege: Kleinunternehmer a
       taxes: [{ rate: 0, net: 48_000, tax: 0 }],
     });
     const [doc] = await sql`select note from documents where id = ${id}`;
-    expect(doc!.note).toBe("Aus Lexoffice übernommen.");
+    expect(doc!.note).toBe("Aus Lexware Office übernommen.");
   });
 
   // Frühere WISO-Importe setzten das Zahlungsdatum als Leistung (#565); dort zählt das Belegdatum

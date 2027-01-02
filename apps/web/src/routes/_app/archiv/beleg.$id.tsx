@@ -246,7 +246,7 @@ function LegacyVoucherPage() {
             </section>
           )}
           <p className="small muted" style={{ margin: 0 }}>
-            Übernommen am {formatDateTime(voucher.createdAt)} · {source.name}-ID {voucher.externalId}
+            Übernommen am {formatDateTime(voucher.createdAt)} · ID in {source.name}: {voucher.externalId}
           </p>
         </div>
       </div>

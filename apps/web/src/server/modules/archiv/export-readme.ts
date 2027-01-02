@@ -259,7 +259,7 @@ stammdaten/kostenstellen.csv
                            gezahlten Umsatzsteuer.
 lexoffice/               Nur bei übernommenem Altbestand: Rechnungen und Belege aus
                          Lexware Office, sevDesk, FastBill, MOCO oder BuchhaltungsButler (Spalte
-                         Quelle; in Lexoffice-ID steht bei sevDesk Art und ID, z. B. invoice/123,
+                         Quelle; in Lexware-Office-ID steht bei sevDesk Art und ID, z. B. invoice/123,
                          bei FastBill und MOCO mit Präfix, z. B. fastbill/invoice/123) mit
                          Originaldateien und Dateistand (belege.csv), Einzelzahlungen aus
                          sevDesk (zahlungen.csv), später nachgetragene Zahlungsstände aus

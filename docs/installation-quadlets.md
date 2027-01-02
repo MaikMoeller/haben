@@ -56,7 +56,7 @@ openssl rand -base64 32 | tr -d '\n' | podman secret create haben-restic-passwor
 | `haben-database-url` | `DATABASE_URL` | App-Verbindung als `haben_app`, eigenes Passwort |
 | `haben-migration-database-url` | `MIGRATION_DATABASE_URL` | Eigentümerverbindung als `haben`, Passwort wie `haben-db-password` |
 | `haben-auth-secret` | `BETTER_AUTH_SECRET` | Signiert die Sitzungen und verschlüsselt Authenticator-Schlüssel und Wiederherstellungscodes |
-| `haben-encryption-key` | `HABEN_ENCRYPTION_KEY` | Schlüssel für ELSTER-Zertifikat und die API-Schlüssel für Lexoffice und sevDesk |
+| `haben-encryption-key` | `HABEN_ENCRYPTION_KEY` | Schlüssel für ELSTER-Zertifikat und die API-Schlüssel für Lexware Office und sevDesk |
 | `haben-restic-password` | `RESTIC_PASSWORD` (in `haben-backup`) | Verschlüsselt das Backup |
 | `haben-storage-key` (optional) | `STORAGE_ENCRYPTION_KEY` | Verschlüsselt die Belegdateien, siehe [Belegdateien verschlüsseln](installation-konfiguration.md#belegdateien-verschlüsseln) |
 | `haben-smtp` (optional) | `HABEN_MAIL_SMTP_PASSWORD_FILE` | Passwort für den [Versand der Instanz](installation-konfiguration.md#e-mail-zugang-der-instanz) |

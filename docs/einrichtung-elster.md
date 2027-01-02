@@ -1,7 +1,7 @@
 ---
 title: "ELSTER in Haben einrichten: Zertifikat und Hersteller-ID"
 description: >-
-  Was du für ELSTER brauchst: Zertifikatsdatei, eigene Hersteller-ID, ERiC-Version, und warum Haben anders als Lexoffice mit deinem Zertifikat sendet.
+  Was du für ELSTER brauchst: Zertifikatsdatei, eigene Hersteller-ID, ERiC-Version, und warum Haben anders als Lexware Office mit deinem Zertifikat sendet.
 ---
 
 # ELSTER einrichten

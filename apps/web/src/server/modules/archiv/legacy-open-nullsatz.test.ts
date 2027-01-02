@@ -3,7 +3,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
 
 /*
- * Aus Lexoffice übernommene Rechnung zu 0 % (#3407): Haben übernimmt sie als „regulär“ ohne die Steuerart des Originals, 0 %
+ * Aus Lexware Office übernommene Rechnung zu 0 % (#3407): Haben übernimmt sie als „regulär“ ohne die Steuerart des Originals, 0 %
  * kann dort auch steuerfrei oder Kleinunternehmer sein. Deshalb bleibt 0 % ohne Kennzahl („frei“, Hinweis der Vorprüfung) und
  * geht nicht in Kz 87 (§ 12 Abs. 3 UStG): nicht mit der Zahlung oder Bareinnahme bei Ist, nicht mit dem Forderungsausfall bei
  * Soll und nicht mit der Erstattung auf ihr Storno.

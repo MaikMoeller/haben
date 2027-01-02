@@ -37,8 +37,8 @@ Ab Werk liest der Assistent nur. Buchen, Festschreiben, Stornieren, Löschen, Ma
 | `archiv_auftragsdokumente` | aus sevDesk, FastBill, MOCO, Lexware Office oder lokalen Paketen archivierte Angebote, Auftragsbestätigungen und Lieferscheine eines Jahres, filterbar nach Art und Nummer oder Kontakt, siehe [Umzug aus sevDesk](sevdesk-vorlagen.md#angebote-auftragsbestätigungen-und-lieferscheine), [Umzug aus FastBill](fastbill.md#angebote), [Umzug aus MOCO](moco.md) und [Umzug aus Lexware Office](lexoffice.md#angebote-auftragsbestätigungen-und-lieferscheine) |
 | `archiv_auftragsdokument` | ein archiviertes Auftragsdokument mit Positionen und Dateien |
 | `lexoffice_abgleich` | Umzug aus Lexware Office: Verbindung, letzter Abruf mit fehlgeschlagenen Belegen, je Jahr die Prüfungen, Summen, Steuerarten und die nachgerechnete Umsatzsteuer je Monat |
-| `lexoffice_belege` | abgerufene Lexoffice-Belege eines Jahres oder Monats mit Beträgen je Steuersatz, Steuerart und Zahlungen |
-| `lexoffice_beleg` | ein Lexoffice-Beleg mit allen Feldern, Dateien und der gespeicherten Antwort der API (ohne Steuernummern) |
+| `lexoffice_belege` | aus Lexware Office abgerufene Belege eines Jahres oder Monats mit Beträgen je Steuersatz, Steuerart und Zahlungen |
+| `lexoffice_beleg` | ein Beleg aus Lexware Office mit allen Feldern, Dateien und der gespeicherten Antwort der API (ohne Steuernummern) |
 | `lexoffice_konten` | Soll, Haben und Saldo je Konto aus dem archivierten DATEV-Buchungsstapel für ein Jahr oder einen Monat, mit Summen der Erträge und Aufwendungen |
 | `lexoffice_buchungen` | einzelne DATEV-Buchungen eines Jahres oder Monats, filterbar nach Konto oder nach Buchungen ohne passenden Beleg |
 

@@ -151,7 +151,7 @@ export const nav: Nav = [
         collapsed: true,
         items: [
           {
-            label: "Lexoffice",
+            label: "Lexware Office",
             collapsed: true,
             items: [
               ["lexoffice", "Überblick"],

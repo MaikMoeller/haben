@@ -61,7 +61,7 @@ Lass optionale Variablen ohne eigene Vorgabe weg. So bleiben im Container die Pf
 | `OIDC_GROUP_INHABER` | bei `OIDC_ONLY=true` | Gruppe, deren Mitglieder Inhaber sind (exakt, groß-/kleinschreibungssensitiv) | `haben-inhaber` |
 | `OIDC_GROUP_STEUERBERATUNG` | bei `OIDC_ONLY=true` | Gruppe für den Lesezugang der Steuerberatung; muss sich von der Inhaber-Gruppe unterscheiden | `haben-steuerberatung` |
 | `OIDC_GROUP_VERTRIEB` | nein | Gruppe für Angebote und Rechnungsentwürfe ([Zugänge](steuerberatung.md#angebote-und-rechnungen)); muss sich von den anderen beiden unterscheiden | `haben-vertrieb` |
-| `HABEN_ENCRYPTION_KEY` | ja | Genau 32 Byte, base64-kodiert. Verschlüsselt ELSTER-Zertifikat, Zugangsdaten und die API-Schlüssel für Lexoffice und sevDesk | Ausgabe von `openssl rand -base64 32` |
+| `HABEN_ENCRYPTION_KEY` | ja | Genau 32 Byte, base64-kodiert. Verschlüsselt ELSTER-Zertifikat, Zugangsdaten und die API-Schlüssel für Lexware Office und sevDesk | Ausgabe von `openssl rand -base64 32` |
 | `STORAGE_ENCRYPTION_KEY` | nein | Genau 32 Byte, base64-kodiert, getrennt von `HABEN_ENCRYPTION_KEY`. Damit liegen die Belegdateien verschlüsselt im Volume ([Belegdateien verschlüsseln](#belegdateien-verschlüsseln)). Ohne den Schlüssel sind alle Belege verloren | Ausgabe von `openssl rand -base64 32` |
 | `HABEN_SETUP_CODE` | nein | Fester Einrichtungscode für das Anlegen des Kontos (mindestens 8 Zeichen). Ohne ihn erzeugt Haben bei jedem Start einen neuen und schreibt ihn ins Log, solange es kein Konto gibt | `mein-einrichtungscode` |
 | `HABEN_CSP` | nein | Standard `report-only`. Prüfe in der Browserkonsole, ob deine Seiten beim normalen Gebrauch Verstöße gegen die Content-Security-Policy melden. Mit `enforce` blockiert der Browser Verstöße. Meldungen bleiben im Browser. | `enforce` |
@@ -193,8 +193,8 @@ Eine bestehende Installation umstellen:
 
 | Was | Wo |
 | --- | --- |
-| Buchungen, Rechnungen (XML), die PDFs der Dokumente aus der Zeit vor der Ablage im Belegverzeichnis, Voranmeldungen mit ERiC-Protokoll, Audit-Log, verschlüsseltes ELSTER-Zertifikat, verschlüsselte API-Schlüssel für Lexoffice und sevDesk | PostgreSQL, Volume `haben-db` |
-| Belegdateien, aus Lexoffice übernommene Dateien und die PDFs der seither erzeugten Rechnungen, Angebote, Auftragsbestätigungen, Lieferscheine, Mahnungen und Lohnabrechnungen | Volume `haben-belege` (`DOCUMENTS_DIR`), abgelegt unter dem SHA-256 der Datei (`ab/abcdef…`), mit `STORAGE_ENCRYPTION_KEY` verschlüsselt unter `enc/<Schlüssel-ID>/` |
+| Buchungen, Rechnungen (XML), die PDFs der Dokumente aus der Zeit vor der Ablage im Belegverzeichnis, Voranmeldungen mit ERiC-Protokoll, Audit-Log, verschlüsseltes ELSTER-Zertifikat, verschlüsselte API-Schlüssel für Lexware Office und sevDesk | PostgreSQL, Volume `haben-db` |
+| Belegdateien, aus Lexware Office übernommene Dateien und die PDFs der seither erzeugten Rechnungen, Angebote, Auftragsbestätigungen, Lieferscheine, Mahnungen und Lohnabrechnungen | Volume `haben-belege` (`DOCUMENTS_DIR`), abgelegt unter dem SHA-256 der Datei (`ab/abcdef…`), mit `STORAGE_ENCRYPTION_KEY` verschlüsselt unter `enc/<Schlüssel-ID>/` |
 | ERiC, von Haben heruntergeladen | Volume `haben-eric` (Compose: `eric`), im Container `/var/lib/haben/eric` (`ERIC_DIR`). Lässt sich jederzeit neu laden, nicht im Backup |
 | ERiC-Logs | Volume `haben-eric-log` (Compose: `eric-log`), im Container `/var/lib/haben/eric-log` (`ERIC_LOG_DIR`). Nur zur Fehlersuche, nicht im Backup |
 | TLS-Zertifikate von Caddy | Volume `haben-caddy` |

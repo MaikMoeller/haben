@@ -109,6 +109,39 @@ describe.skipIf(!testDatabaseUrl)("Offene Posten aus Lexoffice (Postgres)", () =
     await sql`insert into lexoffice_imports (status, progress) values ('fertig', ${JSON.stringify({ phase: "fertig" })}::jsonb)`;
   });
 
+  it("findet eine neu übernommene Rechnung auch unter dem alten Namen Lexoffice (#4657)", async () => {
+    const id = await legacyVoucher({
+      type: "invoice",
+      direction: "einnahme",
+      number: "RE-4657",
+      date: "2026-09-20",
+      net: 10_000,
+      tax: 1_900,
+      file: PDF,
+      contact: "Nordwerk Software GmbH",
+    });
+    const result = await legacy.takeOverLegacyItem(actor, id);
+    const { db, schema } = await import("../../db/index.ts");
+    const { unaccentIlike } = await import("../../../lib/search.ts");
+    const { suchformIlike, suchformMuster } = await import("../../db/volltext.ts");
+    const inv = schema.invoices;
+    const je = schema.journalEntries;
+    for (const begriff of ["Lexoffice", "aus lexoffice"]) {
+      expect(
+        await db
+          .select({ id: inv.id })
+          .from(inv)
+          .where(unaccentIlike(inv.note, `%${begriff}%`)),
+      ).toEqual([{ id: result.id }]);
+    }
+    expect(
+      await db
+        .select({ id: je.sourceId })
+        .from(je)
+        .where(suchformIlike(je.description, suchformMuster("Lexoffice")!)),
+    ).toEqual([{ id: result.id }]);
+  });
+
   it.each(["lexoffice", "sevdesk", "buchhaltungsbutler", "accountable", "wiso", "import"] as const)(
     "liefert bei einer übernommenen Rechnung die gespeicherte Herkunft %s statt sie aus der Nummer zu erraten",
     async (source) => {
@@ -213,7 +246,7 @@ describe.skipIf(!testDatabaseUrl)("Offene Posten aus Lexoffice (Postgres)", () =
       ["RE1019", 476_000, null],
       ["RE1020", 50_000, expect.stringMatching(/teilweise bezahlt/)],
       ["RE1021", 116_000, "Steuersatz, den Haben nicht kennt"],
-      ["B-77", 11_900, "keine Datei aus Lexoffice"],
+      ["B-77", 11_900, "keine Datei aus Lexware Office"],
     ]);
   });
 
@@ -622,7 +655,7 @@ describe.skipIf(!testDatabaseUrl)("Offene Posten aus Lexoffice (Postgres)", () =
       expect(gespeichert).toEqual({
         abzug: anteil > 0,
         anteil,
-        note: anteil > 0 ? "Aus Lexoffice übernommen; die Vorsteuer ist dort schon angemeldet." : "Aus Lexoffice übernommen.",
+        note: anteil > 0 ? "Aus Lexware Office übernommen; die Vorsteuer ist dort schon angemeldet." : "Aus Lexware Office übernommen.",
       });
     });
   });

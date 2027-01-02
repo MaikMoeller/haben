@@ -10,6 +10,13 @@ describe("journalPasst (#3447)", () => {
     expect(journalPasst("Miete", ["Müller"], "Muller")).toBe(true);
   });
 
+  it("findet Buchungstexte mit „Lexware Office“ auch unter dem alten Namen (#4657)", () => {
+    expect(journalPasst("Offene Rechnung RE-1 aus Lexware Office", [], "Lexoffice")).toBe(true);
+    expect(journalPasst("Offene Rechnung RE-1 aus Lexoffice", [], "Lexoffice")).toBe(true);
+    expect(journalPasst("Miete", [], "Lexoffice")).toBe(false);
+    expect(journalPasst("Lexware Office nach Lexware Office", [], "Lexoffice nach Lexoffice")).toBe(true);
+  });
+
   it("lässt ein leeres Suchfeld alles zeigen", () => {
     expect(journalPasst("Miete", ["Bank"], "")).toBe(true);
     expect(journalPasst("Miete", ["Bank"], "  ")).toBe(true);

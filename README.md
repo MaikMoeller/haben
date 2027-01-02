@@ -114,7 +114,7 @@ gleicht je Jahr ab, damit du vor der Kündigung siehst, dass alles da ist.
 
 | | Was es ist | Umzug nach Haben |
 |---|---|---|
-| Lexware Office (früher lexoffice) | Buchhaltung und Rechnungen als Cloud-Dienst im Abo | Über die Public API, eine Sicherung aus der Web-Oberfläche oder den DATEV-Export ([Umzug](https://haben.app/lexoffice.html)) |
+| Lexware Office (vormals Lexoffice) | Buchhaltung und Rechnungen als Cloud-Dienst im Abo | Über die Public API, eine Sicherung aus der Web-Oberfläche oder den DATEV-Export ([Umzug](https://haben.app/lexoffice.html)) |
 | sevDesk | Buchhaltung und Rechnungen als Cloud-Dienst im Abo | Mit API-Token samt Anlagen, ohne ihn per Sicherung aus der Web-Oberfläche oder über die Exporte ([Umzug](https://haben.app/sevdesk.html)) |
 | FastBill | Rechnungen und Buchhaltung online im Abo | Rechnungen, Gutschriften, Ausgaben, Einnahmen, Angebote, Kunden und Artikel über die API ([Umzug](https://haben.app/fastbill.html)) |
 | MOCO | Projekte, Zeiterfassung und Rechnungen für Agenturen im Abo | Rechnungen mit Stornos und Zahlungen, Angebote und Kontakte über die API ([Umzug](https://haben.app/moco.html)) |
@@ -309,6 +309,6 @@ Weitere Open-Source-Apps für deinen eigenen Server, etwa für Mail, Office-Doku
 <sub>Lizenz: <a href="LICENSE">AGPL-3.0</a> · © Tristan Teufel und Mitwirkende · Spiegel: <a href="https://git.speicherstadt.org/speicherstadt/haben">git.speicherstadt.org</a><br>
 Wer eine veränderte Fassung von Haben für andere übers Netz betreibt, muss ihnen den Quellcode anbieten (§ 13 AGPL); der Link steht in der Navigation. Für IT-Dienstleister, Hoster und Steuerberatungen: <a href="https://speicherstadt.org/partner/">Partnerprogramm</a>.<br>
 Haben ist keine Steuerberatung. Konten, Kategorien und Aufbewahrung vor dem Echtbetrieb mit deiner Steuerberatung abgleichen.<br>
-ELSTER ist eine Marke der Finanzverwaltung; Lexware Office (lexoffice), sevDesk, FastBill, MOCO, BuchhaltungsButler, Accountable und DATEV sind Marken ihrer Inhaber. Haben steht weder mit der Finanzverwaltung noch mit diesen Unternehmen in Verbindung.</sub>
+ELSTER ist eine Marke der Finanzverwaltung; Lexware Office (vormals Lexoffice), sevDesk, FastBill, MOCO, BuchhaltungsButler, Accountable und DATEV sind Marken ihrer Inhaber. Haben steht weder mit der Finanzverwaltung noch mit diesen Unternehmen in Verbindung.</sub>
 
 </div>

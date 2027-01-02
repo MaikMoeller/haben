@@ -1,5 +1,5 @@
 import type { CentRange } from "@haben/core";
-import { type SQLWrapper, between, or, sql } from "drizzle-orm";
+import { type SQL, type SQLWrapper, between, or, sql } from "drizzle-orm";
 
 /** Maskiert SQL-LIKE-Platzhalter, damit Nutzereingaben mit % oder _ buchstäblich gesucht werden */
 export function likePattern(query: string, prefix = false): string {
@@ -7,8 +7,17 @@ export function likePattern(query: string, prefix = false): string {
   return `${prefix ? "" : "%"}${escaped}%`;
 }
 
+/**
+ * Wer den alten Namen „Lexoffice“ sucht, findet auch Texte mit dem heutigen, etwa die Notiz „Aus Lexware Office
+ * übernommen“ (#4657). `heute` ist der heutige Name in der Schreibweise der verglichenen Spalte.
+ */
+export function auchHeutigerName(muster: string, heute: string, trifft: (muster: string) => SQL): SQL {
+  const neu = muster.replace(/lexoffice/gi, heute);
+  return neu === muster ? trifft(muster) : sql`(${trifft(muster)} or ${trifft(neu)})`;
+}
+
 export function unaccentIlike(column: SQLWrapper, pattern: string) {
-  return sql`haben_unaccent(${column}) ilike haben_unaccent(${pattern})`;
+  return auchHeutigerName(pattern, "Lexware Office", (muster) => sql`haben_unaccent(${column}) ilike haben_unaccent(${muster})`);
 }
 
 export function numberRank(column: SQLWrapper, query: string) {

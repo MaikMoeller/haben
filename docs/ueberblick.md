@@ -33,9 +33,9 @@ Den Rundgang in Bildern gibt die [Startseite](index.md). Hier der Einstieg je Be
 
     ---
 
-    Aus Lexoffice, sevDesk und anderen Programmen umziehen, mit Stichtag, offenen Posten und Archiv der alten Jahre.
+    Aus Lexware Office, sevDesk und anderen Programmen umziehen, mit Stichtag, offenen Posten und Archiv der alten Jahre.
 
-    [Lexoffice](lexoffice.md) · [sevDesk](sevdesk.md) · [CSV-Import](csv-import.md)
+    [Lexware Office](lexoffice.md) · [sevDesk](sevdesk.md) · [CSV-Import](csv-import.md)
 
 - :material-shield-check-outline:{ .lg .middle } **[Betrieb](installation-backup.md)**
 

@@ -117,7 +117,7 @@ function signed<T extends { net: Cents; tax: Cents }>(items: T[], negative: bool
 
 function requireDate(primary: string | null | undefined, fallback: string | null | undefined, id: string): string {
   const d = lexDate(primary) ?? lexDate(fallback);
-  if (!d) throw new Error(`Lexoffice-Beleg ${id} hat kein Belegdatum`);
+  if (!d) throw new Error(`Beleg ${id} aus Lexware Office hat kein Belegdatum`);
   return d;
 }
 
@@ -267,7 +267,7 @@ export function mapSalesDocument(type: LexSalesDocumentType, d: LexSalesDocument
  * Datum fällt dann auf createdDate zurück, Beträge sind 0.
  */
 export function mapVoucher(v: LexVoucher, id: string): LegacyVoucher {
-  if (!VOUCHER_TYPES.has(v.type)) throw new Error(`Unbekannter Lexoffice-Belegtyp „${v.type}“ (Beleg ${id})`);
+  if (!VOUCHER_TYPES.has(v.type)) throw new Error(`Unbekannter Belegtyp „${v.type}“ aus Lexware Office (Beleg ${id})`);
   const type = v.type as LegacyVoucherType;
   const negative = CREDIT_NOTE_TYPES.has(type);
   const isGross = v.taxType === "gross";

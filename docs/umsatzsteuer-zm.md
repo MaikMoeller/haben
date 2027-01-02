@@ -40,7 +40,7 @@ Ist für das Jahr schon ein Quartal gemeldet, geht der Wechsel erst ab dem näch
 
 Bei EU-Warenrechnungen, die vor dem Update ohne Meldetag festgeschrieben wurden, mindern Storno und Rechnungskorrektur weiterhin das Quartal ihrer Ausstellung, Skonto und Forderungsausfall das Quartal der Ausbuchung.
 
-Haben fasst alles je USt-IdNr. des Kunden und Umsatzart zusammen und meldet volle Euro. Unter **Rechnungen dazu** steht jede Rechnung mit ihrem Betrag. Aus Lexoffice übernommene Rechnungen zählen nicht mit, ihre Meldung lief dort.
+Haben fasst alles je USt-IdNr. des Kunden und Umsatzart zusammen und meldet volle Euro. Unter **Rechnungen dazu** steht jede Rechnung mit ihrem Betrag. Aus Lexware Office übernommene Rechnungen zählen nicht mit, ihre Meldung lief dort.
 
 ## Vorprüfung der ZM
 

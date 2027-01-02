@@ -49,7 +49,7 @@ Fehlt einem Beleg eine Datei, hält Haben fest, warum. Belegansicht, Abgleich un
 | Ohne Datei | Der Beleg kam ohne Datei | Datei im alten Programm anhängen und **Erneut abrufen**, bei einem Export neu hochladen; bestätigen lässt sich das nicht |
 | Ohne Datei, zu prüfen | sevDesk nennt am Beleg keine Datei | In sevDesk nachsehen; gibt es wirklich keine, in der Belegansicht bestätigen |
 | Ohne Datei, bestätigt | Du hast es bestätigt | Nichts; zählt im Abgleich getrennt |
-| Ohne Beleg | Die Buchung hat keinen Einzelbeleg (Accountable, Buchungen ohne Beleg aus der Lexoffice-Sicherung, WISO) | Bei einer Ausgabe aus Accountable oder der Lexoffice-Sicherung auf Wunsch mit **Buchung ohne Beleg bestätigen** festhalten; sonst bleibt es ein Merkmal der Buchung |
+| Ohne Beleg | Die Buchung hat keinen Einzelbeleg (Accountable, Buchungen ohne Beleg aus der Lexware-Office-Sicherung, WISO) | Bei einer Ausgabe aus Accountable oder der Lexware-Office-Sicherung auf Wunsch mit **Buchung ohne Beleg bestätigen** festhalten; sonst bleibt es ein Merkmal der Buchung |
 
 Die Bestätigung speichert Name, Uhrzeit und Notiz und lässt sich mit Grund zurücknehmen; jeder Stand bleibt im Verlauf. Eine Rechnung oder Gutschrift lässt sich nicht als „ohne Datei“ bestätigen.
 

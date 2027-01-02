@@ -93,7 +93,7 @@ describe.skipIf(!testDatabaseUrl)("Lexoffice-Sicherung: Buchung ohne Beleg bestÃ
     const zeilen = await staende(voucher);
     expect(zeilen).toHaveLength(1);
     expect(zeilen[0]!.state).toBe("bestaetigt_ohne_datei");
-    expect(zeilen[0]!.message).toBe("Lexoffice-Sicherung: Kassenbon liegt nicht vor");
+    expect(zeilen[0]!.message).toBe("Lexware-Office-Sicherung: Kassenbon liegt nicht vor");
 
     const nachher = await archiv.legacyVoucherDetail(voucher);
     expect(nachher!.fileState).toMatchObject({ status: "ohne_datei_bestaetigt", canConfirmWithoutFile: false });
@@ -156,7 +156,7 @@ describe.skipIf(!testDatabaseUrl)("Lexoffice-Sicherung: Buchung ohne Beleg bestÃ
     const nachher = await exportDateien(2026);
     expect(nachher.belege).toContain("ohne Datei, bestÃ¤tigt");
     expect(nachher.belege).not.toContain("Buchung ohne Beleg");
-    expect(nachher.verlauf).toContain("Lexoffice-Sicherung: Buchung ohne Belegbild in der Quelle");
+    expect(nachher.verlauf).toContain("Lexware-Office-Sicherung: Buchung ohne Belegbild in der Quelle");
 
     // Und der offene Punkt im Abgleich ist weg
     const jahr = (await archiv.reconciliation()).years.find((y) => y.year === 2026)!;

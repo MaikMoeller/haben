@@ -1,5 +1,5 @@
 import { type AnyColumn, type SQL, type SQLWrapper, sql } from "drizzle-orm";
-import { likePattern, unaccentIlike } from "../../lib/search.ts";
+import { auchHeutigerName, likePattern, unaccentIlike } from "../../lib/search.ts";
 import { type FundArt, type Fundstelle, istVolltextSuche, suchformNadel } from "../../lib/volltext.ts";
 
 /*
@@ -45,7 +45,7 @@ export function fundstelleFeld(kurz: SQL | undefined, muster: string | null, fun
 export const suchformSpalte = (spalte: AnyColumn) => sql`haben_unaccent(regexp_replace(${spalte}, '[^[:alnum:]]+', '', 'g'))`;
 
 /** Feldsuche in der Vergleichsform: `muster` ist `likePattern` der Vergleichsform der Eingabe */
-export const suchformIlike = (spalte: AnyColumn, muster: string) => sql`${suchformSpalte(spalte)} ilike ${muster}`;
+export const suchformIlike = (spalte: AnyColumn, muster: string) => auchHeutigerName(muster, "lexwareoffice", (m) => sql`${suchformSpalte(spalte)} ilike ${m}`);
 
 /**
  * LIKE-Muster der Feldsuche in der Vergleichsform (#3360, #3447); null bei Datum, Betrag und einer Eingabe ohne

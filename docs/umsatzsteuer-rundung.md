@@ -1,7 +1,7 @@
 ---
 title: "Rundung, Kz 83 und übernommene Buchungen"
 description: >-
-  Welche Kennzahlen volle Euro oder Cent tragen, wie Kz 83 entsteht, Quellen aufklappen sowie Lexoffice-Posten
+  Welche Kennzahlen volle Euro oder Cent tragen, wie Kz 83 entsteht, Quellen aufklappen sowie Posten aus Lexware Office
   und Umbuchungen im Abschluss.
 ---
 
@@ -36,13 +36,15 @@ Unter jeder Kennzahl steht, wie viele Zahlungseingänge, Rechnungen oder Belege 
 
 Die Beträge dort sind centgenau, also vor dem Abschneiden. [Freie Buchungen](buchhaltung-manuell.md) stehen nicht in den Quellen; sie zählen trotzdem und stehen im Journal unter der Herkunft „Manuell“.
 
-## Übernahmen aus Lexoffice
+<a id="übernahmen-aus-lexoffice"></a>
 
-Bei der [Migration aus Lexoffice](umzug-buchung.md#wie-gebucht-wird) übernommene offene Posten sind schon in Lexoffice gemeldet und werden nicht doppelt gezählt:
+## Übernahmen aus Lexware Office
+
+Bei der [Migration aus Lexware Office](umzug-buchung.md#wie-gebucht-wird) übernommene offene Posten sind schon in Lexware Office gemeldet und werden nicht doppelt gezählt:
 
 - Übernommene Belege zählen nie für Kz 66.
 - Übernommene Rechnungen zählen bei Soll-Versteuerung nicht.
-- Bei Ist-Versteuerung zählt der Zahlungseingang auf eine übernommene Rechnung mit, auch in Kz 43 und 48, denn die Steuer war in Lexoffice noch nicht fällig.
+- Bei Ist-Versteuerung zählt der Zahlungseingang auf eine übernommene Rechnung mit, auch in Kz 43 und 48, denn die Steuer war in Lexware Office noch nicht fällig.
 
 ## Umbuchung der Steuerkonten im Abschluss
 

@@ -1,4 +1,4 @@
-import { suchform, suchformNadel } from "../../../lib/volltext.ts";
+import { enthaeltNadel, suchform, suchformNadel } from "../../../lib/volltext.ts";
 
 /**
  * Filter der Buchungsliste für den Suchtext (#3447): Buchungstext und Kontonamen ohne Punkt, Bindestrich, Leerzeichen
@@ -7,7 +7,7 @@ import { suchform, suchformNadel } from "../../../lib/volltext.ts";
  */
 export function journalPasst(text: string, kontonamen: readonly string[], query: string): boolean {
   const nadel = suchformNadel(query);
-  if (nadel !== null) return suchform(text).includes(nadel) || kontonamen.some((name) => suchform(name).includes(nadel));
+  if (nadel !== null) return [text, ...kontonamen].some((feld) => enthaeltNadel(suchform(feld), nadel));
   const q = query.trim().toLowerCase();
   if (!q) return true;
   return text.toLowerCase().includes(q) || kontonamen.some((name) => name.toLowerCase().includes(q));

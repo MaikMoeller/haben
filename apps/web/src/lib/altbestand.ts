@@ -2,7 +2,7 @@ import type { LegacySource } from "../server/db/schema.ts";
 
 /** Herkunft eines archivierten Belegs: Name im Archiv und Produkt, aus dem er stammt */
 export const LEGACY_SOURCE: Record<LegacySource, { name: string; product: string }> = {
-  lexoffice: { name: "Lexoffice", product: "Lexware Office" },
+  lexoffice: { name: "Lexware Office", product: "Lexware Office" },
   sevdesk: { name: "sevDesk", product: "sevDesk" },
   buchhaltungsbutler: { name: "BuchhaltungsButler", product: "BuchhaltungsButler" },
   accountable: { name: "Accountable", product: "Accountable" },

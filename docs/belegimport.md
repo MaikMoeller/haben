@@ -116,7 +116,7 @@ Weitere Arten sind `kind: "quote"` für Angebote, Auftragsbestätigungen und Lie
 | `externalService13b` | Reverse Charge, Leistung ins EU-Ausland | Kz 21 |
 | `constructionService13b` | Bauleistung im Inland, Kunde schuldet die Steuer (§ 13b Abs. 5 UStG) | Kz 60 |
 
-Eine Buchung kann mit `beleg` auf ihren Beleg verweisen, etwa nach Belegfeld 1 eines DATEV-Stapels: `"beleg": "eingang-17"` nennt die `externalId` (nicht die Belegnummer) eines `invoice`-Eintrags derselben Quelle aus demselben oder einem früheren Paket; Belege aus dem Abruf von sevDesk oder Lexoffice erreicht er nicht.
+Eine Buchung kann mit `beleg` auf ihren Beleg verweisen, etwa nach Belegfeld 1 eines DATEV-Stapels: `"beleg": "eingang-17"` nennt die `externalId` (nicht die Belegnummer) eines `invoice`-Eintrags derselben Quelle aus demselben oder einem früheren Paket; Belege aus dem Abruf von sevDesk oder Lexware Office erreicht er nicht.
 
 Journal, Kontenblatt und Archiv [verlinken](buchhaltung-buchungen.md) dann Buchung und Beleg in beide Richtungen. Einen unbekannten Verweis weist `--anwenden` ab und nennt die Buchung.
 

@@ -222,7 +222,7 @@ describe.skipIf(!testDatabaseUrl)("Offene Gutschriften übernehmen (Postgres)", 
         expect(await legacy.takeOverAll(actor)).toEqual([{ number: "GS-L-1" }]);
         const [invoice] = await sql`select id, kind, corrects_id, net, tax, gross, reduction_rule, note from invoices where lexoffice_voucher_id = ${id}`;
         expect(invoice).toMatchObject({ kind: "korrektur", corrects_id: null, net: -10_000, tax: -1_900, gross: -11_900, reduction_rule: "rueckgewaehr" });
-        expect(invoice!.note).toMatch(/^Gutschrift aus Lexoffice übernommen/);
+        expect(invoice!.note).toMatch(/^Gutschrift aus Lexware Office übernommen/);
         const rows = await sql`select e.date::text as date, l.account, l.debit, l.credit from journal_lines l join journal_entries e on e.id = l.entry_id
           where e.source_type = 'invoice' and e.source_id = ${invoice!.id} order by l.account`;
         // Forderungen im Haben: das Guthaben des Kunden. Soll: Minderung schon im Altprogramm gemeldet; Ist: noch nicht, sie
@@ -294,7 +294,7 @@ describe.skipIf(!testDatabaseUrl)("Offene Gutschriften übernehmen (Postgres)", 
       });
       const items = await legacy.openLegacyItems();
       expect(items.map((i) => [i.number, i.blocker])).toEqual([
-        ["RE-7", "keine Datei aus Lexoffice"],
+        ["RE-7", "keine Datei aus Lexware Office"],
         ["GS-7", null],
       ]);
       expect(await legacy.takeOverAll(actor)).toEqual([{ number: "GS-7" }]);

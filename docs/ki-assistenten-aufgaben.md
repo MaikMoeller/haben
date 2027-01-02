@@ -51,10 +51,10 @@ Danach laufen wie nach jedem Abruf die automatische Zuordnung von [Zahlungseing�
 
 ## Voranmeldungen aus Lexware Office vergleichen
 
-Die `lexoffice_`-Werkzeuge helfen beim [Umzug aus Lexoffice](lexoffice.md). Was der Assistent damit prüfen kann:
+Die `lexoffice_`-Werkzeuge helfen beim [Umzug aus Lexware Office](lexoffice.md). Was der Assistent damit prüfen kann:
 
 - **Vollständigkeit:** `lexoffice_abgleich` zeigt je Jahr, welche Prüfungen offen sind (fehlender DATEV-Stapel, ELSTER-Protokolle, Kontoauszüge, Belege ohne Datei), welche Dateien abgelegt sind und welche Belege der Abruf nicht lesen konnte.
-- **Voranmeldungen:** Gib dem Assistenten die Zahlen einer in Lexware Office abgegebenen Voranmeldung, etwa „Vergleich die Voranmeldung März 2025 aus Lexoffice mit dem Altbestand in Haben: Kz 81 12.345, Kz 66 1.234“.
+- **Voranmeldungen:** Gib dem Assistenten die Zahlen einer in Lexware Office abgegebenen Voranmeldung, etwa „Vergleich die Voranmeldung März 2025 aus Lexware Office mit dem Altbestand in Haben: Kz 81 12.345, Kz 66 1.234“.
 
     Er nimmt die nachgerechneten Monatswerte aus `lexoffice_abgleich` und geht bei einer Abweichung mit `lexoffice_belege` und `lexoffice_beleg` bis auf den einzelnen Beleg zurück. Was weder Einnahme noch Ausgabe ist ([Einordnung](lexoffice-abgleich.md#einordnung-bei-gmbh-und-ug)), steht summiert unter `nichtEinnahmeOderAusgabe`.
 - **Konten und EÜR:** Die Lexware-API liefert keine Buchungen. Die stehen im DATEV-Buchungsstapel, den du im Archiv ablegst. `lexoffice_konten` rechnet daraus Salden je Konto und Monat oder Jahr, `lexoffice_buchungen` zeigt die einzelnen Buchungen eines Kontos.

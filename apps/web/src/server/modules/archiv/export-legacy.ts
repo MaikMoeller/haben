@@ -190,7 +190,7 @@ async function* voucherArchiveFiles(year: number, problems: string[], usedPaths:
         paths.push(path.slice("lexoffice/".length));
       } catch (error) {
         problems.push(
-          `${LEGACY_SOURCE[voucher.source].name}-Beleg ${voucher.number || voucher.id}: Datei ${file.filename} nicht lesbar – ${error instanceof Error ? error.message : String(error)}`,
+          `Beleg ${voucher.number || voucher.id} aus ${LEGACY_SOURCE[voucher.source].name}: Datei ${file.filename} nicht lesbar – ${error instanceof Error ? error.message : String(error)}`,
         );
       }
     }
@@ -222,7 +222,7 @@ async function* voucherArchiveFiles(year: number, problems: string[], usedPaths:
           "Notiz",
           "Dateien",
           "SHA-256",
-          "Lexoffice-ID",
+          "Lexware-Office-ID",
           "Quelle",
           "Dateistand",
           "Tags",

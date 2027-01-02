@@ -217,9 +217,9 @@ export const MCP_TOOLS: McpTool[] = [
   ...ARCHIV_TOOLS,
   tool({
     name: "lexoffice_abgleich",
-    title: "Umzug aus Lexoffice: Abgleich",
+    title: "Umzug aus Lexware Office: Abgleich",
     description:
-      "Stand des Umzugs aus Lexware Office (Lexoffice): Verbindung, letzter Abruf mit fehlgeschlagenen Belegen, und je Geschäftsjahr " +
+      "Stand des Umzugs aus Lexware Office (vormals Lexoffice): Verbindung, letzter Abruf mit fehlgeschlagenen Belegen, und je Geschäftsjahr " +
       "die Prüfungen vor der Kündigung, Summen der Einnahmen und Ausgaben, Steuerarten und die Umsatzsteuer je Monat, nachgerechnet " +
       "aus den abgerufenen Belegen (Kz 81, 86, 66 und Sonderfälle wie Kz 21, 41, 43, 45, 60, 62, 87). Zum Vergleich mit den in Lexware " +
       "Office abgegebenen Voranmeldungen; ELSTER meldet Bemessungsgrundlagen in vollen Euro. Der Altbestand zählt nicht in Habens eigene " +
@@ -292,7 +292,7 @@ export const MCP_TOOLS: McpTool[] = [
 
   tool({
     name: "lexoffice_konten",
-    title: "Umzug aus Lexoffice: Konten aus dem DATEV-Stapel",
+    title: "Umzug aus Lexware Office: Konten aus dem DATEV-Stapel",
     description:
       "Summen je Konto (Soll, Haben, Saldo) aus dem archivierten DATEV-Buchungsstapel von Lexware Office für ein Jahr oder einen " +
       "Monat, mit Kontenklasse und Art (Ertrag, Aufwand, Bestand) und den Summen der Ertrags- und Aufwandskonten als grobe EÜR. Zum " +

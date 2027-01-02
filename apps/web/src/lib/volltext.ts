@@ -68,6 +68,14 @@ export function suchformNadel(query: string): string | null {
   return parseDateSearch(query) === null && !istBetragseingabe(query) && suchform(query) !== "" ? suchform(query) : null;
 }
 
+/**
+ * Feldsuche im Browser: Steht `nadel` in `text`, beide in derselben Vergleichsform? Wie auf dem Server (`auchHeutigerName`)
+ * findet der alte Name „Lexoffice“ auch den heutigen (#4657).
+ */
+export function enthaeltNadel(text: string, nadel: string): boolean {
+  return text.includes(nadel) || text.includes(nadel.replace(/lexoffice/g, "lexwareoffice"));
+}
+
 /** Ausschnitt um die erste Stelle, an der `query` steht; findet sie sich nicht, der Anfang */
 export function ausschnitt(text: string, query: string, laenge = 80): string {
   if (text.length <= laenge) return text;

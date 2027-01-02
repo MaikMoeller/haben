@@ -228,7 +228,8 @@ export async function confirmWithoutFile(actor: string, voucherId: string, note:
       (latest?.state == null && (voucher.source === "accountable" || voucher.source === "lexoffice") && voucher.ohneBeleg);
     if (!standOffen) throw new FileStateError("Erst ein Abruf aus sevDesk stellt fest, ob der Beleg eine Datei nennt.");
     const text = note.trim();
-    const herkunft = voucher.source === "accountable" ? "Accountable-Stapel" : voucher.source === "lexoffice" ? "Lexoffice-Sicherung" : "In sevDesk geprüft";
+    const herkunft =
+      voucher.source === "accountable" ? "Accountable-Stapel" : voucher.source === "lexoffice" ? "Lexware-Office-Sicherung" : "In sevDesk geprüft";
     await tx.insert(schema.legacyFileStates).values({
       voucherId,
       importId: null,
@@ -238,7 +239,7 @@ export async function confirmWithoutFile(actor: string, voucherId: string, note:
         : voucher.source === "accountable"
           ? "Accountable-Stapel: keine Beleg-GUID, kein Belegbild vorhanden."
           : voucher.source === "lexoffice"
-            ? "Lexoffice-Sicherung: Buchung ohne Beleg, kein Belegbild in der Quelle."
+            ? "Lexware-Office-Sicherung: Buchung ohne Beleg, kein Belegbild in der Quelle."
             : "In sevDesk geprüft: keine Datei hinterlegt.",
       createdBy: actor,
     });

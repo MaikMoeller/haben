@@ -4,7 +4,7 @@ import { formatDayMonth } from "./format.ts";
 import { listenZipAdresse } from "./listen-zip.ts";
 import { imZeitraum, type ListenZeitraum, zeitraumFelder } from "./listen-zeitraum.ts";
 import { parseSuchbetrag, suchbetragPasst, type Suchbetraege } from "./suchbetrag.ts";
-import { suchform, suchformNadel } from "./volltext.ts";
+import { enthaeltNadel, suchform, suchformNadel } from "./volltext.ts";
 
 import { BELEG_FILTER, BELEG_SPALTEN, RICHTUNGEN, type BelegFilter, type BelegSpalte } from "./belegliste-filter.ts";
 
@@ -262,7 +262,7 @@ export function sucheBelege<
   const vergleich = nad !== null ? suchform : (text: string) => text.toLowerCase();
   const direkt = documents.filter(
     (doc) =>
-      (needle !== "" && [doc.supplierName, doc.invoiceNumber, doc.filename].some((v) => v && vergleich(v).includes(needle))) ||
+      (needle !== "" && [doc.supplierName, doc.invoiceNumber, doc.filename].some((v) => v && enthaeltNadel(vergleich(v), needle))) ||
       (range !== null &&
         suchbetragPasst(range, {
           suchBruttoEuro: doc.suchBruttoEuro === undefined ? doc.gross : doc.suchBruttoEuro,

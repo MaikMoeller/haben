@@ -213,7 +213,7 @@ describe.skipIf(!testDatabaseUrl)("MCP-Zugang für KI-Assistenten (Postgres)", (
     expect((await call("lexoffice_konten", { zeitraum: "2023-13" })).isError).toBe(true);
     const missing = await call("lexoffice_beleg", { beleg: "RE1019" });
     expect(missing.isError).toBe(true);
-    expect(missing.content[0]!.text).toMatch(/Kein Lexoffice-Beleg „RE1019“/);
+    expect(missing.content[0]!.text).toMatch(/Kein Beleg aus Lexware Office zu „RE1019“/);
     for (const name of [
       "fristen",
       "offene_posten",

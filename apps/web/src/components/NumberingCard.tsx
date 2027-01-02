@@ -48,8 +48,8 @@ export function NumberingCard({ numbering, contactId }: { numbering: Numbering; 
     <form noValidate className="card" onSubmit={nachPruefung(onSubmit)} aria-labelledby={`${id}-heading`}>
       <h2 id={`${id}-heading`}>{title}</h2>
       <p className="small muted" style={{ margin: 0 }}>
-        Nächste Nummer: <span className="mono">{numbering.next}</span>. Nummern werden erst beim Festschreiben vergeben und laufen lückenlos. Um nach Lexoffice
-        oder sevDesk weiterzuzählen, die nächste laufende Nummer eintragen; zurücksetzen geht nicht.
+        Nächste Nummer: <span className="mono">{numbering.next}</span>. Nummern werden erst beim Festschreiben vergeben und laufen lückenlos. Um nach Lexware
+        Office oder sevDesk weiterzuzählen, die nächste laufende Nummer eintragen; zurücksetzen geht nicht.
       </p>
       <Field label="Nächste laufende Nummer">
         {(control) => <input {...control} name="next" type="number" min={numbering.last + 1} defaultValue={numbering.last + 1} required />}

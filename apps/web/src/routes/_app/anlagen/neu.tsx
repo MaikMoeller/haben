@@ -73,11 +73,11 @@ function NewAssetPage() {
           <NoticeBanner notice={notice} />
         </section>
         <aside className="card stack" aria-label="Hinweise">
-          <h2>Aus Lexoffice übernehmen</h2>
+          <h2>Aus Lexware Office übernehmen</h2>
           <p className="small" style={{ margin: 0 }}>
-            Die Lexoffice-Schnittstelle liefert kein Anlagenverzeichnis. Öffne in Lexoffice das Anlagenverzeichnis und übertrage je Anlage Bezeichnung,
-            Anschaffungsdatum, Anschaffungskosten, Nutzungsdauer und den Buchwert zum 31.12. des letzten Jahres, das Lexoffice abgeschlossen hat. Als ersten Tag
-            in Haben nimmst du den 01.01. des Folgejahres.
+            Die Schnittstelle von Lexware Office liefert kein Anlagenverzeichnis. Öffne dort das Anlagenverzeichnis und übertrage je Anlage Bezeichnung,
+            Anschaffungsdatum, Anschaffungskosten, Nutzungsdauer und den Buchwert zum 31.12. des letzten Jahres, das Lexware Office abgeschlossen hat. Als
+            ersten Tag in Haben nimmst du den 01.01. des Folgejahres.
           </p>
           <p className="small muted" style={{ margin: 0 }}>
             Neue Anschaffungen legst du nicht hier an: Buche den Beleg mit der Kategorie „Anlagegut“, dann entsteht die Anlage mit dem Beleg. Geringwertige

@@ -42,18 +42,18 @@ Diese Seite nennt die Dateien zu Journal, Steuer, Bank, Stammdaten und Protokoll
 
 ## Ordner lexoffice
 
-Der Ordner `lexoffice/` enthält, falls du aus Lexoffice umgezogen bist (siehe [Umzug aus Lexoffice](lexoffice.md)):
+Der Ordner `lexoffice/` enthält, falls du aus Lexware Office umgezogen bist (siehe [Umzug aus Lexware Office](lexoffice.md)):
 
 | Pfad | Inhalt |
 | --- | --- |
-| `lexoffice/belege/` | Original-PDFs, E-Rechnungs-XML und Anhänge der Lexoffice-Belege des Jahres |
-| `lexoffice/belege.csv` | Je Beleg Art, Richtung, Nummer, Kontakt, Beträge, Status, Zahlungsdatum, Steuersätze und Kategorien als JSON, Dateien mit SHA-256, Lexoffice-ID, [Dateistand](umzug-abruf.md#dateistand) und bei sevDesk die Tags. „abgelöst“ im Status: Ein späterer Abruf hat die [gebuchte Fassung](lexoffice.md#weiterer-abruf) gebracht |
-| `lexoffice/dateistand.csv` | Verlauf des Dateistands von Belegen aus sevDesk, aus dem Accountable-Stapel und aus Lexoffice: fehlende Datei, fehlgeschlagener Abruf, fehlender Anhang, Bestätigung ohne Datei mit Benutzer-ID, Rücknahme einer Bestätigung, nachgeladene Datei |
+| `lexoffice/belege/` | Original-PDFs, E-Rechnungs-XML und Anhänge der Belege aus Lexware Office des Jahres |
+| `lexoffice/belege.csv` | Je Beleg Art, Richtung, Nummer, Kontakt, Beträge, Status, Zahlungsdatum, Steuersätze und Kategorien als JSON, Dateien mit SHA-256, Lexware-Office-ID, [Dateistand](umzug-abruf.md#dateistand) und bei sevDesk die Tags. „abgelöst“ im Status: Ein späterer Abruf hat die [gebuchte Fassung](lexoffice.md#weiterer-abruf) gebracht |
+| `lexoffice/dateistand.csv` | Verlauf des Dateistands von Belegen aus sevDesk, aus dem Accountable-Stapel und aus Lexware Office: fehlende Datei, fehlgeschlagener Abruf, fehlender Anhang, Bestätigung ohne Datei mit Benutzer-ID, Rücknahme einer Bestätigung, nachgeladene Datei |
 | `lexoffice/zahlungen.csv` | Einzelzahlungen zu sevDesk-Vorgängen nach Zahlungsdatum: Belegnummer, Betrag, Konto, Umsatz- und Zuordnungs-ID der Quelle; auch später aufgehobene. Welche gelten, nennt `zahlungsstand.csv` |
 | `lexoffice/zahlungsstand.csv` | Zahlungsstände zu Belegen des Jahres aus sevDesk und Lexware Office, die ein späterer Abruf nachgetragen hat ([sevDesk](sevdesk-zahlungen.md#zahlungen), [Lexware Office](lexoffice.md#weiterer-abruf)): Zeitpunkt, Status, offener Betrag, Zahldatum und bei sevDesk die Zuordnungs-IDs der Zahlungen, die dazu gehören. `belege.csv` nennt den jüngsten Stand |
 | `lexoffice/bankumsaetze.csv` | Bankumsätze aus sevDesk nach Konto und Buchungstag, auch ohne Zuordnung, mit Wertstellung, Gebühr, Status und Umbuchung; ohne die Tage, die der Zeitraum eines Kontoauszugs oder Abrufs in Haben für dasselbe Konto abdeckt |
 | `lexoffice/datev-buchungen.csv` | Die Zeilen des DATEV-Buchungsstapels mit Datei und Zeilennummer im Original |
-| `lexoffice/auftraege/`, `lexoffice/auftraege.csv` | [Angebote, Auftragsbestätigungen und Lieferscheine](lexoffice.md#angebote-auftragsbestätigungen-und-lieferscheine) aus Lexware Office: die PDFs und je Dokument Datum, Art, Nummer, Kontakt, Status, Beträge, Lexoffice-ID und Dateien mit SHA-256 |
+| `lexoffice/auftraege/`, `lexoffice/auftraege.csv` | [Angebote, Auftragsbestätigungen und Lieferscheine](lexoffice.md#angebote-auftragsbestätigungen-und-lieferscheine) aus Lexware Office: die PDFs und je Dokument Datum, Art, Nummer, Kontakt, Status, Beträge, Quell-ID und Dateien mit SHA-256 |
 | `lexoffice/originale/<Art>/` | Die unveränderten Originalexporte des Jahres: `datev`, `idea`, `elster`, `kontoauszug`, `storebericht` (Finanzberichte von Google Play und App Store), `sonstiges` |
 
 ## Zusätzlich aus sevDesk

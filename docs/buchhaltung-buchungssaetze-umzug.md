@@ -1,13 +1,15 @@
 ---
-title: "Eröffnungsbuchungen für Posten aus Lexoffice"
+title: "Eröffnungsbuchungen für Posten aus Lexware Office"
 description: >-
-  Wie Haben unbezahlte Rechnungen und Belege aus Lexoffice gegen den Saldenvortrag bucht, getrennt nach Ist und
+  Wie Haben unbezahlte Rechnungen und Belege aus Lexware Office gegen den Saldenvortrag bucht, getrennt nach Ist und
   Soll, und was nicht doppelt zählt.
 ---
 
-# Eröffnungsbuchungen für offene Posten aus Lexoffice
+# Eröffnungsbuchungen für offene Posten aus Lexware Office
 
-Beim [Umzug aus Lexoffice](lexoffice.md) lassen sich unbezahlte Rechnungen und Eingangsbelege übernehmen. Erlös bzw. Aufwand stehen schon in den alten Büchern, deshalb bucht Haben gegen den Saldenvortrag.
+<a id="eröffnungsbuchungen-für-offene-posten-aus-lexoffice"></a>
+
+Beim [Umzug aus Lexware Office](lexoffice.md) lassen sich unbezahlte Rechnungen und Eingangsbelege übernehmen. Erlös bzw. Aufwand stehen schon in den alten Büchern, deshalb bucht Haben gegen den Saldenvortrag.
 
 Gebucht wird auf den Tag nach dem [Stichtag](umzug-offene-posten.md#stichtag), den ersten Tag in Haben (meist den 1. Januar). Übernommen wird, was am Stichtag offen war, auch wenn es danach bezahlt wurde.
 

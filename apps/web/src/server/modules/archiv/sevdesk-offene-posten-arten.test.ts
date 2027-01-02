@@ -305,15 +305,15 @@ describe.skipIf(!testDatabaseUrl).each([
     expect(items.filter((i) => /^(GS|E)-L-/.test(i.number)).map((i) => [i.number, i.claim, i.open, i.blocker])).toEqual([
       ["E-L-3", "receivable", 20_000, expect.stringMatching(/^Einnahmebeleg – /)],
       // Übernehmbar als Korrektur bzw. wie ein Eingangsbeleg (legacy-open-gutschrift.test.ts); hier fehlt nur die Datei
-      ["GS-L-1", "payable", 11_900, "keine Datei aus Lexoffice"],
-      ["GS-L-2", "receivable", 5_000, "keine Datei aus Lexoffice"],
+      ["GS-L-1", "payable", 11_900, "keine Datei aus Lexware Office"],
+      ["GS-L-2", "receivable", 5_000, "keine Datei aus Lexware Office"],
     ]);
   });
 
   it("sperrt Körperschaftsteuer nur bei GmbH und UG, am Namen der Kategorie", async () => {
     const item = (await legacy.openLegacyItems("2025-12-31")).find((i) => i.number === "KSt-2024")!;
     if (rechtsform === "ug") expect(item.blocker).toMatch(/^Steuern vom Einkommen – kein offener Posten/);
-    else expect(item.blocker).toBe("keine Datei aus Lexoffice");
+    else expect(item.blocker).toBe("keine Datei aus Lexware Office");
   });
 
   it("nennt bei der Tilgung eines Darlehens das Darlehen im Bankabgleich, in GmbH und UG nicht nur das Stammkapital", async () => {
@@ -327,15 +327,15 @@ describe.skipIf(!testDatabaseUrl).each([
     const items = await legacy.openLegacyItems("2025-12-31");
     const blocker = (number: string) => items.find((i) => i.number === number)!.blocker;
     expect(blocker("PE-2025")).toMatch(rechtsform === "ug" ? /^Gesellschafter – kein offener Posten/ : /^Privatentnahme – kein offener Posten; .*„Privat“/);
-    expect(blocker("ZI-2025")).toBe("keine Datei aus Lexoffice");
+    expect(blocker("ZI-2025")).toBe("keine Datei aus Lexware Office");
     // Neben einer Ausgabe lässt sich der Beleg nicht als Ganzes übernehmen
     for (const number of ["GewSt-Büro", "PE-Büro"])
-      expect(blocker(number), number).toMatch(/^teils Privates, .* – in Lexoffice prüfen, nur den betrieblichen Teil von Hand erfassen und /);
+      expect(blocker(number), number).toMatch(/^teils Privates, .* – in Lexware Office prüfen, nur den betrieblichen Teil von Hand erfassen und /);
   });
 
   it("sperrt ein Anlagegut bei EÜR; mit Bilanz steht es in den alten Büchern (#3629)", async () => {
     const item = (await legacy.openLegacyItems("2025-12-31")).find((i) => i.number === "Maschine")!;
-    if (rechtsform === "ug") expect(item.blocker).toBe("keine Datei aus Lexoffice");
+    if (rechtsform === "ug") expect(item.blocker).toBe("keine Datei aus Lexware Office");
     else expect(item.blocker).toMatch(/^Anlagegut – /);
   });
 
@@ -352,7 +352,7 @@ describe.skipIf(!testDatabaseUrl).each([
       );
       expect(blocker("ESt-2024")).toMatch(/^Einkommensteuer – privat, kein offener Posten; .*„Steuerzahlung“/);
       // Lohn- und Kirchensteuer der Angestellten ist Betriebsausgabe
-      expect(blocker("LSt-2025")).toBe("keine Datei aus Lexoffice");
+      expect(blocker("LSt-2025")).toBe("keine Datei aus Lexware Office");
     }
   });
 });

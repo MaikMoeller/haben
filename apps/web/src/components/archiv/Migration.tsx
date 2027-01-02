@@ -13,7 +13,7 @@ import { ALL_SOURCES, type MigrationData, type Source } from "./migration-quelle
 
 export const SOURCE_OPTIONS = (Object.keys(ALL_SOURCES) as Source[]).map((s) => ({
   value: s,
-  label: s === "papierkram" ? "Papierkram (API)" : ALL_SOURCES[s].product,
+  label: s === "papierkram" ? "Papierkram (API)" : s === "lexoffice" ? `${ALL_SOURCES[s].product} (vormals Lexoffice)` : ALL_SOURCES[s].product,
 }));
 
 /** Die zuletzt genutzte Quelle, sonst Lexware Office */

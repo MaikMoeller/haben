@@ -185,6 +185,13 @@ describe("sucheBelege", () => {
     expect(sucheBelege(belege, "119,00")).toEqual([belege[0]]);
   });
 
+  it("findet „Lexware Office“ wie der Server auch unter dem alten Namen (#4657)", () => {
+    const lexware = { ...belege[0]!, id: "l", supplierName: "Lexware Office" };
+    const doppelt = { ...belege[0]!, id: "d", supplierName: "", filename: "Lexware Office nach Lexware Office.pdf" };
+    expect(sucheBelege([...belege, lexware], "Lexoffice")).toEqual([lexware]);
+    expect(sucheBelege([...belege, doppelt], "Lexoffice nach Lexoffice")).toEqual([doppelt]);
+  });
+
   it("lässt ein leeres Suchfeld alles zeigen", () => {
     expect(sucheBelege(belege, "  ")).toEqual(belege);
   });

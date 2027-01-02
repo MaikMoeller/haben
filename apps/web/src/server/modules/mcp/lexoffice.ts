@@ -96,7 +96,7 @@ function legacyVoucher(v: LegacyVoucherForVat) {
 export const LEXOFFICE_BELEG_TOOLS: McpTool[] = [
   tool({
     name: "lexoffice_belege",
-    title: "Umzug aus Lexoffice: Belege",
+    title: "Umzug aus Lexware Office: Belege",
     description:
       "Aus Lexware Office abgerufene Rechnungen, Gutschriften und Belege eines Jahres oder Monats mit Beträgen je Steuersatz, Steuerart " +
       "und Zahlungen. Damit lässt sich eine Abweichung in der Umsatzsteuer je Monat bis auf den Beleg zurückverfolgen. Bei " +
@@ -133,16 +133,16 @@ export const LEXOFFICE_BELEG_TOOLS: McpTool[] = [
 
   tool({
     name: "lexoffice_beleg",
-    title: "Umzug aus Lexoffice: ein Beleg",
+    title: "Umzug aus Lexware Office: ein Beleg",
     description:
       "Ein aus Lexware Office abgerufener Beleg mit allen Feldern, Zahlungsstatus, Kategorien, Dateien und der gespeicherten Antwort " +
-      "der Lexware-API. Gesucht nach ID (aus lexoffice_belege), Lexoffice-ID oder Belegnummer. Hilft, wenn der Abruf einen Beleg falsch " +
+      "der Lexware-API. Gesucht nach ID (aus lexoffice_belege), ID in Lexware Office oder Belegnummer. Hilft, wenn der Abruf einen Beleg falsch " +
       "gelesen hat oder ein Betrag nicht zu Lexware Office passt.",
     scope: "haben:lesen",
-    input: { beleg: z.string().min(1).max(100).describe("ID, Lexoffice-ID oder Belegnummer") },
+    input: { beleg: z.string().min(1).max(100).describe("ID, ID in Lexware Office oder Belegnummer") },
     run: async ({ beleg }) => {
       const found = await findLegacyVouchers(beleg);
-      if (found.length === 0) throw new McpError(`Kein Lexoffice-Beleg „${beleg}“ gefunden.`);
+      if (found.length === 0) throw new McpError(`Kein Beleg aus Lexware Office zu „${beleg}“ gefunden.`);
       return {
         belege: found.map(({ voucher, files, raw }) => ({
           id: voucher.id,
@@ -186,7 +186,7 @@ export const LEXOFFICE_BELEG_TOOLS: McpTool[] = [
 export const LEXOFFICE_BUCHUNGEN_TOOLS: McpTool[] = [
   tool({
     name: "lexoffice_buchungen",
-    title: "Umzug aus Lexoffice: Buchungen aus dem DATEV-Stapel",
+    title: "Umzug aus Lexware Office: Buchungen aus dem DATEV-Stapel",
     description:
       "Einzelne Buchungen aus dem archivierten DATEV-Buchungsstapel von Lexware Office für ein Jahr oder einen Monat, auf Wunsch nur " +
       "für ein Konto (als Konto oder Gegenkonto) oder nur Buchungen, deren Belegnummer keinen abgerufenen Beleg findet.",
@@ -197,7 +197,7 @@ export const LEXOFFICE_BUCHUNGEN_TOOLS: McpTool[] = [
         .regex(/^\d{4}(-\d{2})?$/)
         .describe("Jahr als JJJJ oder Monat als JJJJ-MM"),
       konto: z.string().max(10).default("").describe("Kontonummer, z. B. 8400"),
-      ohneBeleg: z.boolean().default(false).describe("Nur Buchungen mit Belegnummer, zu der kein Lexoffice-Beleg existiert"),
+      ohneBeleg: z.boolean().default(false).describe("Nur Buchungen mit Belegnummer, zu der kein Beleg aus Lexware Office existiert"),
       limit: limitSchema,
       offset: offsetSchema,
     },

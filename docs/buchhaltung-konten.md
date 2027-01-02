@@ -61,7 +61,7 @@ Aus der [BWA](bwa-bilanz.md#bwa-für-bilanzierende-unternehmen) öffnet das Kont
 
 ## Als CSV herunterladen
 
-Saldenliste und Kontenblatt gibt es über „CSV“ als Datei, im selben Format wie die übrigen Exporte (Semikolon, Dezimalkomma, UTF-8 mit BOM). Das hilft etwa bei der Steuerberatung oder beim Abgleich mit Lexoffice.
+Saldenliste und Kontenblatt gibt es über „CSV“ als Datei, im selben Format wie die übrigen Exporte (Semikolon, Dezimalkomma, UTF-8 mit BOM). Das hilft etwa bei der Steuerberatung oder beim Abgleich mit Lexware Office.
 
 ### Dateinamen
 

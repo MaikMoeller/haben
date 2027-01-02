@@ -159,7 +159,7 @@ describe.skipIf(!testDatabaseUrl)("Review #3122: Vorsteuer übernommener Belege 
       await sql`update company set ${sql(firma)}`;
       const id = await beleg({ type: "purchasecreditnote", number: "GS-1", taxes: [{ rate: 1900, net: -5_000, tax: -950 }] });
       const [doc] = await sql`select note, vorsteuer_abzug from documents where id = ${id}`;
-      expect(doc).toEqual({ note: "Gutschrift aus Lexoffice übernommen.", vorsteuer_abzug: false });
+      expect(doc).toEqual({ note: "Gutschrift aus Lexware Office übernommen.", vorsteuer_abzug: false });
       const a = await zahlung("30.09.26", "59,50");
       await bank.allocate(actor, { kind: "document", transactionId: a.id, documentId: id, amount: 5_950 });
       expect(await euer()).toEqual({ vorsteuer: 0, buero: -5_950, gewinn: 5_950 });

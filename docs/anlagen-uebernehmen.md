@@ -1,13 +1,13 @@
 ---
 title: "Anlagen aus anderer Buchhaltung übernehmen"
 description: >-
-  Anlagen aus Lexoffice, sevDesk oder einer Liste mit Restbuchwert übernehmen, auch beim Wechsel unter dem Jahr
+  Anlagen aus Lexware Office, sevDesk oder einer Liste mit Restbuchwert übernehmen, auch beim Wechsel unter dem Jahr
   und bei degressiver AfA.
 ---
 
 # Übernahme aus einer anderen Buchhaltung
 
-Aus Lexoffice und den meisten anderen Programmen kommt kein Anlagenverzeichnis über die Schnittstelle. Aus sevDesk holt Haben das Anlagenverzeichnis selbst ([Umzug aus sevDesk](sevdesk-anlagen.md#schritt-4-anlagen-übernehmen)).
+Aus Lexware Office und den meisten anderen Programmen kommt kein Anlagenverzeichnis über die Schnittstelle. Aus sevDesk holt Haben das Anlagenverzeichnis selbst ([Umzug aus sevDesk](sevdesk-anlagen.md#schritt-4-anlagen-übernehmen)).
 
 ## So gehst du vor
 

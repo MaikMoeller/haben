@@ -16,7 +16,7 @@ In dieser Reihenfolge kommst du am schnellsten zu einer vollständigen Buchhaltu
 1. **Konto anlegen** und einen Passkey hinzufügen ([Konto anlegen](einrichtung-konto.md#konto-anlegen)).
 2. **Fragen beantworten:** Rechtsform, Kleinunternehmer, Versteuerung, Voranmeldungszeitraum, Kontenrahmen und welche Bereiche du brauchst ([Fragen zur Einrichtung](einrichtung-fragen.md#fragen-zur-einrichtung)).
 3. **Firmendaten vervollständigen:** Name, Anschrift, Steuernummer, Bank ([Firmendaten](einrichtung-firmendaten.md#firmendaten)).
-4. **Umziehen,** wenn du aus Lexoffice kommst ([Umzug aus Lexoffice](lexoffice.md)). Der Abgleich zeigt dir die letzte Rechnungsnummer.
+4. **Umziehen,** wenn du aus Lexware Office kommst ([Umzug aus Lexware Office](lexoffice.md)). Der Abgleich zeigt dir die letzte Rechnungsnummer.
 5. **Nächste Rechnungsnummer setzen** ([Rechnungsnummern](einrichtung-nummern.md#rechnungsnummern)).
 6. **Hersteller-ID und ELSTER-Zertifikat gleich jetzt beantragen:** Beides dauert Tage bis Wochen ([Was du brauchst](einrichtung-elster.md#was-du-brauchst)).
 7. **ELSTER einrichten,** wenn beides da ist: ERiC laden, Hersteller-ID eintragen, Datenschutzhinweise bestätigen, Zertifikat hochladen, eine Voranmeldung mit „Nur prüfen“ und dann als Testübermittlung schicken ([Schritte](einrichtung-elster.md#schritte)).
