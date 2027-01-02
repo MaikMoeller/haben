@@ -4,6 +4,7 @@ import { SESSION } from "./daten.ts";
 import { type Kontakt, kontaktAnlegen, kundeWaehlen, weitereAngabenOeffnen } from "./einrichtung.ts";
 import { editorAbschnittOeffnen } from "./editor-abschnitte.ts";
 import { gehe } from "./warten.ts";
+import { bezeichnungFeld } from "./positionen.ts";
 import { pickOption } from "./pick-option.ts";
 
 /*
@@ -58,6 +59,34 @@ test("Umsatzsteuer am Kontakt vorgeben, der neue Entwurf übernimmt sie mit dem 
 
   await archivieren(page);
 });
+
+for (const [art, weg] of [
+  ["Rechnung", "/rechnungen/neu"],
+  ["Angebot", "/angebote/neu"],
+] as const) {
+  test(`${art}: nach manueller Rückkehr zu „Regulär“ stimmen beide Steuersätze und die Summe (#4588)`, async ({ page }) => {
+    await gehe(page, weg);
+    const positionen = page.getByRole("region", { name: "Positionen", exact: true });
+    const satz = (nr: number) => positionen.getByRole("combobox", { name: `Steuersatz Position ${nr}`, exact: true });
+    const summe = positionen.locator(".summen-gesamt");
+    await bezeichnungFeld(positionen, 1).fill("Beratung");
+    await positionen.getByLabel("Einzelpreis netto Position 1 in Euro").fill("1000,00");
+    await page.getByRole("button", { name: "Position hinzufügen", exact: true }).click();
+    await bezeichnungFeld(positionen, 2).fill("Fachbuch");
+    await positionen.getByLabel("Einzelpreis netto Position 2 in Euro").fill("100,00");
+    await pickOption(satz(2), "7 %");
+    await expect(summe).toContainText(/1\.297,00\s*€/);
+
+    await editorAbschnittOeffnen(page, "Steuer und Währung");
+    const steuer = page.getByRole("combobox", { name: "Umsatzsteuer", exact: true });
+    await pickOption(steuer, TAX_TREATMENTS.reverse_charge.label);
+    await expect(summe).toContainText(/1\.100,00\s*€/);
+    await pickOption(steuer, REGULAER);
+    await expect(satz(1)).toContainText("19 %");
+    await expect(satz(2)).toContainText("7 %");
+    await expect(summe).toContainText(/1\.297,00\s*€/);
+  });
+}
 
 test.afterAll(async ({ browser }) => {
   // Falls der Test vor dem Archivieren abbrach

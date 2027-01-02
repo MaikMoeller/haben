@@ -46,7 +46,8 @@ Steuerfreie Umsätze gehören auf eine eigene Rechnung mit Befreiung. Durchlaufe
 
 ## Rechnungen ohne Steuerausweis
 
-- Alle Positionen stehen auf 0 %; in PDF und Vorschau steht in der Spalte für den Steuersatz „–“.
+- Alle Positionen stehen auf 0 %. In PDF und Vorschau steht in der Spalte für den Steuersatz „–“.
+- Wechselst du in der offenen Rechnung oder im Angebot von Hand zurück auf **Regulär**, gilt für jede Position wieder ihr früherer Steuersatz, auch bewusst gewählte 0 %. Hast du inzwischen einen Artikel ausgewählt, gilt dessen Satz. Fehlt der frühere Satz, etwa nach erneutem Öffnen eines Entwurfs ohne Steuerausweis, setzt Haben 19 % ein. Eine Kaution bleibt ohne Umsatzsteuer.
 - Der Hinweis steht fett über dem Satz zur Zahlung. Im Feld **Hinweis zur Umsatzsteuer** (bei den steuerfreien Behandlungen **Hinweis zur Steuerbefreiung**) ersetzt du ihn durch einen eigenen Text, außer eine gewählte Befreiungsvorschrift setzt ihn.
 - Bei „Steuerfreie Leistung“ ordnest du **Heilbehandlung** (§ 4 Nr. 14 Buchst. a UStG) oder **Unterricht und Bildung** (§ 4 Nr. 21 UStG) zu, ohne Kleinunternehmerregelung auch eine andere Vorschrift als freien Hinweis.
 
