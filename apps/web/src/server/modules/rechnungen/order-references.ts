@@ -12,7 +12,7 @@ import {
 } from "../../../lib/referenzen.ts";
 
 /**
- * Referenzen BT-11 bis BT-19 an Rechnung, Angebot und Vorlage (#389, #688). EN 16931 kennt für die Kennungen keine Höchstlänge;
+ * Referenzen BT-11 bis BT-19 an Rechnung, Angebot, Auftragsbestätigung und Vorlage (#389, #688). EN 16931 kennt für die Kennungen keine Höchstlänge;
  * 100 Zeichen reichen für jede Bestellnummer. Was davon im Formular steht, sagt lib/referenzen.ts.
  */
 const reference = z.string().trim().max(REFERENZ_MAX, "Höchstens 100 Zeichen").default("");
@@ -43,6 +43,9 @@ export const referenceFieldsSchema = {
   /** Buchungsreferenz des Kunden (BT-19) */
   buyerAccountingReference: reference,
 } satisfies Record<keyof ReferenzWerte, z.ZodType>;
+
+/** Referenzen zu einem Beleg, der eigene mitbringt: je Feld optional, fehlt es, gilt die des Belegs */
+export const referenceOverridesSchema = jeReferenz((feld) => referenceFieldsSchema[feld].removeDefault().optional());
 
 /** Spalten an Rechnung und Angebot: Die drei aus #389 sind leer, die späteren null, wenn es keine gibt (0685) */
 const LEERE_SPALTEN = ["buyerOrderReference", "sellerOrderReference", "despatchAdviceReference"] as const satisfies readonly (keyof ReferenzWerte)[];
@@ -86,7 +89,7 @@ export function documentReferences(row: ReferenceInput): { references?: OrderRef
 }
 
 /** Umkehrung von documentReferences: die Referenzen eines gespeicherten Dokuments als Eingabe */
-function referencesOfDocument(references: OrderReferences | undefined): ReferenzWerte {
+export function referencesOfDocument(references: OrderReferences | undefined): ReferenzWerte {
   return jeReferenz((spalte) => references?.[IM_DOKUMENT[spalte]] ?? "");
 }
 

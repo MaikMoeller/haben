@@ -1,6 +1,7 @@
 import { tabTitel } from "../../../lib/tab-titel.ts";
 import { deliveryStatus, formatCurrency } from "@haben/core";
 import { createFileRoute, Link } from "@tanstack/react-router";
+import { Fragment } from "react";
 import { ConfirmationInvoicesCard } from "../../../components/ConfirmationInvoicesCard.tsx";
 import { ConfirmationMailCard } from "../../../components/ConfirmationMailCard.tsx";
 import { DeliveryNotesCard } from "../../../components/DeliveryNotesCard.tsx";
@@ -10,6 +11,7 @@ import { PdfVorschau } from "../../../components/PdfVorschau.tsx";
 import { TeilenKnopf } from "../../../components/Teilen.tsx";
 import { ARCHIVANGEBOT_REFERENZ } from "../../../lib/auftraege.ts";
 import { formatDate } from "../../../lib/format.ts";
+import { REFERENZ_ARTEN } from "../../../lib/referenzen.ts";
 import { useBereichAktiv } from "../../../lib/use-bereich.ts";
 import { getOrderConfirmationDetail } from "../../../server/functions/order-confirmations.ts";
 import auswertungenStyles from "../../../styles/auswertungen.css?url";
@@ -25,7 +27,7 @@ export const Route = createFileRoute("/_app/auftragsbestaetigungen/$id")({
 });
 
 function OrderConfirmationPage() {
-  const { confirmation, deliveryNotes, lines, invoices, blocked, mails, undelivered } = Route.useLoaderData();
+  const { confirmation, references, deliveryNotes, lines, invoices, blocked, mails, undelivered } = Route.useLoaderData();
   const schreiben = useBereichAktiv("rechnungserstellung");
   // Ausgeblendete Lieferscheine (Einstellungen › Bereiche) nehmen den Knopf mit; vorhandene bleiben sichtbar
   const lieferscheine = useBereichAktiv("/lieferscheine");
@@ -54,7 +56,7 @@ function OrderConfirmationPage() {
         <div className="stack">
           <section className="card" aria-labelledby="facts-heading">
             <h2 id="facts-heading">Angaben</h2>
-            <dl className="facts">
+            <dl className="facts facts-lang">
               <dt>Kunde</dt>
               <dd>{confirmation.customer}</dd>
               <dt>Datum</dt>
@@ -79,6 +81,12 @@ function OrderConfirmationPage() {
                   </dd>
                 </>
               )}
+              {REFERENZ_ARTEN.filter(({ feld }) => references[feld]).map(({ feld, kurz }) => (
+                <Fragment key={feld}>
+                  <dt>{kurz}</dt>
+                  <dd>{references[feld]}</dd>
+                </Fragment>
+              ))}
               <dt>Brutto</dt>
               <dd className="amount">{formatCurrency(confirmation.gross, confirmation.currency)}</dd>
             </dl>

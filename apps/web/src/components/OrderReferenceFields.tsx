@@ -39,7 +39,7 @@ export function ohneArt(value: ReferenzWerte, feld: ReferenzFeld): ReferenzWerte
 }
 
 /**
- * Referenznummern nach EN 16931 (#389, #688) an Rechnung, Angebot und Vorlage: je Nummer eine Zeile aus Art und Eingabe, jede
+ * Referenznummern nach EN 16931 (#389, #688) an Rechnung, Angebot, Auftragsbestätigung und Vorlage: je Nummer eine Zeile aus Art und Eingabe, jede
  * Art höchstens einmal. So kostet ein Beleg ohne Referenzen eine Zeile statt neun Felder. Teil eines .form-grid
  */
 export function OrderReferenceFields({

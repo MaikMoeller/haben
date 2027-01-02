@@ -47,7 +47,7 @@ function OrderConfirmationsPage() {
         >
           <FilterSuche
             label="Auftragsbestätigungen durchsuchen"
-            placeholder="Suchen: Nummer, Kunde oder externe Referenz"
+            placeholder="Suchen: Nummer, Kunde oder Referenz"
             value={query}
             maxLength={100}
             onChange={setQuery}

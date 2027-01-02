@@ -8,8 +8,8 @@ import { gehe } from "./warten.ts";
 
 /*
  * Referenznummern nach EN 16931 (#688, docs/rechnungen-angaben.md#referenznummern): Bestellung und Vertrag stehen am Kontakt als
- * Vorgabe, der neue Beleg und die neue Vorlage übernehmen sie, jede Art hat eine Zeile und kommt einmal vor. Ein eigener
- * Kunde, am Ende archiviert, und kein Entwurf bleibt, weil die übrigen Tests von „mit-daten“ parallel laufen. PDF, E-Rechnung,
+ * Vorgabe, der neue Beleg (auch die Auftragsbestätigung) und die neue Vorlage übernehmen sie, jede Art hat eine Zeile und
+ * kommt einmal vor. Ein eigener Kunde, am Ende archiviert, und kein Entwurf bleibt, weil die übrigen Tests von „mit-daten“ parallel laufen. PDF, E-Rechnung,
  * Folgebelege und Serienläufe prüfen die Unit-Tests (referenzen.test.ts).
  */
 
@@ -121,6 +121,23 @@ test("Am Handy stehen Art und Nummer untereinander, nichts läuft über den Rand
   const rand = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   expect(rand).toBe(0);
   expect(await axeVerstoesse(page, undefined, ".referenzen")).toEqual([]);
+});
+
+test("Auftragsbestätigung: offen ohne Aufklappen, mit der Vorgabe des Kunden; eine eigene Nummer bleibt beim Kundenwechsel (#4708)", async ({ page }) => {
+  await gehe(page, "/auftragsbestaetigungen/neu");
+  const bezug = page.getByRole("region", { name: "Referenznummern", exact: true });
+  await expect(referenzFeld(bezug, BESTELLUNG)).toHaveValue("");
+  await kundeWaehlen(page, KUNDE_IM_FELD);
+  await expect(referenzFeld(bezug, BESTELLUNG)).toHaveValue("B-RAHMEN");
+  await expect(referenzFeld(bezug, "Vertrag")).toHaveValue("RV-2026-7");
+  await expect(bezug).toContainText("beim Rahmenvertrag die des Abrufs");
+  await hinzufuegen(bezug).click();
+  await expect(bezug).toContainText("Projektnummer oder Kommission");
+  await referenzFeld(bezug, BESTELLUNG).fill("Abruf 17");
+  await kundeWaehlen(page, "Rheinpixel GmbH · Köln");
+  await expect(referenzFeld(bezug, BESTELLUNG)).toHaveValue("Abruf 17");
+  await expect(referenzFeld(bezug, "Vertrag")).toHaveValue("");
+  expect(await axeVerstoesse(page)).toEqual([]);
 });
 
 test("Eine neue Vorlage beginnt mit Bestellung und Vertrag des Kunden", async ({ page }) => {

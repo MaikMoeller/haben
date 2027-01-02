@@ -31,7 +31,7 @@ Die Antwort enthält `paymentMethod` und `sepaMandateId`.
 
 ## Referenznummern
 
-Rechnungs- und Angebotsentwürfe und Vorlagen nehmen die [Referenznummern](rechnungen-angaben.md#referenznummern) nach EN 16931 an, je höchstens 100 Zeichen, leer heißt keine:
+Rechnungs- und Angebotsentwürfe, [Auftragsbestätigungen](api-angebote.md#auftragsbestätigungen) und Vorlagen nehmen die [Referenznummern](rechnungen-angaben.md#referenznummern) nach EN 16931 an, je höchstens 100 Zeichen, leer heißt keine:
 
 | Feld | EN 16931 |
 | --- | --- |

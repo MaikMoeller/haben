@@ -295,7 +295,7 @@ export {
 export { recurringPreview, type RecurringPreviewInput, recurringPreviewSchema } from "./recurring-preview.ts";
 export { recurringKuendigungAbhaken, recurringKuendigungOeffnen } from "./recurring-kuendigung.ts";
 export { recurringInputSchema, recurringPatchSchema } from "./recurring-schema.ts";
-export { referenceFieldsSchema } from "./order-references.ts";
+export { referenceFieldsSchema, referenceOverridesSchema } from "./order-references.ts";
 export { referenzenFuerNeuenKunden } from "./kontakt-referenzen.ts";
 export { lastFinalizedByCircle, startRunning, type NumberKind } from "./number-counter.ts";
 export {

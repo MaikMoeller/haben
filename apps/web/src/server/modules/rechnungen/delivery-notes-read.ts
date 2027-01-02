@@ -11,6 +11,7 @@ import { cancellationsAndReplacements } from "./delivery-notes-list.ts";
 import { invoicesOfConfirmation } from "./confirmation-invoice.ts";
 import { invoicedByPosition } from "./confirmation-invoiced.ts";
 import type { ExternalReference } from "./external-reference.ts";
+import { referencesOfDocument } from "./order-references.ts";
 import { generatedPdf } from "../../erzeugtes-pdf.ts";
 
 /*
@@ -350,7 +351,7 @@ export async function confirmationDeliveryState(confirmationId: string) {
     texts: {
       intro: doc.intro ?? "",
       note: doc.note ?? "",
-      buyerOrderReference: doc.references?.buyerOrder ?? "",
+      ...referencesOfDocument(doc.references),
       serviceFrom: doc.serviceFrom ?? null,
       serviceTo: doc.serviceTo ?? null,
     },

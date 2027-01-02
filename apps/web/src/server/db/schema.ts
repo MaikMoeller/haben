@@ -1767,7 +1767,7 @@ export const contacts = pgTable(
     leitwegId: text("leitweg_id").notNull().default(""),
     /** Unsere Lieferantennummer bei diesem Kunden, vom Kunden vergeben (#711); steht auf der Rechnung, im XML als BT-29 */
     unsereLieferantennummer: text("unsere_lieferantennummer").notNull().default(""),
-    /** Bestellung (BT-13) und Vertrag (BT-12) als Vorgabe für neue Rechnungen, Angebote und Vorlagen (#688), etwa bei einer Rahmenbestellung; leer = keine */
+    /** Bestellung (BT-13) und Vertrag (BT-12) als Vorgabe für neue Belege und Vorlagen (#688), etwa bei einer Rahmenbestellung; leer = keine */
     buyerOrderReference: text("buyer_order_reference").notNull().default(""),
     contractReference: text("contract_reference").notNull().default(""),
     /** Anrede für {anrede} in den Texten des Belegs ohne gewählten Ansprechpartner (#3847), frei wie an der Person; leer = „Guten Tag“ */

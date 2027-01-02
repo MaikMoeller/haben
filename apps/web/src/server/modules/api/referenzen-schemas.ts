@@ -2,7 +2,7 @@ import { z } from "zod";
 import { jeReferenz, type ReferenzWerte } from "../../../lib/referenzen.ts";
 import { referenceFieldsSchema } from "../rechnungen/index.ts";
 
-/** Referenzen BT-11 bis BT-19 (#389, #688) in der REST-API: dieselben Felder an Rechnung, Angebot und Vorlage */
+/** Referenzen BT-11 bis BT-19 (#389, #688) in der REST-API: dieselben Felder an Rechnung, Angebot, Auftragsbestätigung und Vorlage */
 const BESCHREIBUNG: Record<keyof ReferenzWerte, string> = {
   buyerOrderReference: "Bestellnummer des Kunden, in der E-Rechnung BT-13",
   sellerOrderReference: "Eigene Auftragsnummer, in der E-Rechnung BT-14",
@@ -24,5 +24,9 @@ const VOM_KONTAKT: readonly string[] = ["buyerOrderReference", "contractReferenc
 export const referenzEingabe = jeReferenz((feld) =>
   referenceFieldsSchema[feld].removeDefault().describe(`${BESCHREIBUNG[feld]}; leer = keine${VOM_KONTAKT.includes(feld) ? ". Vorgabe vom Kontakt" : ""}`),
 );
+
+/** Felder einer Auftragsbestätigung mit ihrer Beschreibung; `ohne` sagt, was gilt, wenn der Aufruf eines nicht nennt */
+export const referenzenBeschrieben = <T extends z.ZodType>(felder: Record<keyof ReferenzWerte, T>, ohne: string) =>
+  jeReferenz((feld) => felder[feld].describe(`${BESCHREIBUNG[feld]}; leer = keine, ${ohne}`));
 
 export const referenzAusgabe = jeReferenz((feld) => z.string().describe(`${BESCHREIBUNG[feld]}; leer = keine`));

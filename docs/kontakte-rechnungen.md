@@ -60,7 +60,7 @@ Die IBAN eines Zahlungsdienstes gehört dort nicht hin: Haben behandelt sie dann
 
 Rechnest du immer unter demselben Vertrag oder derselben Rahmenbestellung ab, trägst du beide am Kunden unter **Weitere Angaben** ein: **Bestellnummer des Kunden** und **Vertragsnummer** (je bis 100 Zeichen).
 
-Neue Rechnungen, Angebote und [wiederkehrende Rechnungen](rechnungen-wiederkehrend.md#wiederkehrende-rechnungen) beginnen damit, ebenso Rechnungen aus erfassten [Leistungen](leistungen.md).
+Neue Rechnungen, Angebote, [Auftragsbestätigungen](auftragsbestaetigungen.md#anlegen) ohne Angebot und [wiederkehrende Rechnungen](rechnungen-wiederkehrend.md#wiederkehrende-rechnungen) beginnen damit, ebenso Rechnungen aus erfassten [Leistungen](leistungen.md).
 
 - Im Beleg stehen sie unter den [Referenznummern](rechnungen-angaben.md#referenznummern) und lassen sich ändern oder leeren, etwa wenn jeder Abruf eine eigene Bestellnummer hat.
 - Wechselst du im Entwurf den Kunden, kommen die des neuen; eine selbst eingetragene Nummer bleibt. Als selbst eingetragen gilt auch eine, die am bisherigen Kunden inzwischen anders lautet.

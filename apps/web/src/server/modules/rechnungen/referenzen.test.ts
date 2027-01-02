@@ -8,7 +8,7 @@ import { join } from "node:path";
 import type postgres from "postgres";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { presentReferences } from "../../../../../../packages/dokumente/src/format.ts";
-import { REFERENZ_ARTEN } from "../../../lib/referenzen.ts";
+import { REFERENZ_ARTEN, referenzWerte } from "../../../lib/referenzen.ts";
 import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
 import { kleinunternehmerStand } from "../auswertungen/test-umsatz-stand.ts";
 
@@ -278,6 +278,45 @@ describe.skipIf(!testDatabaseUrl)("Referenzen an Rechnung und Angebot (Postgres)
     };
     expect(await direkt("Abruf 17")).toMatchObject({ buyerOrderReference: "Abruf 17", contractReference: "RV-1" });
     expect(await direkt("")).toMatchObject({ buyerOrderReference: "B-RAHMEN", contractReference: "RV-1" });
+  });
+
+  it("bringt Rahmenvertrag, Abruf und Kommission der Bestätigung auf ihre PDFs und in den Rechnungsentwurf, mit und ohne Angebot (#4708)", async () => {
+    const nummern = { buyerOrderReference: "Abruf 17", contractReference: "RV-2026-9", projectReference: "Neubau Halle 3" };
+    const quote = await quotes.finalizeQuote(actor, (await invoices.createQuoteDraft(actor, quoteDraft(ALLE))).id);
+    await invoices.setQuoteDecision(actor, quote.id, "angenommen");
+    await sql`update quotes set decided_at = '2026-10-01T10:00:00+02:00' where id = ${quote.id}`;
+    // Vorbelegt ins Formular: Fehlten sie dort, schickte es leere Texte, und leer heißt keine
+    expect((await confirmations.confirmationQuotePreview(quote.id)).references).toEqual(ALLE);
+    const ausAngebot = { ...ALLE, ...nummern, invoicedObjectIdentifier: "", invoicedObjectScheme: "" };
+    for (const [eingabe, erwartet] of [
+      [{ contactId, lines: [line], ...nummern }, nummern],
+      // Genannte ersetzen die des Angebots, leer heißt keine und nimmt das Kennungsschema mit, die übrigen bleiben
+      [{ quoteId: quote.id, ...nummern, invoicedObjectIdentifier: "" }, ausAngebot],
+    ] as const) {
+      const input = confirmations.orderConfirmationInputSchema.parse({ ...eingabe, issueDate: "2026-10-02" });
+      const { confirmation } = await confirmations.createOrderConfirmation(actor, input, "2026-10-02", { id: crypto.randomUUID() });
+      expect((await invoices.confirmationDeliveryState(confirmation.id))!.texts).toMatchObject(erwartet);
+      const entwurf = await invoices.createDeliveryNoteDraft(actor, confirmation.id, "2026-10-02");
+      const pdfs = [(await confirmations.loadOrderConfirmationPdf(confirmation.id))!.pdf, (await invoices.deliveryNoteFile(entwurf.id)).pdf];
+      for (const text of pdfs.map(pdfText)) {
+        if (text === null) continue;
+        expectMeta(text, "Ihre Bestellung", "Abruf 17");
+        expectMeta(text, "Vertrag", "RV-2026-9");
+        expectMeta(text, "Projekt", "Neubau Halle 3");
+        expect(text).not.toContain("P-4711");
+      }
+      expect(referenzWerte(await invoices.confirmationToInvoice(actor, confirmation.id, "2026-10-03"))).toMatchObject({
+        ...erwartet,
+        despatchAdviceReference: "",
+      });
+    }
+  });
+
+  it("speichert an der direkten Bestätigung auch den Lieferschein, ein Kennungsschema nur mit Abrechnungsobjekt (#4708)", async () => {
+    const eingabe = { contactId, lines: [line], issueDate: "2026-10-02", despatchAdviceReference: "LS-0815", invoicedObjectScheme: "AVE" };
+    const input = confirmations.orderConfirmationInputSchema.parse(eingabe);
+    const { confirmation } = await confirmations.createOrderConfirmation(actor, input, "2026-10-02", { id: crypto.randomUUID() });
+    expect((await invoices.confirmationDeliveryState(confirmation.id))!.texts).toMatchObject(referenzWerte({ despatchAdviceReference: "LS-0815" }));
   });
 
   it("nimmt sie aus der Vorlage in jeden Lauf, auch wenn der Kunde inzwischen andere Vorgaben hat", async () => {

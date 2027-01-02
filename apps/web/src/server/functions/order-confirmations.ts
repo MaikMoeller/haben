@@ -1,5 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
+import { referenzWerte } from "../../lib/referenzen.ts";
 import { authMiddleware } from "../middleware.ts";
 import { notFound } from "@tanstack/react-router";
 import {
@@ -18,7 +19,7 @@ import {
   orderConfirmationInputSchema,
   undeliveredMailsOf,
 } from "../modules/rechnungen/index.ts";
-import { editorArticles, listContactChoices, listTextBlocks, listUnits, loadCompany, standardTexte } from "../modules/stammdaten/index.ts";
+import { editorArticles, listCustomerChoicesWithReferences, listTextBlocks, listUnits, loadCompany, standardTexte } from "../modules/stammdaten/index.ts";
 import { today } from "../today.ts";
 import { detailId } from "./schemas.ts";
 
@@ -44,7 +45,7 @@ export const getNewOrderConfirmation = createServerFn({ method: "GET" })
     const base = { issueDate: today() };
     if (data) return { ...base, quote: await confirmationQuotePreview(data), direct: null };
     const [contacts, units, { kleinunternehmer }, texts, textBlocks, articles] = await Promise.all([
-      listContactChoices("kunde"),
+      listCustomerChoicesWithReferences(),
       listUnits(),
       loadCompany(),
       // Ohne Angebot gilt das Standardprofil (#245), wie beim Festschreiben
@@ -82,7 +83,7 @@ export const getOrderConfirmationDetail = createServerFn({ method: "GET" })
     if (!confirmation || !state) throw notFound();
     // Wird das Angebot schon am Angebot oder über eine andere Bestätigung abgerechnet, steht der Grund statt des Knopfs (#2828)
     const blocked = await quoteBilledProblem(confirmation.quoteId, undefined, confirmation.id);
-    return { confirmation, deliveryNotes, lines: state.lines, invoices: state.invoices, blocked, mails, undelivered };
+    return { confirmation, references: referenzWerte(state.texts), deliveryNotes, lines: state.lines, invoices: state.invoices, blocked, mails, undelivered };
   });
 
 /** Rechnungsentwurf zur Bestätigung (#2828): alles noch nicht Berechnete oder nur das Gelieferte */

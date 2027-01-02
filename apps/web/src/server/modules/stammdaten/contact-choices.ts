@@ -1,5 +1,6 @@
 import type { VatTerritory } from "@haben/core";
 import { eq, isNotNull, sql } from "drizzle-orm";
+import { kontaktReferenzen } from "../../../lib/referenzen.ts";
 import { db, schema } from "../../db/index.ts";
 import { type Contact, type ContactRole, listContacts } from "./contacts.ts";
 
@@ -69,6 +70,11 @@ export async function contactsLastUsed(role: ContactRole): Promise<Map<string, s
  */
 export async function listContactChoices(role: ContactRole): Promise<ContactChoice[]> {
   return choices(role, () => ({}));
+}
+
+/** Kunden zur Auswahl in der Auftragsbestätigung, dazu Bestellung und Vertrag als Vorgabe (#4708) */
+export async function listCustomerChoicesWithReferences() {
+  return choices("kunde", kontaktReferenzen);
 }
 
 /** Lieferanten zur Auswahl am Beleg, dazu Ansässigkeit und Vermerk für den Hinweis zur E-Rechnung (#4058) */

@@ -70,15 +70,12 @@ export const formKey = (quote: Quote) => [quote.id, quote.selection.join(","), .
 /** Eingaben und was aus ihnen folgt; ohne Angebot leer */
 export function useQuoteSelection(quote: NewConfirmation["quote"]) {
   const [quantities, setQuantities] = useState(() => (quote ? proposed(quote) : []));
-  const [orderNumber, setOrderNumber] = useState(quote?.buyerOrderReference ?? "");
   const state = quote ? selectionState(quote, quantities) : { parsed: [], chosen: [], errors: {}, partial: false, gross: 0 };
   return {
     quantities,
     setQuantities,
-    orderNumber,
-    setOrderNumber,
     ...state,
-    input: () => ({ lines: state.chosen.map((line) => ({ position: line.quotePosition, quantity: line.quantity })), buyerOrderReference: orderNumber }),
+    input: () => ({ lines: state.chosen.map((line) => ({ position: line.quotePosition, quantity: line.quantity })) }),
   };
 }
 
