@@ -19,6 +19,7 @@ const leer: ForeignInvoiceProposal = {
   kost1Id: null,
   kost2Id: null,
   taxes: [],
+  rounding: 0,
   contactId: null,
   buyerName: null,
   buyerContact: null,

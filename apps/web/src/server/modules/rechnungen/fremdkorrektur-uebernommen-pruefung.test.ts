@@ -14,6 +14,7 @@ const versiegelt = [{ rate: 1900, base: 10_000, tax: 1_900 }];
 const xml = (over: Partial<IncomingInvoice> = {}) =>
   ({
     isCreditNote: true,
+    rounding: 0,
     typeCode: "381",
     currency: "EUR",
     number: "SHOP-G-0077",
@@ -26,8 +27,8 @@ const xml = (over: Partial<IncomingInvoice> = {}) =>
 
 describe("Korrektur oder Storno", () => {
   it("hebt die Rechnung nur ganz auf, wenn Netto und Steuer je Satz sie genau aufheben", () => {
-    expect(hebtGanzAuf(xml().taxes, versiegelt)).toBe(false);
-    expect(hebtGanzAuf([{ rate: 1900, base: -10_000, tax: -1_900 }], versiegelt)).toBe(true);
+    expect(hebtGanzAuf(xml().taxes, versiegelt, 0)).toBe(false);
+    expect(hebtGanzAuf([{ rate: 1900, base: -10_000, tax: -1_900 }], versiegelt, 0)).toBe(true);
     // Zwei Zeilen desselben Satzes zählen zusammen
     expect(
       hebtGanzAuf(
@@ -36,6 +37,7 @@ describe("Korrektur oder Storno", () => {
           { rate: 1900, base: -4_000, tax: -760 },
         ],
         versiegelt,
+        0,
       ),
     ).toBe(true);
   });
@@ -81,6 +83,11 @@ describe("Korrektur aus dem Fremdsystem prüfen", () => {
       ),
     ).toMatch(/erhöht einen Betrag/);
     expect(korrekturMismatch(xml({ gross: -5_951 }), rechnung, input)).toMatch(/Gesamtbetrag/);
+  });
+
+  it("lehnt einen Rundungsbetrag ab einem Euro ab (BT-114, #4610)", () => {
+    expect(korrekturMismatch(xml({ rounding: -99 }), rechnung, input)).toBeNull();
+    expect(korrekturMismatch(xml({ rounding: -100 }), rechnung, input)).toMatch(/BT-114/);
   });
 
   it("nur in Steuersätzen der Rechnung", () => {

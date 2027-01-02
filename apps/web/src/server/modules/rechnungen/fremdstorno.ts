@@ -91,7 +91,7 @@ export async function cancellationProposal(xml: IncomingInvoice, q: Db | Tx = db
   if (!invoice) return null;
   const taxes = await taxesOf(q, invoice.id);
   // Hebt die Datei die Rechnung nur teilweise auf, ist sie eine Korrektur (#3108, correctionProposal)
-  if (!hebtGanzAuf(xml.taxes, taxes)) return null;
+  if (!hebtGanzAuf(xml.taxes, taxes, xml.rounding)) return null;
   const problem = cancellationMismatch(
     xml,
     { number: sichtbareNummer(invoice.number!), issueDate: invoice.issueDate, documentType: invoice.documentType, taxes },

@@ -25,6 +25,7 @@ export * from "./berichtigung-15a.ts";
 export * from "./invoice.ts";
 export * from "./kaution.ts";
 export * from "./korrektur-steuer.ts";
+export * from "./rundungsbetrag.ts";
 export * from "./rabatt.ts";
 export * from "./arbeitskosten.ts";
 export * from "./angebotspositionen.ts";

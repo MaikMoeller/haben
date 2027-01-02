@@ -20,6 +20,7 @@ describe("Storno aus dem Fremdsystem prüfen", () => {
   const xml = (over: Partial<IncomingInvoice> = {}) =>
     ({
       isCreditNote: true,
+      rounding: 0,
       currency: "EUR",
       number: "2026-035",
       issueDate: "2026-10-02",
@@ -33,6 +34,11 @@ describe("Storno aus dem Fremdsystem prüfen", () => {
   it("nimmt das volle Storno als Gutschrift oder als Rechnung mit negativem Betrag", () => {
     expect(cancellationMismatch(xml(), rechnung, input)).toBeNull();
     expect(cancellationMismatch(xml({ isCreditNote: false }), rechnung, input)).toBeNull();
+  });
+
+  it("lehnt einen Rundungsbetrag ab einem Euro ab, auch wenn die Beträge je Satz aufheben (BT-114, #4610)", () => {
+    expect(cancellationMismatch(xml({ rounding: -99 }), rechnung, input)).toBeNull();
+    expect(cancellationMismatch(xml({ rounding: -100 }), rechnung, input)).toMatch(/BT-114/);
   });
 
   it("lehnt Teilbeträge, fehlenden Bezug, Fremdwährung und abweichende Angaben ab", () => {

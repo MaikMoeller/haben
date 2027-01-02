@@ -10,6 +10,7 @@ const start = "2026-01-01";
 const xml = (over: Partial<IncomingInvoice> = {}) =>
   ({
     isCreditNote: true,
+    rounding: 0,
     currency: "EUR",
     number: "SHOP-S-1042",
     issueDate: "2026-01-08",

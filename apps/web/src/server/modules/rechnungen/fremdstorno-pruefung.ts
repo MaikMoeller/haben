@@ -1,4 +1,4 @@
-import { belegartWorte, formatEuro, type InvoiceDocumentType } from "@haben/core";
+import { belegartWorte, formatEuro, type InvoiceDocumentType, rundungsProblem, taxesMitRundung } from "@haben/core";
 import type { IncomingInvoice } from "@haben/dokumente";
 import { formatDate } from "../../../lib/format.ts";
 
@@ -22,10 +22,13 @@ const byRate = (taxes: readonly Rate[]) => {
  * Heben Netto und Steuer je Satz der E-Rechnung die Rechnung genau auf? Dann ist sie ein Storno, sonst eine Korrektur
  * (#3108). Verglichen wird mit der Rechnung allein, nicht mit ihren Korrekturen.
  */
-export function hebtGanzAuf(xmlTaxes: readonly Rate[], original: readonly Rate[]): boolean {
+export function hebtGanzAuf(xmlTaxes: readonly Rate[], original: readonly Rate[], rounding: number): boolean {
   const expected = byRate(original.map((t) => ({ rate: t.rate, base: -t.base, tax: -t.tax })));
-  const given = byRate(xmlTaxes);
-  return given.length === expected.length && given.every((t, i) => t.rate === expected[i]!.rate && t.base === expected[i]!.base && t.tax === expected[i]!.tax);
+  const gleich = (given: Rate[]) =>
+    given.length === expected.length && given.every((t, i) => t.rate === expected[i]!.rate && t.base === expected[i]!.base && t.tax === expected[i]!.tax);
+  // Ohne den Rundungsbetrag (BT-114) steht eine Rechnung in Haben, die vor #4610 übernommen wurde
+  const gedruckt = byRate(xmlTaxes);
+  return gleich(taxesMitRundung(gedruckt, rounding)) || gleich(gedruckt);
 }
 
 /** Was an der E-Rechnung des Stornos nicht zur Rechnung und zu den Angaben passt, oder null */
@@ -43,9 +46,11 @@ export function cancellationMismatch(
   if (!ref) return `sie nennt die ${wort} ${original.number} nicht (BT-25)`;
   if (ref.issueDate && ref.issueDate !== original.issueDate)
     return `sie nennt die ${wort} ${original.number} vom ${formatDate(ref.issueDate)} statt vom ${formatDate(original.issueDate)} (BT-26)`;
-  if (!hebtGanzAuf(xml.taxes, original.taxes)) {
-    const gross = (taxes: Rate[]) => formatEuro(taxes.reduce((n, t) => n + t.base + t.tax, 0));
-    return `Netto oder Steuer je Satz heben die ${wort} nicht genau auf (Storno ${gross(xml.taxes)}, ${wort} ${gross(original.taxes)}); eine Minderung übernimmst du als Korrektur`;
+  const zuViel = rundungsProblem(xml.rounding);
+  if (zuViel) return zuViel;
+  if (!hebtGanzAuf(xml.taxes, original.taxes, xml.rounding)) {
+    const gross = (taxes: Rate[], rounding = 0) => formatEuro(taxes.reduce((n, t) => n + t.base + t.tax, rounding));
+    return `Netto oder Steuer je Satz heben die ${wort} nicht genau auf (Storno ${gross(xml.taxes, xml.rounding)}, ${wort} ${gross(original.taxes)}); eine Minderung übernimmst du als Korrektur`;
   }
   return null;
 }

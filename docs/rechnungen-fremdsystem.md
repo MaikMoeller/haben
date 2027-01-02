@@ -133,6 +133,16 @@ Kommt die Datei erst nach der Übernahme als Beleg herein, bleibt er offen: Leg 
 
 Die [Schnellsuche](suche.md#was-sie-findet) und die Rechnungsliste finden auch Text im Original-PDF. Für bereits übernommene Rechnungen liest Haben den Text nach dem Update schrittweise im Hintergrund aus.
 
+## Rundungsbetrag
+
+Shops, die in Bruttopreisen rechnen, nennen in der E-Rechnung oft einen Rundungsbetrag (BT-114): zu zahlen ist der Gesamtbetrag samt Rundung (EN 16931, BR-CO-16), etwa 43,78 € statt 43,77 €. Netto und Steuer trägst du wie gedruckt ein; den Rundungsbetrag liest Haben aus der Datei, zählt ihn zum Netto, bei mehreren Sätzen zu dem mit dem größten Betrag, und bucht ihn auf dessen Erlöskonto. Die Steuer bleibt wie auf der Rechnung, die Bemessungsgrundlage in der Voranmeldung enthält den Cent ([§ 10 Abs. 1 UStG](https://www.gesetze-im-internet.de/ustg_1980/__10.html)). Das gilt auch für Storno und Korrektur.
+
+Die Buchung des Cents auf dem Erlöskonto und in der Bemessungsgrundlage bitte mit Steuerberatung abstimmen.
+
+- Ab 1,00 € übernimmt Haben die Datei nicht.
+- Ohne E-Rechnung gibt es keinen Rundungsbetrag.
+- Früher übernommene Rechnungen bleiben ohne ihn; bei ihnen bleibt nach der Zahlung der Cent als Überzahlung oder als offener Rest stehen. [Zurücknehmen und neu übernehmen](#falsch-übernommen) holt ihn nach.
+
 ## Falsch übernommen
 
 Hast du beim Übernehmen etwas falsch eingetragen, etwa den falschen Kunden, nimmst du die Übernahme zurück und übernimmst dieselbe Datei neu. Der Kunde bekommt davon nichts mit: Seine Rechnung bleibt, wie sie ist.

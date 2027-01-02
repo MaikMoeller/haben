@@ -1,6 +1,6 @@
-import { belegartWorte, formatEuro, kaeuferAnzeige } from "@haben/core";
-import type { IncomingInvoice } from "@haben/dokumente";
-import { eq } from "drizzle-orm";
+import { belegartWorte, formatEuro, kaeuferAnzeige, centImBeleg } from "@haben/core";
+import { type IncomingInvoice, parseEInvoiceXml } from "@haben/dokumente";
+import { and, eq, or } from "drizzle-orm";
 import { z } from "zod";
 import { db, schema, type Db, type Tx } from "../../db/index.ts";
 import { isUniqueViolation } from "../../errors.ts";
@@ -59,12 +59,31 @@ const korrigierte = async (q: Db | Tx, invoice: Invoice): Promise<KorrigierteRec
 
 const brutto = (taxes: { base: number; tax: number }[]) => taxes.reduce((n, t) => n + t.base + t.tax, 0);
 
+/**
+ * Die Rundungsbeträge (BT-114), die in der Basis stecken (correctionBasis), je Satz: die der Rechnung und jeder
+ * festgeschriebenen Korrektur. Nur eine E-Rechnung nennt einen; von Hand übernommene haben keine XML.
+ */
+async function centDerBasis(q: Db | Tx, originalId: string): Promise<Map<number, number>> {
+  const i = schema.invoices;
+  const belege = await q
+    .select({ id: i.id, xml: i.xml })
+    .from(i)
+    .where(and(or(eq(i.id, originalId), and(eq(i.correctsId, originalId), eq(i.kind, "korrektur"))), eq(i.status, "final")));
+  const summe = new Map<number, number>();
+  for (const { id, xml } of belege) {
+    if (!xml) continue;
+    for (const [rate, cent] of centImBeleg(parseEInvoiceXml(xml).taxes, await taxesOf(q, id))) summe.set(rate, (summe.get(rate) ?? 0) + cent);
+  }
+  return summe;
+}
+
 /** Was gegen die Datei spricht: Prüfung der E-Rechnung, dann die Steuer aus dem Gesamtstand; oder null */
 async function dateiProblem(q: Db | Tx, xml: IncomingInvoice, invoice: Invoice, input?: { number: string; issueDate: string }) {
   const problem = korrekturMismatch(xml, await korrigierte(q, invoice), input);
   if (problem) return { problem, zeilen: null };
   const basis = await correctionBasis(q, invoice.id);
-  const zeilen = korrekturZeilen(xml, invoice.priceMode, basis.document, input?.number ?? xml.number, invoice.documentType);
+  const cent = await centDerBasis(q, invoice.id);
+  const zeilen = korrekturZeilen(xml, invoice.priceMode, basis.document, input?.number ?? xml.number, invoice.documentType, cent);
   return zeilen.ok ? { problem: null, zeilen, basis } : { problem: zeilen.problem, zeilen: null };
 }
 
@@ -75,11 +94,12 @@ async function dateiProblem(q: Db | Tx, xml: IncomingInvoice, invoice: Invoice, 
  */
 export async function correctionProposal(xml: IncomingInvoice, q: Db | Tx = db) {
   const invoice = await cancelledForeignInvoice(xml.precedingInvoices, q);
-  if (!invoice || hebtGanzAuf(xml.taxes, await taxesOf(q, invoice.id))) return null;
+  if (!invoice || hebtGanzAuf(xml.taxes, await taxesOf(q, invoice.id), xml.rounding)) return null;
   const vorher = brutto((await correctionBasis(q, invoice.id)).document);
   const { problem } = await dateiProblem(q, xml, invoice);
-  const danach = vorher + xml.gross;
-  const neu = { number: xml.number, issueDate: xml.issueDate, net: xml.net, gross: xml.gross };
+  const gross = xml.gross + xml.rounding;
+  const danach = vorher + gross;
+  const neu = { number: xml.number, issueDate: xml.issueDate, net: xml.net + xml.rounding, gross };
   const aufhebung = problem ? null : await aufhebungDurch(invoice, neu, q);
   return {
     invoiceId: invoice.id,
@@ -141,7 +161,7 @@ export async function bereiteKorrekturVor(
   const company = await openBooks(tx);
   const { original, kostenstellen } = await correctableOriginal(tx, input.invoiceId, input.issueDate, sperren);
   const { wort } = belegartWorte(original.documentType);
-  if (hebtGanzAuf(read.invoice.taxes, await taxesOf(tx, original.id)))
+  if (hebtGanzAuf(read.invoice.taxes, await taxesOf(tx, original.id), read.invoice.rounding))
     throw new InvoiceError(`Die Datei hebt die ${wort} ${original.number} ganz auf; übernimm sie als Storno.`);
   const geprueft = await dateiProblem(tx, read.invoice, original, input);
   if (!geprueft.zeilen) throw new InvoiceError(`Die E-Rechnung in der Datei passt nicht: ${geprueft.problem}.`);

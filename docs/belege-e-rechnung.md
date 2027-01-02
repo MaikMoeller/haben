@@ -26,6 +26,7 @@ Haben liest diese Formate:
 - Lieferant und seine USt-IdNr., Rechnungsnummer, Rechnungsdatum, Leistungszeitraum, Fälligkeit und Währung,
 - Bestellnummer (BT-13) und Lieferscheinnummer (BT-16), wenn die Rechnung sie nennt; sie stehen unten in den **Belegdaten**, nur zum Lesen,
 - die Beträge je Steuersatz und der Gesamtbetrag als Gesamt laut Beleg; Gutschriften mit Minus,
+- ein Rundungsbetrag (BT-114) unter 1,00 €: Er zählt zum Gesamtbetrag und zum Netto, in den Positionen zur größten Zeile des Steuersatzes mit dem größten Betrag; die Steuer bleibt (der Cent wird damit auf dem Konto dieser Position gebucht, meist ein Aufwandskonto; bitte mit Steuerberatung abstimmen),
 - die Rechnungszeilen als Positionen mit Beschreibung, solange sie je Steuersatz zum Netto passen und nicht Plus und Minus mischen;
     - sonst bleibt es bei einer Position je Steuersatz, und ein Hinweis am Beleg nennt den Grund (etwa einen Gesamtrabatt auf keiner Zeile),
 - ein [eigener Satz](belege-betraege.md#eigener-steuersatz) bis 25 % mit seinem Betrag; ein Hinweis sagt, was dann gilt,

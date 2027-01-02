@@ -34,7 +34,7 @@ export function ForeignCancellationForm({
   const { error, busy, adopt } = useStornoUebernahme({ file, proposal, cancels, postfach, onAdopted });
   const [frage, setFrage] = useState(false);
   const { wort } = belegartWorte(cancels.documentType);
-  const gross = proposal.taxes.reduce((sum, t) => sum + t.net + t.tax, 0);
+  const gross = proposal.taxes.reduce((sum, t) => sum + t.net + t.tax, proposal.rounding);
   function submit(event: React.FormEvent) {
     event.preventDefault();
     setFrage(true);
@@ -56,6 +56,7 @@ export function ForeignCancellationForm({
           angaben={[
             { name: "Nummer des Stornos", wert: proposal.number },
             { name: "Datum", wert: formatDate(proposal.issueDate) },
+            ...(proposal.rounding === 0 ? [] : [{ name: "Rundungsbetrag (BT-114)", wert: formatEuro(proposal.rounding), betrag: true }]),
             { name: "Betrag laut Datei", wert: formatEuro(gross), betrag: true },
           ]}
         />
@@ -70,7 +71,8 @@ export function ForeignCancellationForm({
           { label: "Nummer", value: proposal.number },
           { label: `Zur ${wort}`, value: cancels.number },
           ...(cancels.contactName ? [{ label: "Kunde", value: cancels.contactName }] : []),
-          { label: "Betrag", value: formatEuro(gross), strong: true },
+          // Bei einer ohne Rundungsbetrag übernommenen Rechnung bucht Haben weniger, als die Datei nennt
+          { label: proposal.rounding ? "Betrag laut Datei" : "Betrag", value: formatEuro(gross), strong: true },
         ]}
         onConfirm={() => void adopt()}
         onClose={() => setFrage(false)}

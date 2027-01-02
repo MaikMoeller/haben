@@ -20,6 +20,8 @@ Bei größeren Aufträgen rechnest du in Teilen ab: zuerst Abschlagsrechnungen, 
 
     Haben schlägt die offenen Abschlagsrechnungen des Angebots, sonst des Kunden zum Abzug vor; per Häkchen wählst du sie ab oder an. Unter **Positionen** steht die gesamte Leistung, die Abzüge setzt Haben je Abschlagsrechnung und Steuersatz darunter.
 
+Im XML stehen alle abgezogenen Abschlagsrechnungen mit Nummer und Datum in den Positionen. ZUGFeRD und XRechnung CII nennen im Rechnungskopf die erste davon, beim Storno die stornierte Schlussrechnung. XRechnung UBL nennt dort alle Bezugsrechnungen.
+
 ## Wann die Umsatzsteuer entsteht
 
 Die Grundlage sind [§ 13 Abs. 1 Nr. 1 Buchst. a UStG](https://www.gesetze-im-internet.de/ustg_1980/__13.html) und [Abschnitt 13.5 UStAE](https://ao.bundesfinanzministerium.de/usth/2023/A-Umsatzsteuergesetz/IV-Steuer-und-Vorsteuer/Paragraf-13/ae-13-5.html).

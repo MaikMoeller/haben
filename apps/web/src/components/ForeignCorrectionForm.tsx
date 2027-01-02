@@ -38,7 +38,7 @@ export function ForeignCorrectionForm({
   const { wort } = belegartWorte(korrigiert.documentType);
 
   const [frage, setFrage] = useState(false);
-  const gross = proposal.taxes.reduce((sum, t) => sum + t.net + t.tax, 0);
+  const gross = proposal.taxes.reduce((sum, t) => sum + t.net + t.tax, proposal.rounding);
   const folge = korrigiert.hebtAuf
     ? `${proposal.number} hebt den Rest der ${wort} ${korrigiert.number} auf. Haben verrechnet die ${wort} mit ihren Korrekturen; sie gilt dann als aufgehoben.`
     : null;
@@ -96,6 +96,7 @@ export function ForeignCorrectionForm({
               { name: `Netto ${formatRate(t.rate)}`, wert: formatEuro(t.net), betrag: true },
               { name: `Steuer ${formatRate(t.rate)}`, wert: formatEuro(t.tax), betrag: true },
             ]),
+            ...(proposal.rounding === 0 ? [] : [{ name: "Rundungsbetrag (BT-114)", wert: formatEuro(proposal.rounding), betrag: true }]),
             { name: `${wort} bisher`, wert: formatEuro(korrigiert.vorher), betrag: true },
             { name: `${wort} danach`, wert: formatEuro(korrigiert.danach), betrag: true },
           ]}

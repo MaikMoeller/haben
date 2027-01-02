@@ -3,11 +3,13 @@ import {
   belegartWorte,
   fixedRate,
   formatDecimal,
+  formatEuro,
   kleinunternehmerRegelnGelten,
   type OutgoingTaxDetails,
   parseEuro,
   TAX_TREATMENTS,
   type TaxTreatment,
+  rundungsProblem,
 } from "@haben/core";
 import { EuKundeFields } from "./EuKundeFields.tsx";
 import { Field } from "./Field.tsx";
@@ -85,6 +87,7 @@ export function TaxSection({
   euKunde,
   rows,
   onRows,
+  rounding = 0,
 }: {
   /** Wie der Beleg in den Hinweisen heißt */
   art?: Belegart;
@@ -103,6 +106,8 @@ export function TaxSection({
   onExemptionReason: (reason: string) => void;
   rows: TaxRow[];
   onRows: (rows: TaxRow[]) => void;
+  /** Rundungsbetrag der E-Rechnung (BT-114); ihn trägt niemand ein, Haben liest ihn aus der Datei */
+  rounding?: number;
 }) {
   const { wort, mehrzahl, betrag } = belegartWorte(art);
   return (
@@ -180,6 +185,11 @@ export function TaxSection({
             />
           )}
         </Field>
+      )}
+      {rounding !== 0 && !rundungsProblem(rounding) && (
+        <p className="field-hint">
+          Rundungsbetrag laut E-Rechnung (BT-114): {formatEuro(rounding)}. Haben bucht ihn zum Netto, die Steuer bleibt wie auf der {wort}.
+        </p>
       )}
     </section>
   );

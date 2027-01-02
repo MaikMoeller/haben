@@ -330,6 +330,7 @@ describe.skipIf(!testDatabaseUrl)("Rechnungen (Postgres)", () => {
     const pdf = (await pdfOf(final)).toString("latin1");
     expect(pdf).toMatch(/factur-x\.xml|zugferd-invoice\.xml/);
   }, 30_000);
+
   it("Abschlags- und Schlussrechnung: Abzug mit Netto und Steuer, nur einmal, Storno in der richtigen Reihenfolge", async () => {
     const final = async (input: Parameters<typeof invoices.createDraft>[1]) =>
       invoices.finalizeInvoice(actor, (await invoices.createDraft(actor, input)).id, kleinunternehmerStand);
@@ -373,7 +374,8 @@ describe.skipIf(!testDatabaseUrl)("Rechnungen (Postgres)", () => {
     expect(finalSchluss.number).toBe("2026-004");
     expect(finalSchluss.xml).toContain("<ram:TypeCode>380</ram:TypeCode>");
     expect(finalSchluss.xml).toMatch(/InvoiceReferencedDocument>\s*<ram:IssuerAssignedID>2026-001</);
-    expect(finalSchluss.xml).toMatch(/InvoiceReferencedDocument>\s*<ram:IssuerAssignedID>2026-002</);
+    expect(finalSchluss.xml?.match(/<ram:InvoiceReferencedDocument>/g)).toHaveLength(1);
+    expect(finalSchluss.xml).toContain("Abzüglich Abschlagsrechnung 2026-002 vom 02.10.2026");
     const [entry] = await sql`select description from journal_entries where source_id = ${schluss.id}`;
     expect(entry!.description).toBe("Schlussrechnung 2026-004 · Nordwerk Software GmbH");
     const posted = await sql`select account, debit, credit from journal_lines l join journal_entries e on e.id = l.entry_id where e.source_id = ${schluss.id}`;
@@ -386,7 +388,9 @@ describe.skipIf(!testDatabaseUrl)("Rechnungen (Postgres)", () => {
     await expect(invoices.cancelInvoice(actor, a1.id, "2026-10-05")).rejects.toThrow(/Storniere zuerst die Schlussrechnung/);
 
     // Storno der Schlussrechnung gibt die Abschläge wieder frei
-    await invoices.cancelInvoice(actor, finalSchluss.id, "2026-10-05");
+    const stornoSchluss = await invoices.cancelInvoice(actor, finalSchluss.id, "2026-10-05");
+    expect(stornoSchluss.xml?.match(/<ram:InvoiceReferencedDocument>/g)).toHaveLength(1);
+    expect(stornoSchluss.xml).toMatch(/InvoiceReferencedDocument>\s*<ram:IssuerAssignedID>2026-004</);
     expect((await invoices.openAbschlaege()).map((a) => a.number)).toEqual(["2026-001", "2026-002", "2026-003"]);
     const storno = await invoices.cancelInvoice(actor, a1.id, "2026-10-05");
     expect(storno.variant).toBeNull();

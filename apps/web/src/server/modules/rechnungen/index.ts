@@ -323,13 +323,11 @@ export { documentPaymentList, invoicePaymentList, type InvoicePayment } from "./
 export {
   adoptForeignInvoice,
   adoptForeignInvoiceFile,
-  type ForeignArt,
   foreignInvoiceProposal,
-  foreignInvoiceSchema,
-  type ForeignInvoiceInput,
   type ForeignInvoiceProposal,
   readForeignFile,
 } from "./fremdrechnung.ts";
+export { type ForeignArt, foreignInvoiceSchema, type ForeignInvoiceInput } from "./fremdrechnung-eingabe.ts";
 export { UEBERNAHME_ARTEN, uebernahmeVorschau, type UebernahmeArt, type UebernahmeBuchung, type Uebernahmevorschau } from "./fremdrechnung-vorschau.ts";
 export { merkeVorschauDatei, vorschauDatei } from "./vorschau-datei.ts";
 export { rechnungERechnung, rechnungERechnungAnhang } from "./e-rechnung.ts";

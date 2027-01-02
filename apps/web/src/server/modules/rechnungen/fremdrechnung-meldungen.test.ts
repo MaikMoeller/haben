@@ -1,6 +1,6 @@
 import type { IncomingInvoice } from "@haben/dokumente";
 import { describe, expect, it } from "vitest";
-import type { AdoptInput } from "./fremdrechnung.ts";
+import type { AdoptInput } from "./fremdrechnung-eingabe.ts";
 import { xmlMismatch } from "./fremdrechnung-xml.ts";
 import { cancellationMismatch } from "./fremdstorno-pruefung.ts";
 

@@ -165,6 +165,7 @@ function Umsatzsteuer(props: SteuerProps) {
   return (
     <TaxSection
       {...steuer}
+      rounding={read.proposal.rounding}
       art={basics.art}
       euKunde={euKundeFrage(props)}
       kleinunternehmer={read.kleinunternehmer}
@@ -258,7 +259,7 @@ export function ForeignInvoiceForm({
       return;
     }
     setError(null);
-    setFrage({ gross: taxes.reduce((sum, t) => sum + t.net + t.tax, 0), payload: angaben(taxes) });
+    setFrage({ gross: taxes.reduce((sum, t) => sum + t.net + t.tax, p.rounding), payload: angaben(taxes) });
   }
 
   const taxes = centZeilen(steuer.rows);

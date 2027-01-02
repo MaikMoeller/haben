@@ -3,7 +3,7 @@ import type { IncomingInvoice } from "@haben/dokumente";
 import { formatDate } from "../../../lib/format.ts";
 import { TREATMENTS_OF_CATEGORY } from "./fremdrechnung-kategorien.ts";
 import { groupByRate } from "./fremdrechnung-steuer.ts";
-import type { AdoptInput } from "./fremdrechnung.ts";
+import type { AdoptInput } from "./fremdrechnung-eingabe.ts";
 
 /*
  * Der Abgleich zwischen der eingebetteten E-Rechnung und den bestätigten Angaben (#660): Das XML wird mit der Rechnung
