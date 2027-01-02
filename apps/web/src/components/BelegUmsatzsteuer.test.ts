@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import { BelegUmsatzsteuer, UMSATZSTEUER_OPTIONEN } from "./BelegUmsatzsteuer.tsx";
 
 const render = (value: SelfAssessedTax | null, { looksLikeReverseCharge = false, kleinunternehmer = false } = {}) =>
-  renderToStaticMarkup(createElement(BelegUmsatzsteuer, { value, onChange: () => {}, looksLikeReverseCharge, kleinunternehmer }));
+  renderToStaticMarkup(createElement(BelegUmsatzsteuer, { value, onChange: () => {}, looksLikeReverseCharge, kleinunternehmer, ohneVorsteuerabzug: false }));
 
 /** Der Text im Hinweis am Feld, ohne die eingeklappten Details */
 const hinweis = (html: string) => /class="field-hint"[^>]*>(.*?)<\/span>/.exec(html)?.[1] ?? "";

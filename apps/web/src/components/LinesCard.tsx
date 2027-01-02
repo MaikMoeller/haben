@@ -34,6 +34,8 @@ type LinesCardProps = {
   preise: {
     /** Die Behandlung lässt nur 0 % zu, die USt steht gesperrt */
     special: boolean;
+    /** Wie in `LineZahlen` (InvoiceEditorLineRow.tsx) */
+    assetDisposal?: boolean | undefined;
     /** Netto oder Brutto; null, wenn die Behandlung keine Umsatzsteuer ausweist und die Preise netto gelten */
     priceMode: PriceMode | null;
     setPriceMode: (mode: PriceMode) => void;
@@ -112,7 +114,7 @@ function entfernenUndDuplizieren({ positionen: { lines, setLines }, ...props }: 
 export function LinesCard(props: LinesCardProps) {
   const {
     positionen: { lines, setLines, parsed },
-    preise: { priceMode, setPriceMode, special },
+    preise: { priceMode, setPriceMode, special, assetDisposal },
     texte,
   } = props;
   const grossPrices = priceMode === "brutto";
@@ -173,6 +175,7 @@ export function LinesCard(props: LinesCardProps) {
               zeile={{ line, parsed: parsed[index]!, nummer: nummern[index]!, griff, meldung: (feld) => props.error(positionsSchluessel(line.key, feld)) }}
               catalog={catalogSelection(props, line)}
               special={special}
+              assetDisposal={assetDisposal}
               grossPrices={grossPrices}
               amountLabel={grossPrices ? "Gesamt brutto" : "Gesamt netto"}
               units={props.units}

@@ -1,9 +1,11 @@
-import { formatEuro, kontaktMitEmpfaenger } from "@haben/core";
+import { ACCOUNTS, formatEuro, kontaktMitEmpfaenger } from "@haben/core";
 import { Link } from "@tanstack/react-router";
 import { Field } from "../../components/Field.tsx";
 import { GbrPartnerSelect } from "../../components/GbrPartnerSelect.tsx";
 import { AUFLADUNG_OPTION } from "../../components/KategorieFelder.tsx";
 import { ueberzahlungOption } from "../../components/UeberzahlungFelder.tsx";
+import { mitNummer } from "../../lib/konto-nummer.ts";
+import { useKonten } from "../../lib/use-konten.ts";
 import {
   DARLEHEN_OPTION,
   DIRECT_HINT,
@@ -78,6 +80,8 @@ export function BuchungsartWahl({
   value: DirectChoice;
   onChange: (value: DirectChoice) => void;
 }) {
+  const konten = useKonten();
+  const aufKonto = ueberzahlungOption(ausgabe);
   return (
     <Field
       label="Buchen als"
@@ -109,7 +113,7 @@ export function BuchungsartWahl({
             ...(gesellschaft ? [] : [AUFLADUNG_OPTION]),
             STEUER_OPTION,
             DARLEHEN_OPTION,
-            ...(ueberzahlung ? [ueberzahlungOption(ausgabe)] : []),
+            ...(ueberzahlung ? [{ ...aufKonto, label: mitNummer(aufKonto.label, konten && ACCOUNTS[konten.kontenrahmen].verrechnung) }] : []),
           ].map((k) => (
             <option key={k.value} value={k.value}>
               {k.label}

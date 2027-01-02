@@ -203,7 +203,10 @@ describe("Kostenstellen beim Darlehen: Gebucht wird, was im Panel steht (#3672)"
   it("Aufteilen: Jeder Teil schickt seine Wahl, ohne eigene die Vorgabe seines Darlehens, die Gebühr die des Kontos, Privates keine", () => {
     const parts: object[] = [];
     const z = {
-      ...hook({ splitCandidates: [] }, ausgang, { ...mitDarlehen, directKinds: [{ value: "gebuehren", label: "Gebühren" }] })(),
+      ...hook({ splitCandidates: [] }, ausgang, {
+        ...mitDarlehen,
+        directKinds: [{ value: "gebuehren", name: "Gebühren", label: "Gebühren (4970)", konten: { eingang: "4970", ausgang: "4970" } }],
+      })(),
       splitKorrekturen: [],
       run: (work: () => unknown) => work(),
     } as unknown as Zuordnung;

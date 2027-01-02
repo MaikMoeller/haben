@@ -280,6 +280,29 @@ test("Rechnungseditor: was eine Vorgabe hat, steht eingeklappt unter den Positio
   await entwurfLoeschen();
 });
 
+test("Rechnungseditor: Steuerbehandlung und Steuersatz nennen ihr Erlöskonto, eine Anzahlung nicht (#4566)", async () => {
+  await go("/rechnungen/neu");
+  await editorAbschnittOeffnen(page, "Steuer und Währung");
+  const umsatzsteuer = page.getByRole("combobox", { name: "Umsatzsteuer", exact: true });
+  const satz = page.getByLabel("Steuersatz Position 1", { exact: true });
+  const saetze = page.getByRole("listbox", { name: "Steuersatz Position 1 Einträge" });
+
+  // „Regulär“ bucht je Satz auf ein anderes Konto, die Nummer steht dort
+  await expect(umsatzsteuer).toHaveText("Inland: Regulär (19 %, 7 % oder 0 %)");
+  await satz.click();
+  await expect(saetze).toContainText("8400");
+  await expect(saetze).toContainText("8300");
+  await page.keyboard.press("Escape");
+  await umsatzsteuer.click();
+  await page.getByRole("option", { name: /^Dienstleistung, ohne deutsche Umsatzsteuer \(8338\)/ }).click();
+  await expect(umsatzsteuer).toHaveText("Nicht-EU-Ausland: Dienstleistung, ohne deutsche Umsatzsteuer (8338)");
+
+  // Eine Anzahlung bucht bis zur Leistung nicht als Erlös
+  await editorAbschnittOeffnen(page, "Rechnungsart, E-Rechnung und Sprache");
+  await pickOption(page.getByLabel("Rechnungsart", { exact: true }), "Abschlagsrechnung");
+  await expect(umsatzsteuer).toHaveText("Nicht-EU-Ausland: Dienstleistung, ohne deutsche Umsatzsteuer");
+});
+
 test("Aufgeklappte Abschnitte im Editor: unter den Positionen je eine Zeile über die Karte, auch Zahlungsplan und Anhänge (#2457, #355)", async () => {
   // Die Anhänge gibt es erst am gespeicherten Entwurf
   await go("/angebote/neu");

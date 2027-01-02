@@ -1,4 +1,6 @@
 import { bareinnahmeText, istSphaerenEinnahme, SPHAEREN_EINNAHMEN, type BareinnahmeAngabe } from "@haben/core";
+import { bareinnahmeKonto, mitNummer } from "../lib/konto-nummer.ts";
+import { useKonten } from "../lib/use-konten.ts";
 import { Field } from "./Field.tsx";
 
 /** Steuer einer Bareinnahme ohne Rechnung (#276); Kleinunternehmer ohne Umsatzsteuer, sonst 19 % oder 7 % */
@@ -40,6 +42,7 @@ export function BareinnahmeFelder({
   onChange: (angabe: BareinnahmeAngabe) => void;
 }) {
   const optionen = passend(kleinunternehmer, mitSphaeren);
+  const konten = useKonten();
   return (
     <Field
       label={mitSphaeren ? "Einnahme und Umsatzsteuer" : "Umsatzsteuer"}
@@ -54,7 +57,10 @@ export function BareinnahmeFelder({
         >
           {optionen.map((o) => (
             <option key={wert(o.angabe)} value={wert(o.angabe)}>
-              {o.angabe.behandlung === "regulaer" ? `Regulär ${bareinnahmeText(o.angabe)}` : bareinnahmeText(o.angabe)}
+              {mitNummer(
+                o.angabe.behandlung === "regulaer" ? `Regulär ${bareinnahmeText(o.angabe)}` : bareinnahmeText(o.angabe),
+                konten && bareinnahmeKonto(konten.kontenrahmen, o.angabe),
+              )}
             </option>
           ))}
         </select>

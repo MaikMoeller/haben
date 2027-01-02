@@ -12,7 +12,7 @@ Eine Einnahme ohne Rechnung, etwa die Zahlung eines Privatkunden, oder eine klei
 ## So füllst du aus
 
 - **Kategorie:** in einem Suchfeld wählen; die Nummer des Kontos („Telefon (6805)“ in SKR04), die Bezeichnung, die Gruppe oder ein Stichwort („Karton“ für Verpackungsmaterial) finden sie.
-- **Steuersatz:** bei Erlösen und sonstigen betrieblichen Erträgen außerdem 19 % oder 7 %.
+- **Steuersatz:** bei Erlösen und sonstigen betrieblichen Erträgen außerdem 19 % oder 7 %. Bei Erlösen entscheidet er über das Konto und nennt deshalb die Nummer: „19 % (4400)“ in SKR04.
 - **Eigenes Konto:** Hast du zur Kategorie ein [eigenes Konto](buchhaltung-eigene-konten.md) angelegt, bei Erlösen zu ihrem Steuersatz, wählst du es hier; leer heißt das Konto der Kategorie. In EÜR, BWA und Voranmeldung zählt es wie seine Kategorie.
 
 Gebucht wird nur auf eine Kategorie, nicht frei auf ein Konto mit Steuerschlüssel; für Vorgänge ohne Bankumsatz gibt es [freie Buchungen mit Steuerschlüssel](buchhaltung-manuell.md). Die Karte **Wird gebucht** zeigt vorher, was Haben bucht.

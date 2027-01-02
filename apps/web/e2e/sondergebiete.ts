@@ -7,6 +7,7 @@ import { hinweisErscheint, leerOhneAbstand } from "./hinweis-ansage.ts";
 import { kombinationen } from "./nacht.ts";
 import { bezeichnungFeld } from "./positionen.ts";
 import { gehe, warteAufHydrierung } from "./warten.ts";
+import { mitKonto } from "./konto-name.ts";
 
 /** Die Umsatzsteuer steht im eingeklappten Abschnitt (#355): „Steuer und Währung“, in der Serie „Steuer“ */
 async function steuerOeffnen(page: Page, route: string) {
@@ -69,7 +70,7 @@ export async function sondergebietePruefen(page: Page) {
       page.getByRole("region", { name: /^(Rechnungsdaten|Angebotsdaten)$/ }).getByText(/^Kanarische Inseln: umsatzsteuerlich Drittland/),
     ).toBeVisible();
     await expect(treatment).toHaveAccessibleDescription(/Kanarische Inseln: umsatzsteuerlich Drittland/);
-    await expect(treatment).toHaveText(TAX_TREATMENTS.ig_lieferung.kurz);
+    await expect(treatment).toHaveText(mitKonto(TAX_TREATMENTS.ig_lieferung.kurz));
     await bezeichnungFeld(page, 1).fill("Beispielware");
     await page.getByLabel("Menge Position 1", { exact: true }).fill("1");
     await page.getByLabel(/Einzelpreis (?:netto |brutto )?Position 1/).fill("100,00");
@@ -82,7 +83,7 @@ export async function sondergebietePruefen(page: Page) {
     await page.getByRole("button", { name: "Speichern", exact: true }).click();
     await expect(page.getByText("Gespeichert. Die vorige Fassung bleibt als Version erhalten.")).toBeVisible();
     await gehe(page, draftUrl);
-    await expect(treatment).toHaveText(TAX_TREATMENTS.ig_lieferung.kurz);
+    await expect(treatment).toHaveText(mitKonto(TAX_TREATMENTS.ig_lieferung.kurz));
     await expect(page.getByLabel(/Einzelpreis (?:netto |brutto )?Position 1/)).toHaveValue("100,00");
     await expect(hint).toHaveCount(0);
     await gehe(page, contactUrl);
@@ -92,7 +93,7 @@ export async function sondergebietePruefen(page: Page) {
     await gehe(page, draftUrl);
     await steuerOeffnen(page, route);
     await expect(hint).toBeVisible();
-    await expect(treatment).toHaveText(TAX_TREATMENTS.ig_lieferung.kurz);
+    await expect(treatment).toHaveText(mitKonto(TAX_TREATMENTS.ig_lieferung.kurz));
   }
 }
 
@@ -146,7 +147,7 @@ export async function sondergebietsLeistungsortPruefen(page: Page) {
     await expect(country).toHaveValue("DE");
     await expect(postalCode).toHaveValue("27498");
     await expect(confirmation).toHaveText("Geprüft: keine ausländische Umsatzsteuer");
-    await expect(page.getByLabel("Umsatzsteuer", { exact: true })).toHaveText(TAX_TREATMENTS.drittland.kurz);
+    await expect(page.getByLabel("Umsatzsteuer", { exact: true })).toHaveText(mitKonto(TAX_TREATMENTS.drittland.kurz));
   }
 }
 
@@ -181,7 +182,7 @@ export async function manuelleSondergebietePruefen(page: Page) {
     await pickOption(treatment, TAX_TREATMENTS.drittland.label);
     await kundeWaehlen(page, `${name} · Helgoland`);
     await expect(treatment).toHaveAccessibleDescription(/Helgoland.*Ausdrücklich angegeben und bestätigt/);
-    await expect(treatment).toHaveText(TAX_TREATMENTS.drittland.kurz);
+    await expect(treatment).toHaveText(mitKonto(TAX_TREATMENTS.drittland.kurz));
 
     const land = page.getByLabel("Land des tatsächlichen Leistungsorts");
     const gebiet = page.getByLabel("Umsatzsteuerliches Sondergebiet des Leistungsorts");

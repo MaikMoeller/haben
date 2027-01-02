@@ -232,6 +232,7 @@ export * from "./darlehen.ts";
 export * from "./darlehen-bestand.ts";
 export * from "./ueberzahlung.ts";
 export * from "./direkt-kategorie.ts";
+export * from "./direkt-kategorie-anzeige.ts";
 export * from "./konto-angebot.ts";
 export * from "./kontoauszug.ts";
 export * from "./bareinnahme.ts";

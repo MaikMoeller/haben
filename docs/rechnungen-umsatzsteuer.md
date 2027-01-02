@@ -16,6 +16,8 @@ Daraus folgen Erlöskonto, Kennzahl der [Voranmeldung](umsatzsteuer-kennzahlen.m
 
 Das geschlossene Feld, die Angaben der Rechnung und die Übernahme fremder Rechnungen zeigen die kurze Form mit dem Ort vorn, etwa „EU: Dienstleistung ohne Reverse Charge“.
 
+Hinter jeder Behandlung steht in Klammern ihr Erlöskonto im Kontenrahmen der Firma, bei Reverse Charge etwa „(8336)“ in SKR03 und „(4336)“ in SKR04. „Regulär“ nennt keins, dort hängt das Konto am Steuersatz: Es steht in der Liste **USt** an der Position. Genannt ist das Standardkonto; wählst du an der Position ein [eigenes Erlöskonto](buchhaltung-eigene-konten.md#eigene-erlöskonten), bucht Haben dorthin. Bei einer [Anzahlung](rechnungen-abschlaege.md) fehlt die Nummer, weil Haben sie bei Bilanzierung bis zur Leistung nicht als Erlös bucht.
+
 Was nicht zu deinem Stand als Kleinunternehmer passt (bei einer Rechnung im Jahr der Leistung), steht ausgegraut am Ende seiner Gruppe, mit einem Satz, was stattdessen gilt.
 
 ## Welche Behandlung?

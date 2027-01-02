@@ -106,6 +106,8 @@ type RowProps = {
   };
   catalog: LineCatalog;
   special: boolean;
+  /** Wie in `LineZahlen` (InvoiceEditorLineRow.tsx) */
+  assetDisposal?: boolean | undefined;
   /** Einzelpreise brutto (Name über dem Preis) */
   grossPrices: boolean;
   /** Name über dem Betrag: „Gesamt netto“ oder „Gesamt brutto“ */
@@ -185,6 +187,7 @@ export function RecurringLineRow(props: RowProps) {
         currencyCode="EUR"
         grossPrices={props.grossPrices}
         fixedRate={props.special ? 0 : null}
+        assetDisposal={props.assetDisposal}
         mitRabatt={catalog.mitRabatt}
         preisHinweisId={rabattHinweis ? discountHintId(line.key) : undefined}
         update={update}

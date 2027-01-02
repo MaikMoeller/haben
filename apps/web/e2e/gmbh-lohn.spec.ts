@@ -277,7 +277,7 @@ test("Lohn: Gesellschafter-Geschäftsführer anlegen, im laufenden Monat abrechn
   await warteAufSeite(page);
   await expect(page.getByRole("heading", { name: "Erika Gesellschafter" })).toBeVisible();
   await wegWaehlen(page.getByRole("complementary", { name: "Zuordnung" }), "Direkt buchen");
-  await page.getByLabel("Buchen als").selectOption({ label: "Lohn/Gehalt an Mitarbeiter" });
+  await page.getByLabel("Buchen als").selectOption("lohn");
   expect(await axe(), "/bank Lohnzahlung").toEqual([]);
   await page.getByRole("button", { name: "Buchen", exact: true }).click();
   // Der einzige Umsatz bleibt ausgewählt, jetzt zugeordnet

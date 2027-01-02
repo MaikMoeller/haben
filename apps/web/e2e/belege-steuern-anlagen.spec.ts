@@ -510,9 +510,9 @@ test("Beleg als Anlagegut: Wechsel von Fahrzeug zu Sonstige Transportmittel läs
   await page.waitForURL(/belege\/[0-9a-f-]{36}$/);
   await warteAufSeite(page);
   await waehleKategorie(page.getByLabel("Kategorie"), "anlage");
-  await page.getByRole("combobox", { name: "Art", exact: true }).selectOption({ label: "Fahrzeug" });
+  await page.getByRole("combobox", { name: "Art", exact: true }).selectOption("kfz");
   await expect(page.getByLabel("Nutzungsdauer in Jahren")).toHaveValue("6");
-  await page.getByRole("combobox", { name: "Art", exact: true }).selectOption({ label: "Sonstige Transportmittel (z. B. Anhänger, Lastenrad, Boot)" });
+  await page.getByRole("combobox", { name: "Art", exact: true }).selectOption("transport");
   await expect(page.getByLabel("Nutzungsdauer in Jahren")).toHaveValue("");
   // Die Nutzungsdauer kommt aus der AfA-Tabelle (#2162); die 6 ist nur bei Fahrzeugen ein Vorschlag, hier ein eigener Wert
   await page.getByLabel("Nutzungsdauer in Jahren").fill("6");
@@ -539,7 +539,7 @@ test("Beleg mit zwei Notebooks und Zubehör: auf mehrere Anlagegüter aufteilen,
   await page.waitForURL(/belege\/[0-9a-f-]{36}$/);
   await warteAufSeite(page);
   await waehleKategorie(kategorieFeld(page, 1), "anlage");
-  await page.getByRole("combobox", { name: "Art", exact: true }).selectOption({ label: "Computer, Hardware und Software" });
+  await page.getByRole("combobox", { name: "Art", exact: true }).selectOption("edv");
   for (const [i, [text, netto]] of [
     ["Notebook A", "1.200,00"],
     ["Arbeitsspeicher", "100,00"],

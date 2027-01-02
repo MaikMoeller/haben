@@ -5,6 +5,7 @@ import type { Durchlauf } from "./durchlaeufe.ts";
 import { axeVerstoesse, bestaetigen, durchlaufSeite, kontrasteInThemes, ohneAxeVerstoesse } from "./einrichtung.ts";
 import { optionList, pickOption, pickOptionByKeyboard } from "./pick-option.ts";
 import { gehe } from "./warten.ts";
+import { mitKonto } from "./konto-name.ts";
 
 /**
  * Abschnitt von belege-steuern (#1742), abgespalten aus belege-steuern-anlagen, damit beide deutlich unter 240 s
@@ -263,7 +264,7 @@ test("Anlage: Satz der Privatnutzung als Auswahl, je Satz mit Erklärung, Vorsch
   const angaben = page.getByRole("region", { name: "Angaben" });
   await expect(angaben.getByRole("combobox", { name: "Satz je Monat", exact: true })).toHaveText("1 %");
   await expect(angaben.getByRole("combobox", { name: "Antrieb", exact: true })).toHaveText("Plug-in-Hybrid");
-  await expect(angaben.getByRole("combobox", { name: "Art", exact: true })).toHaveText("Fahrzeug");
+  await expect(angaben.getByRole("combobox", { name: "Art", exact: true })).toHaveText(mitKonto("Fahrzeug"));
   // Die Anlage gehört nur diesem Test
   await page.locator(".page-head").getByRole("button", { name: "Löschen", exact: true }).click();
   await bestaetigen(page, "Anlage löschen");
@@ -367,7 +368,7 @@ test("Gebuchte Privatnutzung: Liste mit den festen Eingaben und den Beträgen je
   await go("/anlagen/neu");
   const form = page.getByRole("region", { name: "Angaben" });
   await form.getByLabel("Bezeichnung").fill("Firmenwagen Elektro");
-  await expect(form.getByRole("combobox", { name: "Art", exact: true })).toHaveText("Fahrzeug");
+  await expect(form.getByRole("combobox", { name: "Art", exact: true })).toHaveText(mitKonto("Fahrzeug"));
   await form.getByLabel("Anschaffungsdatum").fill("2024-03-15");
   await form.getByLabel("Anschaffungskosten netto (€)").fill("40.000,00");
   await form.getByLabel("Erster Tag in Haben").fill("2025-01-01");

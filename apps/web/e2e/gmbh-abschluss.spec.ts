@@ -217,7 +217,7 @@ test("Anzeige nach Rechtsform: nichts, was es nur im Einzelunternehmen gibt", as
     .click();
   await warteAufSeite(page);
   await wegWaehlen(page.getByRole("complementary", { name: "Zuordnung" }), "Direkt buchen");
-  await page.getByLabel("Buchen als").selectOption({ label: "Gesellschafter (Verrechnungskonto)" });
+  await page.getByLabel("Buchen als").selectOption("privat");
   await page.getByRole("button", { name: "Buchen", exact: true }).click();
   const zuordnung = page.getByRole("complementary", { name: "Zuordnung" });
   await expect(zuordnung.getByRole("button", { name: "Aufheben" })).toBeVisible();

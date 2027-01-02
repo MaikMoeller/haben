@@ -225,6 +225,8 @@ export function DirektVorschlagKarte({
 }) {
   const { kontenrahmen } = appRoute.useRouteContext();
   const counterpart = direct.counterpart;
+  // Mit eigenem Konto steht dessen Nummer da, nicht die der Buchungsart
+  const buchungsart = directKinds.find((k) => k.value === direct.kind);
   const partner = useGbrPartnerFeld(partners);
   const knopf = (
     <button type="submit" className={aktion ? "btn btn-primary" : "btn"} disabled={busy}>
@@ -238,7 +240,8 @@ export function DirektVorschlagKarte({
         title={
           counterpart
             ? `Geldtransit mit ${counterpart.kontoName}`
-            : (vorschlagTitel(direct, kontenrahmen) ?? mitEigenemKonto(directKinds.find((k) => k.value === direct.kind)?.label ?? "", direct.ownAccount))
+            : (vorschlagTitel(direct, kontenrahmen) ??
+              (direct.ownAccount ? mitEigenemKonto(buchungsart?.name ?? "", direct.ownAccount) : (buchungsart?.label ?? "")))
         }
         reasons={direct.reasons}
       />

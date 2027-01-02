@@ -34,6 +34,8 @@ export interface SelectOption {
   label: string;
   /** Was das geschlossene Feld zeigt, wenn der Eintrag gewählt ist; ohne es der Name */
   closedLabel?: string;
+  /** Steht geschlossen hinter dem Namen und bleibt auch dann ganz, wenn er gekürzt wird, etwa eine Kontonummer */
+  closedEnd?: string | undefined;
   /** Ein Satz unter der Bezeichnung */
   description?: ReactNode;
   /** Gesperrt mit Grund; der Eintrag bleibt ausgegraut sichtbar */
@@ -142,6 +144,7 @@ export function Select(props: SelectProps) {
         onBlur={select.onBlur}
       >
         <span className={select.display ? "select-value" : "select-value select-placeholder"}>{select.display || (props.placeholder ?? "Bitte wählen")}</span>
+        {select.displayEnd && <span className="select-end"> {select.displayEnd}</span>}
       </button>
       <FieldEnd icons={icons} />
       <SelectSheet
@@ -197,6 +200,7 @@ function useSelect({ id, label, value, onChange, options, groups, actions = [], 
     items,
     optionList,
     display: items[selected]?.closedLabel ?? items[selected]?.label ?? value,
+    displayEnd: items[selected]?.closedEnd,
     fieldName: useFieldName(id, label, optionList.open),
     // Vor dem Hover der Zeile in den Mausmodus wechseln, sonst rollt die erste Bewegung nach einem Tastendruck noch die Liste.
     onMouseMoveCapture: fromPointer,
@@ -317,6 +321,7 @@ function toGroups(groups: SelectGroup[], value: string | null): OptionGroup[] {
       key: option.value,
       label: option.label,
       ...(option.closedLabel !== undefined ? { closedLabel: option.closedLabel } : {}),
+      closedEnd: option.closedEnd,
       description: option.description,
       disabledReason: option.disabledReason,
       selected: option.value === value,

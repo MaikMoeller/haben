@@ -91,58 +91,60 @@ const privat = { id: "22222222-2222-4222-8222-222222222222", purpose: "privat" }
 const eingangPrivat = { transaction: { id: "33333333-3333-4333-8333-333333333331", bankAccountId: privat.id } };
 const eingangFirma = { transaction: { id: "33333333-3333-4333-8333-333333333332", bankAccountId: firma.id } };
 
+const company = { rechtsform: "einzelunternehmen", kontenrahmen: "SKR04" };
+
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.listAccounts.mockResolvedValue([firma, privat]);
-  mocks.loadCompany.mockResolvedValue({ rechtsform: "einzelunternehmen" });
+  mocks.loadCompany.mockResolvedValue(company);
   mocks.umsatzZuordnung.mockResolvedValue({});
 });
 
 it("richtet bei allen Konten die Buchungsarten nach dem Konto des Umsatzes", async () => {
   mocks.transactionDetail.mockResolvedValue(eingangPrivat);
   await getBankTransaction({ data: { konto: "alle", umsatz: eingangPrivat.transaction.id } });
-  expect(mocks.umsatzZuordnung).toHaveBeenLastCalledWith(eingangPrivat, expect.objectContaining({ purpose: "privat" }), "einzelunternehmen");
+  expect(mocks.umsatzZuordnung).toHaveBeenLastCalledWith(eingangPrivat, expect.objectContaining({ purpose: "privat" }), company);
 });
 
 it("reicht einen Umsatz eines nicht angezeigten Kontos nicht weiter", async () => {
   mocks.transactionDetail.mockResolvedValue(eingangPrivat);
   await getBankTransaction({ data: { konto: firma.id, umsatz: eingangPrivat.transaction.id } });
-  expect(mocks.umsatzZuordnung).toHaveBeenLastCalledWith(null, expect.objectContaining({ purpose: "geschaeft" }), "einzelunternehmen");
+  expect(mocks.umsatzZuordnung).toHaveBeenLastCalledWith(null, expect.objectContaining({ purpose: "geschaeft" }), company);
 });
 
 it("reicht einen Umsatz eines fremden Kontos nicht weiter", async () => {
   mocks.listAccounts.mockResolvedValue([firma]);
   mocks.transactionDetail.mockResolvedValue(eingangPrivat);
   await getBankTransaction({ data: { konto: "44444444-4444-4444-8444-444444444444", umsatz: eingangPrivat.transaction.id } });
-  expect(mocks.umsatzZuordnung).toHaveBeenLastCalledWith(null, expect.objectContaining({ purpose: "geschaeft" }), "einzelunternehmen");
+  expect(mocks.umsatzZuordnung).toHaveBeenLastCalledWith(null, expect.objectContaining({ purpose: "geschaeft" }), company);
 });
 
 it("zeigt ohne Kontowahl und ohne Standardkonto alle Konten (#3755)", async () => {
   mocks.transactionDetail.mockResolvedValue(eingangPrivat);
   await getBankTransaction({ data: { umsatz: eingangPrivat.transaction.id } });
-  expect(mocks.umsatzZuordnung).toHaveBeenLastCalledWith(eingangPrivat, expect.objectContaining({ purpose: "privat" }), "einzelunternehmen");
+  expect(mocks.umsatzZuordnung).toHaveBeenLastCalledWith(eingangPrivat, expect.objectContaining({ purpose: "privat" }), company);
 });
 
 it("richtet ohne Kontowahl mit Standardkonto die Buchungsarten nach dem Konto des Umsatzes (#3755)", async () => {
   mocks.listAccounts.mockResolvedValue([{ ...firma, openByDefault: true }, privat]);
   mocks.transactionDetail.mockResolvedValue(eingangFirma);
   await getBankTransaction({ data: { umsatz: eingangFirma.transaction.id } });
-  expect(mocks.umsatzZuordnung).toHaveBeenLastCalledWith(eingangFirma, expect.objectContaining({ purpose: "geschaeft" }), "einzelunternehmen");
+  expect(mocks.umsatzZuordnung).toHaveBeenLastCalledWith(eingangFirma, expect.objectContaining({ purpose: "geschaeft" }), company);
   // Ein verlinkter Umsatz eines anderen Kontos bleibt erreichbar
   mocks.transactionDetail.mockResolvedValue(eingangPrivat);
   await getBankTransaction({ data: { umsatz: eingangPrivat.transaction.id } });
-  expect(mocks.umsatzZuordnung).toHaveBeenLastCalledWith(eingangPrivat, expect.objectContaining({ purpose: "privat" }), "einzelunternehmen");
+  expect(mocks.umsatzZuordnung).toHaveBeenLastCalledWith(eingangPrivat, expect.objectContaining({ purpose: "privat" }), company);
 });
 
 it("bezieht „alle“ bei nur einem Konto auf dieses", async () => {
   mocks.listAccounts.mockResolvedValue([firma]);
   mocks.transactionDetail.mockResolvedValue(eingangFirma);
   await getBankTransaction({ data: { konto: "alle", umsatz: eingangFirma.transaction.id } });
-  expect(mocks.umsatzZuordnung).toHaveBeenLastCalledWith(eingangFirma, expect.objectContaining({ purpose: "geschaeft" }), "einzelunternehmen");
+  expect(mocks.umsatzZuordnung).toHaveBeenLastCalledWith(eingangFirma, expect.objectContaining({ purpose: "geschaeft" }), company);
 });
 
 it("ohne Umsatz im eigenen Kontobereich bleibt das Detail leer", async () => {
   mocks.transactionDetail.mockResolvedValue(null);
   await getBankTransaction({ data: { konto: "alle", umsatz: "55555555-5555-4555-8555-555555555551" } });
-  expect(mocks.umsatzZuordnung).toHaveBeenLastCalledWith(null, expect.objectContaining({ purpose: "geschaeft" }), "einzelunternehmen");
+  expect(mocks.umsatzZuordnung).toHaveBeenLastCalledWith(null, expect.objectContaining({ purpose: "geschaeft" }), company);
 });

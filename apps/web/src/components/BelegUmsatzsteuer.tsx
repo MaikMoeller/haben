@@ -1,4 +1,6 @@
 import type { SelfAssessedTax } from "@haben/core";
+import { eingangSteuerKonten } from "../lib/konto-nummer.ts";
+import { useKonten } from "../lib/use-konten.ts";
 import { Field } from "./Field.tsx";
 import { Select, type SelectOption } from "./Select.tsx";
 
@@ -65,13 +67,22 @@ export function BelegUmsatzsteuer({
   onChange,
   looksLikeReverseCharge,
   kleinunternehmer,
+  ohneVorsteuerabzug,
 }: {
   value: SelfAssessedTax | null;
   onChange: (value: SelfAssessedTax | null) => void;
   /** Lieferant mit USt-IdNr. aus einem anderen EU-Land und keine Steuer auf dem Beleg */
   looksLikeReverseCharge: boolean;
   kleinunternehmer: boolean;
+  /** Nur steuerfreie Umsätze: Die geschuldete Steuer wird Teil der Ausgabe, ein Vorsteuerkonto gibt es dann nicht */
+  ohneVorsteuerabzug: boolean;
 }) {
+  const konten = useKonten();
+  const optionen = UMSATZSTEUER_OPTIONEN.map((o) => {
+    const steuerkonten =
+      konten && eingangSteuerKonten(konten.kontenrahmen, (o.value || null) as SelfAssessedTax | null, kleinunternehmer || ohneVorsteuerabzug);
+    return steuerkonten ? { ...o, description: `${o.description} ${steuerkonten}${kleinunternehmer || ohneVorsteuerabzug ? "" : ", soweit abziehbar"}.` } : o;
+  });
   const erwerbKleinunternehmer = kleinunternehmer && value === "ig_erwerb";
   const erklaerung = erwerbKleinunternehmer ? ERWERB_KLEINUNTERNEHMER : value && ERKLAERUNG[value];
   return (
@@ -87,9 +98,7 @@ export function BelegUmsatzsteuer({
         }
         announceHint
       >
-        {(control) => (
-          <Select {...control} value={value ?? ""} options={UMSATZSTEUER_OPTIONEN} onChange={(next) => onChange((next || null) as SelfAssessedTax | null)} />
-        )}
+        {(control) => <Select {...control} value={value ?? ""} options={optionen} onChange={(next) => onChange((next || null) as SelfAssessedTax | null)} />}
       </Field>
       {erklaerung && (
         <details>

@@ -657,6 +657,8 @@ html:has(.split-menu) { scroll-padding-block: 0; }
 }
 /* Steuersatz am Beleg (#696): schmales Feld, die Liste braucht Platz für Satz und Zeile darunter */
 .tax-rate-field .combobox-popup { min-width: 240px; }
+/* Spalte „USt“ einer Position: breiter als das Feld, sonst bricht die Kontonummer unter dem Satz um */
+.line-steuersatz .combobox-popup { min-width: 128px; }
 /* Einheit neben der Menge (#355): Das Feld ist nur 76 px breit, die Liste darf breiter sein, damit „Monat“ nicht umbricht */
 .combo-field .combobox-popup { min-width: 160px; }
 /* Das Merkmal „Eigener Satz, § 24 UStG“ bricht in der schmalen Spalte um, statt über das Feld daneben zu ragen */
@@ -705,6 +707,7 @@ html:has(.split-menu) { scroll-padding-block: 0; }
 .select { position: relative; min-width: 0; }
 .select-button { display: flex; align-items: center; width: 100%; min-height: var(--control-height); padding: 0 var(--field-end) 0 12px; border: 1px solid var(--control-border-color); border-radius: var(--control-radius); font: inherit; font-size: 14px; color: var(--text); text-align: left; background-color: var(--surface); background-image: var(--select-arrow); background-position: right 14px center; background-size: 12px 8px; background-repeat: no-repeat; cursor: pointer; -webkit-tap-highlight-color: transparent; transition: border-color var(--fade), box-shadow var(--fade); }
 .select-value { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.select-end { flex: none; white-space: pre; }
 .select-placeholder { color: var(--text-subtle); }
 .select .combobox-popup { max-height: min(560px, 70dvh); }
 .combobox-popup { max-width: calc(100vw - 16px); }

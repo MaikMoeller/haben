@@ -138,7 +138,7 @@ test("Rest einer Zahlung als Überzahlung zuordnen und die Rückzahlung genau di
     await umsaetze.locator(".tx-row", { hasText: "−20,00" }).click();
     await expect(zuordnung).toContainText("−20,00");
     await wegWaehlen(zuordnung, "Direkt buchen");
-    await zuordnung.getByLabel("Buchen als").selectOption({ label: "Rückzahlung einer Überzahlung" });
+    await zuordnung.getByLabel("Buchen als").selectOption("ueberzahlung");
     await expect(zuordnung.getByLabel("Überzahlung", { exact: true })).toContainText("Nordwerk Software GmbH · 05.10.2026 · offen 20,00 €");
     await zuordnung.getByRole("button", { name: "Buchen", exact: true }).click();
     await expect(zuordnung).toContainText("Rückzahlung Überzahlung vom 05.10.2026");

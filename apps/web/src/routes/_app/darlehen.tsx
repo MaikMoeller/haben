@@ -1,5 +1,5 @@
 import { tabTitel } from "../../lib/tab-titel.ts";
-import { parseEuro, type DarlehenLaufzeit, type DarlehenZweck, type Darlehensgeber } from "@haben/core";
+import { darlehenKonto, darlehenZinskonto, parseEuro, type DarlehenLaufzeit, type DarlehenZweck, type Darlehensgeber } from "@haben/core";
 import { createFileRoute, useRouter } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { useState, type FormEvent } from "react";
@@ -7,7 +7,9 @@ import { z } from "zod/mini";
 import { DatumFeld } from "../../components/DatumFeld.tsx";
 import { NoticeBanner } from "../../components/NoticeBanner.tsx";
 import { datumImBereich } from "../../lib/jahre.ts";
+import { mitNummer } from "../../lib/konto-nummer.ts";
 import { useAction } from "../../lib/use-action.ts";
+import { useKonten } from "../../lib/use-konten.ts";
 import { useSubmitCheck } from "../../lib/use-submit-check.ts";
 import { darlehenFehler } from "./-darlehen-pruefung.ts";
 import { BankKostenstellenWahl, type BankKostenwahl } from "./-bank-kostenstellen.tsx";
@@ -167,6 +169,14 @@ const EINORDNUNG: Einordnung = { lender: "bank", term: "ohne", purpose: "betrieb
 
 /** Geber, Restlaufzeit und Verwendung; sie bestimmen die Konten */
 function EinordnungFelder({ data, value, onChange }: { data: Data; value: Einordnung; onChange: (wert: Einordnung) => void }) {
+  // Geber und Restlaufzeit nennen das Konto des Darlehens, die Verwendung das Zinskonto
+  const konten = useKonten();
+  const mit = (art: "konto" | "zins", patch: Partial<Einordnung>, label: string) => {
+    if (!konten) return label;
+    const { lender, term, purpose } = { ...value, ...patch };
+    const darlehen = { geber: lender, laufzeit: term, zweck: purpose };
+    return mitNummer(label, art === "konto" ? darlehenKonto(darlehen, konten.kontenrahmen) : darlehenZinskonto(darlehen, konten.kontenrahmen));
+  };
   return (
     <div className="form-row cols-3">
       <Field label="Darlehensgeber">
@@ -174,7 +184,7 @@ function EinordnungFelder({ data, value, onChange }: { data: Data; value: Einord
           <select {...control} value={value.lender} onChange={(e) => onChange({ ...value, lender: e.target.value as Darlehensgeber })}>
             {data.lenders.map((o) => (
               <option key={o.value} value={o.value}>
-                {o.label}
+                {mit("konto", { lender: o.value as Darlehensgeber }, o.label)}
               </option>
             ))}
           </select>
@@ -185,7 +195,7 @@ function EinordnungFelder({ data, value, onChange }: { data: Data; value: Einord
           <select {...control} value={value.term} onChange={(e) => onChange({ ...value, term: e.target.value as DarlehenLaufzeit })}>
             {data.terms.map((o) => (
               <option key={o.value} value={o.value}>
-                {o.label}
+                {mit("konto", { term: o.value as DarlehenLaufzeit }, o.label)}
               </option>
             ))}
           </select>
@@ -196,7 +206,7 @@ function EinordnungFelder({ data, value, onChange }: { data: Data; value: Einord
           <select {...control} value={value.purpose} onChange={(e) => onChange({ ...value, purpose: e.target.value as DarlehenZweck })}>
             {data.purposes.map((o) => (
               <option key={o.value} value={o.value}>
-                {o.label}
+                {mit("zins", { purpose: o.value as DarlehenZweck }, o.label)}
               </option>
             ))}
           </select>

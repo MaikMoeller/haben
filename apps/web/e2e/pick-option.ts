@@ -1,4 +1,5 @@
 import { expect, type Locator, type Page } from "@playwright/test";
+import { mitKonto } from "./konto-name.ts";
 
 /**
  * Eine Auswahl (components/Select.tsx) bedienen wie `selectOption` ein `<select>`: Knopf klicken, Eintrag nach seiner
@@ -7,7 +8,7 @@ import { expect, type Locator, type Page } from "@playwright/test";
  */
 export async function pickOption(field: Locator, item: string): Promise<void> {
   await field.click();
-  await (await optionList(field)).getByRole("option", { name: item, exact: true }).click();
+  await (await optionList(field)).getByRole("option", { name: mitKonto(item) }).click();
   await expect(field).toContainText(item);
   await expect(field).toHaveAttribute("aria-expanded", "false");
 }
@@ -18,7 +19,7 @@ export async function pickOption(field: Locator, item: string): Promise<void> {
  */
 export async function pickAndClear(field: Locator, item: string): Promise<void> {
   await field.click();
-  await (await optionList(field)).getByRole("option", { name: item, exact: true }).click();
+  await (await optionList(field)).getByRole("option", { name: mitKonto(item) }).click();
   await expect(field).toHaveAttribute("aria-expanded", "false");
 }
 
@@ -35,9 +36,10 @@ export async function pickOptionByKeyboard(field: Locator, item: string): Promis
     .evaluateAll((options) =>
       options.map((option) => document.getElementById(option.getAttribute("aria-labelledby") ?? "")?.textContent ?? option.textContent),
     );
-  expect(names).toContain(item);
+  const index = names.findIndex((name) => mitKonto(item).test(name ?? ""));
+  expect(index, `${item} fehlt in ${names.join(", ")}`).toBeGreaterThanOrEqual(0);
   await keyboard.press("Home");
-  for (let i = 0; i < names.indexOf(item); i++) await keyboard.press("ArrowDown");
+  for (let i = 0; i < index; i++) await keyboard.press("ArrowDown");
   await keyboard.press("Enter");
   await expect(field).toContainText(item);
 }

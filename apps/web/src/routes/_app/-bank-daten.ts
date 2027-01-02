@@ -340,7 +340,7 @@ export function zuordnungsOptionen(data: Data) {
   const { directKinds, steuerarten, steuerPosten, loans, loanParts, kategorien, kleinunternehmer, ownAccounts, gemeldeteMonate, gemeldeteUstJahre } = data;
   return {
     directKinds,
-    steuerOptionen: { steuerarten, steuerPosten },
+    steuerOptionen: { steuerarten, steuerPosten, privatesKonto: data.detail?.privatKonto },
     darlehenOptionen: { loans, loanParts },
     ueberzahlungOptionen: { angeboten: data.ueberzahlungAngeboten, offen: data.ueberzahlungen },
     kategorieOptionen: { kategorien, kleinunternehmer, ownAccounts, gemeldeteMonate, gemeldeteUstJahre },

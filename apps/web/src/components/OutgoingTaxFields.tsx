@@ -1,6 +1,7 @@
 import {
   behandlungPasstZurFirma,
   kleinunternehmerRegelnGelten,
+  type Kontenrahmen,
   outgoingTaxIssues,
   section4Note,
   TAX_TREATMENTS,
@@ -8,7 +9,9 @@ import {
   type OutgoingTaxDetails,
   type TaxTreatment,
 } from "@haben/core";
+import { behandlungKonto, mitNummer } from "../lib/konto-nummer.ts";
 import { land } from "../lib/land.ts";
+import { useKonten } from "../lib/use-konten.ts";
 import { useId } from "react";
 import { Select, type SelectGroup } from "./Select.tsx";
 import { Field } from "./Field.tsx";
@@ -81,13 +84,26 @@ export function exclusionReason(value: TaxTreatment, kleinunternehmer: boolean, 
 /**
  * Die Auswahl „Umsatzsteuer“ in ihren Gruppen. Was die Kleinunternehmerregelung der Firma ausschließt, steht gesperrt
  * mit Grund am Ende seiner Gruppe, damit man es findet und weiß, warum (DESIGN.md, Auswahllisten). Bei Kleinunternehmern
- * steht § 19 als Normalfall vorn.
+ * steht § 19 als Normalfall vorn. Mit `kontenrahmen` steht das Erlöskonto hinter dem Namen.
  */
-export function treatmentGroups(kleinunternehmer: boolean, amLeistungstag?: boolean): SelectGroup[] {
+export function treatmentGroups(
+  kleinunternehmer: boolean,
+  amLeistungstag?: boolean,
+  kontenrahmen: Kontenrahmen | null = null,
+  assetDisposal = false,
+): SelectGroup[] {
   return TREATMENT_GROUPS.map(({ title, treatments }) => {
     const options = treatments.map(([value, description]) => {
       const reason = exclusionReason(value, kleinunternehmer, amLeistungstag);
-      return { value, label: TAX_TREATMENTS[value].label, closedLabel: TAX_TREATMENTS[value].kurz, description, ...(reason ? { disabledReason: reason } : {}) };
+      const konto = kontenrahmen && behandlungKonto(kontenrahmen, value, assetDisposal);
+      return {
+        value,
+        label: mitNummer(TAX_TREATMENTS[value].label, konto),
+        closedLabel: TAX_TREATMENTS[value].kurz,
+        closedEnd: konto ? `(${konto})` : undefined,
+        description,
+        ...(reason ? { disabledReason: reason } : {}),
+      };
     });
     const rank = (value: string) => (kleinunternehmerRegelnGelten(kleinunternehmer, amLeistungstag) && value === "kleinunternehmer" ? 0 : 1);
     return { title, options: options.sort((a, b) => Number(Boolean(a.disabledReason)) - Number(Boolean(b.disabledReason)) || rank(a.value) - rank(b.value)) };
@@ -135,6 +151,7 @@ export function OutgoingTaxFields(props: TaxFieldsProps) {
     onReasonChange,
   } = props;
   const values = details ?? EMPTY_DETAILS;
+  const konten = useKonten();
   const foreign = treatment === "reverse_charge" || treatment === "drittland" || treatment === "eu_sonstige";
   // Pflichtangaben wie beim Kleinunternehmer nur, wenn seine Regeln für die Leistung gelten (#2938), wie in outgoingTaxIssues
   const kuRegelnGelten = kleinunternehmerRegelnGelten(kleinunternehmer, kleinunternehmerAmLeistungstag);
@@ -169,7 +186,7 @@ export function OutgoingTaxFields(props: TaxFieldsProps) {
             {...control}
             name="taxTreatment"
             value={treatment}
-            groups={treatmentGroups(kleinunternehmer, kleinunternehmerAmLeistungstag)}
+            groups={treatmentGroups(kleinunternehmer, kleinunternehmerAmLeistungstag, konten?.kontenrahmen, values.assetDisposal ?? false)}
             disabled={disabled}
             onChange={(value) => chooseTreatment(value as TaxTreatment)}
           />

@@ -111,7 +111,7 @@ export function side(account: string, amount: Cents, debitIfPositive: boolean, t
 }
 
 /** Erlöskonto je Behandlung (eine neue bekommt ein eigenes, #2557) und Satz; bei „Verkauf aus dem Anlagevermögen“ das Verkaufskonto, wo es eins gibt (#2022) */
-function revenueAccount(kontenrahmen: Kontenrahmen, treatment: TaxTreatment, rate: BasisPoints, assetDisposal: boolean): string {
+export function revenueAccount(kontenrahmen: Kontenrahmen, treatment: TaxTreatment, rate: BasisPoints, assetDisposal: boolean): string {
   const verkauf = assetDisposal ? anlagenverkaufKonto(kontenrahmen, treatment, rate) : null;
   if (verkauf) return verkauf;
   const accounts = ACCOUNTS[kontenrahmen];

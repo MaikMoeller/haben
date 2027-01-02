@@ -31,6 +31,7 @@ export function RecurringLinesCard(props: {
       positionen={{ lines: props.lines, setLines: props.setLines, parsed: props.parsed }}
       preise={{
         special: props.special,
+        assetDisposal: v.taxDetails?.assetDisposal ?? false,
         priceMode: TAX_TREATMENTS[v.taxTreatment].showsVat ? v.priceMode : null,
         setPriceMode: (priceMode) => set({ priceMode }),
       }}

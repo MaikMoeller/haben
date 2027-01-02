@@ -1,6 +1,7 @@
-import { discountedLineAmount, formatCurrency } from "@haben/core";
+import { discountedLineAmount, formatCurrency, revenueAccount } from "@haben/core";
 import type { ReactNode } from "react";
 import { type LineState, newLineKey, nullPosition, type PositionsFeld, positionsSchluessel, wieArtikel } from "../lib/editor-lines.ts";
+import { useKonten } from "../lib/use-konten.ts";
 import { duplizierePositionOhneWerte } from "../lib/pflichtfelder-editor.ts";
 import { canRemoveLine, KindTag, kautionActions, kindActions, mainNumberOf, positionNumbers, removeLine } from "./QuoteLines.tsx";
 import { ArbeitskostenZelle } from "./ArbeitskostenField.tsx";
@@ -93,6 +94,7 @@ export function EditorLineRow(props: { editor: InvoiceEditorModel; line: LineSta
         currencyCode={editor.currencyCode}
         grossPrices={editor.grossPrices}
         fixedRate={line.kaution ? 0 : editor.fixedRate}
+        assetDisposal={editor.taxDetails?.assetDisposal ?? false}
         mitRabatt
         mengeHinweisId={overrun ? confirmationHintId(line.key) : undefined}
         update={(patch) => updateLine(line.key, patch)}
@@ -115,6 +117,7 @@ export function LineZahlen({
   currencyCode,
   grossPrices,
   fixedRate,
+  assetDisposal,
   mitRabatt,
   preisHinweisId,
   mengeHinweisId,
@@ -129,6 +132,8 @@ export function LineZahlen({
   currencyCode: string;
   grossPrices: boolean;
   fixedRate: LineState["taxRate"] | null;
+  /** Verkauf aus dem Anlagevermögen, für das Erlöskonto am Satz; undefined, wo kein Erlös gebucht wird */
+  assetDisposal?: boolean | undefined;
   mitRabatt: boolean;
   /** Id eines Hinweises zum Einzelpreis unter der Position */
   preisHinweisId?: string | undefined;
@@ -136,6 +141,12 @@ export function LineZahlen({
   mengeHinweisId?: string | undefined;
   update: (patch: Partial<LineState>) => void;
 }) {
+  const konten = useKonten();
+  // Die Nummer steht unter dem Satz in der Liste, nicht im schmalen Feld; ohne wählbaren Satz nennt sie „Umsatzsteuer“
+  const saetze =
+    konten && fixedRate === null && assetDisposal !== undefined
+      ? STEUERSAETZE.map((s) => ({ ...s, description: `Konto ${revenueAccount(konten.kontenrahmen, "regulaer", Number(s.value), assetDisposal)}` }))
+      : STEUERSAETZE;
   return (
     <div className={mitRabatt ? "line-zahlen" : "line-zahlen line-zahlen-ohne-rabatt"}>
       <QuantityUnitField
@@ -176,13 +187,13 @@ export function LineZahlen({
           </span>
         )}
       </Field>
-      <Field label="USt" className="line-cell">
+      <Field label="USt" className="line-cell line-steuersatz">
         {(control) => (
           <Select
             {...control}
             label={`Steuersatz Position ${nummer}`}
             value={String(fixedRate ?? line.taxRate)}
-            options={STEUERSAETZE}
+            options={saetze}
             disabled={fixedRate !== null}
             onChange={(rate) => update({ taxRate: Number(rate) as 1900 | 700 | 0 })}
           />

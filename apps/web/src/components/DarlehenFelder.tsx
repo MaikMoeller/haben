@@ -1,5 +1,6 @@
 import type { DarlehenTeil } from "@haben/core";
 import { Link } from "@tanstack/react-router";
+import { mitNummer } from "../lib/konto-nummer.ts";
 import { Field } from "./Field.tsx";
 
 /** Darlehen und Teil (Auszahlung, Tilgung, Zinsen, Gebühren) eines Bankumsatzes (packages/core/src/darlehen.ts) */
@@ -9,8 +10,8 @@ export interface DarlehenWahl {
 }
 
 export interface DarlehenOptionen {
-  /** Mit der Vorgabe der Kostenstellen am Darlehen (#3672) */
-  loans: { value: string; label: string; defaultKost1Id: string | null; defaultKost2Id: string | null }[];
+  /** Mit der Vorgabe der Kostenstellen am Darlehen (#3672) und dem Konto je Teil einer Rate */
+  loans: { value: string; name: string; bestand: string; defaultKost1Id: string | null; defaultKost2Id: string | null; konten: Record<DarlehenTeil, string> }[];
   loanParts: { value: DarlehenTeil; label: string }[];
 }
 
@@ -27,6 +28,7 @@ const WIRKUNG: Record<DarlehenTeil, string> = {
 };
 
 export function DarlehenFelder({ options, value, onChange }: { options: DarlehenOptionen; value: DarlehenWahl; onChange: (wahl: DarlehenWahl) => void }) {
+  const teilKonten = options.loans.find((l) => l.value === value.loanId)?.konten;
   if (options.loans.length === 0) {
     return (
       <span className="small">
@@ -42,7 +44,7 @@ export function DarlehenFelder({ options, value, onChange }: { options: Darlehen
             <select {...control} value={value.loanId} onChange={(e) => onChange({ ...value, loanId: e.target.value })}>
               {options.loans.map((l) => (
                 <option key={l.value} value={l.value}>
-                  {l.label}
+                  {mitNummer(l.name, l.konten.tilgung)} · {l.bestand}
                 </option>
               ))}
             </select>
@@ -53,7 +55,7 @@ export function DarlehenFelder({ options, value, onChange }: { options: Darlehen
             <select {...control} value={value.part} onChange={(e) => onChange({ ...value, part: e.target.value as DarlehenTeil })}>
               {options.loanParts.map((p) => (
                 <option key={p.value} value={p.value}>
-                  {p.label}
+                  {mitNummer(p.label, teilKonten?.[p.value])}
                 </option>
               ))}
             </select>

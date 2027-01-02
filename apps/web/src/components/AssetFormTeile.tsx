@@ -1,5 +1,4 @@
 import {
-  ASSET_KINDS,
   ASSET_METHODS,
   type AssetKind,
   type AssetMethod,
@@ -18,6 +17,7 @@ import { AssetMethodOptions, euro, hasMethodHint } from "./AssetMethodOptions.ts
 import { AssetPrivateUsePreview } from "./AssetPrivateUsePreview.tsx";
 import { AnlageDatumFeld } from "./AnlageDatumFeld.tsx";
 import { Field } from "./Field.tsx";
+import { useKindOptions } from "./KontoNummerFelder.tsx";
 import { KostenstelleWahl, kostenstellenEintraege, type KostenstellenWahlwert } from "./KostenstelleWahl.tsx";
 import { type AssetErrorKey, type AssetState, rateHint } from "./asset-form-lesen.ts";
 import { FieldGroup } from "./FieldGroup.tsx";
@@ -28,7 +28,6 @@ import { Select, type SelectOption } from "./Select.tsx";
 
 type TeilProps = { v: AssetState; set: (patch: Partial<AssetState>) => void; error: (key: AssetErrorKey) => string | undefined };
 
-const KIND_OPTIONS: SelectOption[] = Object.entries(ASSET_KINDS).map(([value, k]) => ({ value, label: k.label }));
 export const DRIVE_OPTIONS: SelectOption[] = Object.entries(CAR_DRIVES).map(([value, label]) => ({ value, label }));
 
 /**
@@ -68,6 +67,7 @@ export function AssetBasics({
   costCenterLocked,
   hadKost2,
 }: TeilProps & { chooseKind: (kind: AssetKind) => void; locked: boolean; costCenters: KostenstellenWahlwert[]; costCenterLocked: boolean; hadKost2: boolean }) {
+  const kindOptions = useKindOptions(v.method);
   const kost2 = kostenstellenEintraege(costCenters, v.kost2Id ?? "", "kost2");
   return (
     <section className="form-section" aria-labelledby="asset-basics">
@@ -86,7 +86,7 @@ export function AssetBasics({
       </Field>
       <div className="form-row cols-2">
         <Field label="Art" className="asset-wahl">
-          {(control) => <Select {...control} value={v.kind} options={KIND_OPTIONS} onChange={(kind) => chooseKind(kind as AssetKind)} disabled={locked} />}
+          {(control) => <Select {...control} value={v.kind} options={kindOptions} onChange={(kind) => chooseKind(kind as AssetKind)} disabled={locked} />}
         </Field>
         <Field label="Anschaffungsdatum" error={error("acquisitionDate")}>
           {(control) => (

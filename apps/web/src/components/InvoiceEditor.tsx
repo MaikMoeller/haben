@@ -19,6 +19,8 @@ import type { InvoiceEditorProps, LieferscheinBezug } from "./invoice-editor-typ
 import { useInvoiceEditor } from "./use-invoice-editor.ts";
 import { VerlassenNachfragen } from "./VerlassenNachfragen.tsx";
 import { useVertrieb } from "../lib/use-rolle.tsx";
+import { KontenContext, useKonten } from "../lib/use-konten.ts";
+import { istAnzahlung } from "../lib/marken-kostenstellen.ts";
 
 export type { AbschlagOption, EditorInitial, QuoteOption } from "./invoice-editor-types.ts";
 export { previewNumber } from "./invoice-editor-number.ts";
@@ -44,6 +46,7 @@ export function InvoiceEditor(props: InvoiceEditorProps) {
   const [logo, setLogo] = useLoadedState(profil ? profil.logo : (seller.logo ?? null));
   // Gestaltung, Logo und Lieferscheine sind nicht Sache von „vertrieb“ (#607)
   const vertrieb = useVertrieb();
+  const konten = useKonten();
 
   return (
     <>
@@ -85,16 +88,19 @@ export function InvoiceEditor(props: InvoiceEditorProps) {
 
             {schluss && <InvoiceDeductsCard editor={editor} />}
 
-            <InvoiceEditorLines editor={editor} />
+            {/* Ein Angebot bucht nichts, eine Anzahlung bei Bilanzierung bis zur Leistung nicht auf ein Erlöskonto: ohne Kontonummern (#4566) */}
+            <KontenContext value={editor.quote || istAnzahlung(editor) ? null : konten}>
+              <InvoiceEditorLines editor={editor} />
 
-            <InvoiceEditorAbschnitte
-              editor={editor}
-              anhaenge={attachments?.(
-                abschnitt("anhaenge"),
-                { version: editor.shownVersion, anhang: editor.anhangLaeuft },
-                vertrieb ? null : lieferscheinBezug(editor, props.initial.contactId),
-              )}
-            />
+              <InvoiceEditorAbschnitte
+                editor={editor}
+                anhaenge={attachments?.(
+                  abschnitt("anhaenge"),
+                  { version: editor.shownVersion, anhang: editor.anhangLaeuft },
+                  vertrieb ? null : lieferscheinBezug(editor, props.initial.contactId),
+                )}
+              />
+            </KontenContext>
 
             {/* Beschreibt „Festschreiben“ für Tastatur und Handy; die Rückfrage sagt dann ausführlich, was folgt (#355) */}
             <span id={FINALIZE_HINT_ID} hidden>
