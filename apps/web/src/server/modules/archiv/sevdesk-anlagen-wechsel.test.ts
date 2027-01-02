@@ -7,7 +7,7 @@ import { json, sevdeskFakeFetch } from "./test-sevdesk-api.ts";
 /*
  * #472: Wechsel aus sevDesk mitten im Jahr. Die Anlagen kommen zum 01.01.2026, die offenen Posten zum 28.11.2026. Was
  * dazwischen angeschafft wurde, steht samt Beleg und Vorsteuer in sevDesk: Haben übernimmt es zum Anschaffungstag ohne
- * Beleg und schreibt ab dem Anschaffungsmonat ab. Erfundene Varianten des anonymisierten Pkw.
+ * Beleg und schreibt ab dem Anschaffungsmonat ab. Varianten des erfundenen Pkw aus den Testdaten.
  */
 
 const TOKEN = "0123456789abcdef0123456789abcdef";
@@ -79,8 +79,8 @@ describe.skipIf(!testDatabaseUrl)("sevDesk: Anlagen beim Wechsel mitten im Jahr 
     it(`${kontenrahmen}, ${versteuerung}: vor dem und am Stichtag angeschafft ohne Beleg mit AfA ab Anschaffung, danach als Beleg`, async () => {
       await company(kontenrahmen, versteuerung);
       expect(await statuses("2026-11-28")).toEqual([
-        ["ID_A", "neu", 1_200_000, null],
-        ["ID_S", "neu", 1_200_000, null],
+        ["ID_A", "neu", 2_750_000, null],
+        ["ID_S", "neu", 2_750_000, null],
         ["ID_B", "ausgeschlossen", null, BELEG],
         ["ID_G", "neu", 79_900, null],
       ]);
@@ -99,7 +99,7 @@ describe.skipIf(!testDatabaseUrl)("sevDesk: Anlagen beim Wechsel mitten im Jahr 
       });
       const rows = await sql`select note, method, opening_date::text as "opening", opening_book_value as "value" from assets order by note`;
       expect(rows.map((r) => ({ ...r }))).toEqual([
-        { note: "Aus sevDesk: Anlage Nr. 2001, ID ID_A", method: "linear", opening: "2026-08-14", value: 1_200_000 },
+        { note: "Aus sevDesk: Anlage Nr. 2001, ID ID_A", method: "linear", opening: "2026-08-14", value: 2_750_000 },
         { note: "Aus sevDesk: Anlage Nr. 2004, ID ID_G", method: "gwg", opening: "2026-03-02", value: 79_900 },
       ]);
       expect(await sql`select id from journal_entries`).toHaveLength(0);
@@ -108,11 +108,11 @@ describe.skipIf(!testDatabaseUrl)("sevDesk: Anlagen beim Wechsel mitten im Jahr 
       const [a] = await sql`select id from assets where note like '%ID ID_A'`;
       const lines = await sql`select e.date::text as date, l.account, l.debit, l.credit from journal_lines l join journal_entries e on e.id = l.entry_id
         where e.source_id = ${a!.id} order by e.date, l.debit desc`;
-      // § 7 Abs. 1 Satz 4 EStG: August bis Dezember, 5 von 84 Monaten
-      const afa = Math.round((1_200_000 * 5) / 84);
+      // § 7 Abs. 1 Satz 4 EStG: August bis Dezember, 5 von 72 Monaten
+      const afa = Math.round((2_750_000 * 5) / 72);
       expect(lines.map((r) => ({ ...r }))).toEqual([
-        { date: "2026-08-14", account: pkwKonto, debit: 1_200_000, credit: 0 },
-        { date: "2026-08-14", account: "9000", debit: 0, credit: 1_200_000 },
+        { date: "2026-08-14", account: pkwKonto, debit: 2_750_000, credit: 0 },
+        { date: "2026-08-14", account: "9000", debit: 0, credit: 2_750_000 },
         { date: "2026-12-31", account: afaKonto, debit: afa, credit: 0 },
         { date: "2026-12-31", account: pkwKonto, debit: 0, credit: afa },
       ]);

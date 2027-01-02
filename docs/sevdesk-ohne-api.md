@@ -13,7 +13,7 @@ Ist die REST-API nicht Teil deines Tarifs, holt ein Skript dieselben Daten aus d
 
 Die Web-Oberfläche von sevDesk fragt selbst dieselben Adressen ab wie die REST-API, mit deiner Anmeldung. Das Skript ruft sie mit dem Client von Haben auf, wie der Abruf mit Token, und lädt die Antworten als ZIP-Dateien herunter.
 
-Haben spielt sie beim Hochladen in denselben Abruf ein; [Schritt 2](sevdesk-kontakte.md#schritt-1-und-2) übernimmt also dasselbe wie mit Token. Nur das [Anlagenverzeichnis](sevdesk-anlagen.md#schritt-4-anlagen-übernehmen) fehlt.
+Haben spielt sie beim Hochladen in denselben Abruf ein. [Schritt 2](sevdesk-kontakte.md#schritt-1-und-2) übernimmt also dasselbe wie mit Token, auch das [Anlagenverzeichnis](sevdesk-anlagen.md#schritt-4-anlagen-übernehmen).
 
 1. In Haben im Schritt **Sicherung aus der Web-Oberfläche** auf **Skript kopieren** klicken. „Skript ansehen“ zeigt es vorher; es liegt auch unter `/sevdesk-sicherung.js` deiner Haben-Instanz.
 2. In `my.sevdesk.de` anmelden, die Entwicklerwerkzeuge öffnen (F12) und dort die **Konsole**. Skript einfügen und mit Enter starten.
@@ -61,4 +61,4 @@ Statt „Belege und Rechnungen per API abgerufen“ zeigt der Abgleich „Belege
 - **Datei fehlt im Export:** genannt, aber nicht in der ZIP; hält „Jeder Beleg hat eine Datei“ offen;
 - **ohne Belegbild im Export:** kein Bild genannt.
 
-Nur die API liefert Positionen, Steuerregel, Zahlungsstand, Angebote und Aufträge. Bei **Ist-Versteuerung** bleibt „Zahlungshistorie vollständig“ deshalb offen, denn die Umsatzsteuer je Monat lässt sich aus dem Export nicht ableiten; vergleiche sie mit den Voranmeldungen in sevDesk.
+Positionen, Steuerregel, Zahlungsstand, Angebote, Aufträge und Anlagen fehlen im Export. Ohne Token und ohne Sicherung überspringst du Schritt 4 und [trägst die Anlagen selbst ein](anlagen-uebernehmen.md#so-gehst-du-vor). Bei **Ist-Versteuerung** bleibt „Zahlungshistorie vollständig“ deshalb offen, denn die Umsatzsteuer je Monat lässt sich aus dem Export nicht ableiten; vergleiche sie mit den Voranmeldungen in sevDesk.

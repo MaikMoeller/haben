@@ -1,18 +1,21 @@
 import { type AssetKind, assetAccount, assetDateIssue, type Cents } from "@haben/core";
-import { mapSevAsset, numberedAssetKeys, type SevAnlage, sevAnlageKeys, sevAnlageNotiz, sevAnlageRow, sevKontoHinweis } from "@haben/import";
+import { mapSevAsset, numberedAssetKeys, type SevAnlage, sevAnlageKeys, sevAnlageNotiz, sevAnlageRow, type SevAsset, sevKontoHinweis } from "@haben/import";
 import { sql } from "drizzle-orm";
 import { withActor } from "../../db/actor.ts";
 import { db, type Db, schema, type Tx } from "../../db/index.ts";
 import { legacyTakeoverCutoff, TakeoverError } from "../auswertungen/index.ts";
 import { assetImportStichtagProblem, insertImportedAssets, planAssetCandidates } from "../buchhaltung/index.ts";
 import { loadCompany } from "../stammdaten/index.ts";
-import { SevdeskError, sevdeskClient } from "./sevdesk-zugang.ts";
+import { sha256Of } from "../../storage.ts";
+import { storedSevdeskAssets } from "./sevdesk-anlagen-stand.ts";
+import { hasSevdeskKey, SevdeskError, sevdeskClient } from "./sevdesk-zugang.ts";
 
 /*
  * Anlagenverzeichnis aus sevDesk (docs/sevdesk-anlagen.md): GET /Asset als Vorschlag zum Stichtag, übernommen wie
- * „Anlage übernehmen“ mit Restbuchwert und denselben Prüfungen wie der CSV-Import. Die Liste kommt bei jedem Aufruf frisch
- * aus sevDesk und wird nicht gespeichert; übernommen werden nur bestätigte Anlagen, jede mit der Kennung aus sevDesk in
- * der Notiz, damit ein zweiter Aufruf sie als vorhanden erkennt. Gebucht wird nichts: Die Eröffnung entsteht mit der
+ * „Anlage übernehmen“ mit Restbuchwert und denselben Prüfungen wie der CSV-Import. Mit API-Token kommt die Liste bei jedem
+ * Aufruf frisch aus sevDesk, ohne Token aus dem letzten Abruf oder der letzten Sicherung aus der Web-Oberfläche
+ * (sevdesk-anlagen-stand.ts, #3629). Übernommen werden nur bestätigte Anlagen, jede mit der Kennung aus sevDesk in der
+ * Notiz, damit ein zweiter Aufruf sie als vorhanden erkennt. Gebucht wird nichts: Die Eröffnung entsteht mit der
  * ersten AfA-Buchung. Der Stichtag der offenen Posten sagt, was im Jahr des Wechsels noch in sevDesk angeschafft wurde.
  */
 
@@ -35,6 +38,10 @@ export interface SevdeskAssetPreviewRow {
 
 export interface SevdeskAssetPreview {
   stichtag: string;
+  /** Zeitpunkt des gespeicherten Anlagenverzeichnisses; null = frisch aus sevDesk */
+  stand: string | null;
+  /** Prüfsumme der gezeigten Liste; eine Bestätigung gilt nur für sie */
+  listHash: string;
   /** Sperrt die ganze Übernahme, etwa ein Stichtag in einem gebuchten Jahr */
   problem: string | null;
   rows: SevdeskAssetPreviewRow[];
@@ -107,18 +114,26 @@ async function plan(q: Db | Tx, assets: readonly SevAnlage[], kinds: ReadonlyMap
 /** `opStichtag`: der Stichtag der offenen Posten, wie gewählt; null = der vorgeschlagene */
 export async function previewSevdeskAssets(stichtag: string, opStichtag: string | null = null): Promise<SevdeskAssetPreview> {
   checkStichtag(stichtag);
-  const raw = await fetchAll();
+  const { list, stand, listHash } = await loadAssets();
   const firstDay = await firstDayInHaben(db, opStichtag);
-  const assets = raw.map((a) => mapSevAsset(a, stichtag, firstDay));
+  const assets = list.map((a) => mapSevAsset(a, stichtag, firstDay));
   const rows = (await plan(db, assets, new Map())).map(({ value: _, ...row }) => row);
-  return { stichtag, problem: await assetImportStichtagProblem(db, stichtag), rows };
+  return { stichtag, stand, listHash, problem: await assetImportStichtagProblem(db, stichtag), rows };
 }
 
-async function fetchAll() {
+/** Anlagenverzeichnis nach Nummer: mit Token frisch aus sevDesk, sonst der gespeicherte Stand */
+async function loadAssets(): Promise<{ list: SevAsset[]; stand: string | null; listHash: string }> {
+  const { list, stand } = (await hasSevdeskKey()) ? { list: await fetchAll(), stand: null } : await storedSevdeskAssets();
+  // Die Kennung entscheidet bei gleicher oder fehlender Nummer, sonst hinge die Prüfsumme an der Reihenfolge der Antwort
+  list.sort((a, b) => Number(a.assetNumber ?? 0) - Number(b.assetNumber ?? 0) || String(a.id).localeCompare(String(b.id)));
+  return { list, stand, listHash: sha256Of(Buffer.from(JSON.stringify(list))) };
+}
+
+async function fetchAll(): Promise<SevAsset[]> {
   const client = await sevdeskClient();
-  const list = [];
+  const list: SevAsset[] = [];
   for await (const asset of client.assets()) list.push(asset);
-  return list.sort((a, b) => Number(a.assetNumber ?? 0) - Number(b.assetNumber ?? 0));
+  return list;
 }
 
 export interface SevdeskAssetPick {
@@ -128,19 +143,24 @@ export interface SevdeskAssetPick {
 }
 
 /**
- * Übernimmt die bestätigten Anlagen in einer Transaktion. Liest sevDesk neu und plant in der Transaktion neu, damit
- * nichts doppelt angelegt wird; eine bestätigte Anlage, die nicht mehr neu ist oder keine Art hat, bricht alles ab.
+ * Übernimmt die bestätigten Anlagen in einer Transaktion. Liest das Anlagenverzeichnis neu und plant in der Transaktion neu,
+ * damit nichts doppelt angelegt wird; eine bestätigte Anlage, die nicht mehr neu ist oder keine Art hat, bricht alles ab.
+ * `previewHash` ist der `listHash` der Vorschau: Hat sich die Liste seither geändert, gilt die Bestätigung nicht mehr.
+ * Ohne Angabe entfällt diese Prüfung, die Server Function gibt sie immer mit.
  */
 export async function takeOverSevdeskAssets(
   actor: string,
   stichtag: string,
   picks: readonly SevdeskAssetPick[],
   opStichtag: string | null = null,
+  previewHash?: string,
 ): Promise<{ created: number }> {
   checkStichtag(stichtag);
   if (picks.length === 0) throw new SevdeskError("Keine Anlage ausgewählt.");
   if (new Set(picks.map((p) => p.sevId)).size < picks.length) throw new SevdeskError("Eine Anlage ist zweimal ausgewählt.");
-  const raw = await fetchAll();
+  const { list, listHash } = await loadAssets();
+  if (previewHash !== undefined && previewHash !== listHash)
+    throw new SevdeskError("Seit dem Abruf haben sich die Anlagen aus sevDesk geändert. Ruf sie noch einmal ab und prüfe die Werte.");
   const kinds = new Map(picks.flatMap((p) => (p.kind ? [[p.sevId, p.kind] as const] : [])));
   return withActor(actor, async (tx) => {
     // Wie der CSV-Import: zwei gleichzeitige Übernahmen sähen die Anlagen der anderen nicht
@@ -150,7 +170,7 @@ export async function takeOverSevdeskAssets(
     const firstDay = await firstDayInHaben(tx, opStichtag);
     const rows = await plan(
       tx,
-      raw.map((a) => mapSevAsset(a, stichtag, firstDay)),
+      list.map((a) => mapSevAsset(a, stichtag, firstDay)),
       kinds,
     );
     const chosen = picks.map((p) => {

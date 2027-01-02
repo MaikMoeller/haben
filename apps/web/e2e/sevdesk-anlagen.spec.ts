@@ -1,19 +1,17 @@
 import { createServer, type Server } from "node:http";
 import { expect, test } from "@playwright/test";
-import anlagen from "../../../packages/import/test-fixtures/sevdesk/buchhaltung-1.0/asset-mit-kontoart.json" with { type: "json" };
 import { currentYear, USER } from "./daten.ts";
 import { SEVDESK_PORT } from "./durchlaeufe.ts";
 import { bestaetigen, durchlaufSeite, einrichten, faktenZeigen, kontoVerbinden, umzugSchritt } from "./einrichtung.ts";
 import { gehe } from "./warten.ts";
 import { pickOption } from "./pick-option.ts";
+import { SEVDESK_ANLAGEN } from "./sevdesk-sicherung.ts";
 
 /*
  * Anlagen aus sevDesk (#472) in eigener, leerer Datenbank (Projekt „sevdesk-anlagen“, e2e/durchlaeufe.ts): Token speichern,
- * Vorschlag zum 01.01. abrufen, fehlende Art wählen, übernehmen. Die nachgebaute API liefert die anonymisierten Testdaten,
- * mit erfundenen Bezeichnungen statt „<anon>“.
+ * Vorschlag zum 01.01. abrufen, fehlende Art wählen, übernehmen. Die nachgebaute API liefert Testdaten mit erfundenen Werten
+ * und Bezeichnungen.
  */
-
-const NAMEN = ["Motorrad", "Tacker", "Regalsystem Lager", "Anhänger", "Laserdrucker"];
 
 /*
  * Anfangsbestand (#472): ein Bankkonto in sevDesk mit derselben IBAN wie in Haben, zwei Umsätze über 1.500 €, aber einem
@@ -56,7 +54,7 @@ test.beforeAll(async () => {
         : path === "/Tools/bookkeepingSystemVersion"
           ? { objects: { version: "1.0" } }
           : path === "/Asset"
-            ? { objects: first ? anlagen.objects.map((a, i) => ({ ...a, name: NAMEN[i] })) : [] }
+            ? { objects: first ? SEVDESK_ANLAGEN : [] }
             : path === "/CheckAccount"
               ? { objects: first ? [KONTO] : [] }
               : path === "/CheckAccountTransaction"
@@ -104,8 +102,8 @@ test("sevDesk: Anlagen als Vorschlag abrufen, Art wählen und übernehmen", asyn
   await karte.getByLabel("Erster Tag in Haben").fill("2026-01-01");
   await karte.getByRole("button", { name: "Anlagen abrufen" }).click();
   const zeile = (name: string) => tabelle.getByRole("row").filter({ hasText: name });
-  await expect(zeile("Motorrad")).toContainText("9.142,86 €");
-  await expect(zeile("Motorrad")).toContainText("Konto 0320");
+  await expect(zeile("Lieferwagen")).toContainText("21.006,94 €");
+  await expect(zeile("Lieferwagen")).toContainText("Konto 0320");
   await expect(zeile("Tacker")).toContainText("Nicht nötig");
   await expect(karte.getByLabel("Tacker übernehmen")).toHaveCount(0);
   await expect(karte.getByLabel("Laserdrucker übernehmen")).not.toBeChecked();
@@ -118,14 +116,14 @@ test("sevDesk: Anlagen als Vorschlag abrufen, Art wählen und übernehmen", asyn
   await karte.getByLabel("Art von Laserdrucker").selectOption("edv");
   await karte.getByRole("button", { name: "4 Anlagen übernehmen" }).click();
   await expect(karte.getByRole("status")).toContainText("4 Anlagen übernommen.");
-  for (const name of ["Motorrad", "Regalsystem Lager", "Anhänger", "Laserdrucker"]) await expect(zeile(name)).toContainText("Übernommen");
+  for (const name of ["Lieferwagen", "Regalsystem Lager", "Lastenrad", "Laserdrucker"]) await expect(zeile(name)).toContainText("Übernommen");
   await expect(karte.getByRole("button", { name: /Anlagen? übernehmen/ })).toHaveCount(0);
 
   await karte.getByRole("link", { name: "Zum Anlagenverzeichnis" }).click();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(`Anlagen ${currentYear()}`);
   // Das Verzeichnis öffnet im laufenden Jahr; abgeschriebene Anlagen fallen dort nach und nach heraus, 2026 stehen alle vier darin
   await gehe(page, "/anlagen?jahr=2026");
-  for (const name of ["Motorrad", "Regalsystem Lager", "Anhänger", "Laserdrucker"]) await expect(page.getByText(name)).toBeVisible();
+  for (const name of ["Lieferwagen", "Regalsystem Lager", "Lastenrad", "Laserdrucker"]) await expect(page.getByText(name)).toBeVisible();
   expect(pageErrors).toEqual([]);
 });
 

@@ -115,7 +115,7 @@ gleicht je Jahr ab, damit du vor der Kündigung siehst, dass alles da ist.
 | | Was es ist | Umzug nach Haben |
 |---|---|---|
 | Lexware Office (vormals Lexoffice) | Buchhaltung und Rechnungen als Cloud-Dienst im Abo | Über die Public API, eine Sicherung aus der Web-Oberfläche oder den DATEV-Export ([Umzug](https://haben.app/lexoffice.html)) |
-| sevDesk | Buchhaltung und Rechnungen als Cloud-Dienst im Abo | Mit API-Token samt Anlagen, ohne ihn per Sicherung aus der Web-Oberfläche oder über die Exporte ([Umzug](https://haben.app/sevdesk.html)) |
+| sevDesk | Buchhaltung und Rechnungen als Cloud-Dienst im Abo | Mit API-Token oder per Sicherung aus der Web-Oberfläche, beides samt Anlagen, oder über die Exporte ([Umzug](https://haben.app/sevdesk.html)) |
 | FastBill | Rechnungen und Buchhaltung online im Abo | Rechnungen, Gutschriften, Ausgaben, Einnahmen, Angebote, Kunden und Artikel über die API ([Umzug](https://haben.app/fastbill.html)) |
 | MOCO | Projekte, Zeiterfassung und Rechnungen für Agenturen im Abo | Rechnungen mit Stornos und Zahlungen, Angebote und Kontakte über die API ([Umzug](https://haben.app/moco.html)) |
 | BuchhaltungsButler · Accountable | Online-Buchhaltung im Abo | Aus den Exportdateien (DATEV-Buchungsstapel und Belege) ([BuchhaltungsButler](https://haben.app/buchhaltungsbutler.html), [Accountable](https://haben.app/accountable.html)) |

@@ -83,6 +83,8 @@ test("FastBill: wartende Belege von Ausgaben und Einnahmen per Skript nachreiche
   const manifest = Buffer.from(JSON.stringify({ format: "haben-fastbill-belege", version: 1 }));
   const zip = Buffer.from(zipSync({ "manifest.json": manifest, "belege/8101.pdf": PDF, "belege/9999.pdf": PDF }));
   await kasten.getByLabel("Belege aus dem Skript (ZIP)").setInputFiles({ name: "haben-fastbill-belege-1.zip", mimeType: "application/zip", buffer: zip });
+  // Die Hauptaktion steht zuletzt (DESIGN.md, Reihenfolge der Knöpfe)
+  await expect(kasten.getByRole("button", { name: /^(Rest ohne Beleg übernehmen|Hochladen)$/ })).toHaveText(["Rest ohne Beleg übernehmen", "Hochladen"]);
   await kasten.getByRole("button", { name: "Hochladen" }).click();
   await expect(kasten.getByText(/1 Belege zugeordnet\..*1 gehörten zu keinem wartenden Eintrag\./)).toBeVisible();
   await expect(kasten.locator(".progress-facts")).toContainText("Beleg bereit1");

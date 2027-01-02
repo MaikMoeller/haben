@@ -18,6 +18,11 @@ export function setSevdeskClientFactory(factory: (options: SevdeskClientOptions)
 
 export const newSevdeskClient = (options: SevdeskClientOptions) => clientFactory(options);
 
+export async function hasSevdeskKey(): Promise<boolean> {
+  const rows = await db.select({ id: schema.sevdeskConnection.id }).from(schema.sevdeskConnection).where(eq(schema.sevdeskConnection.id, 1));
+  return rows.length > 0;
+}
+
 /** Der hinterlegte Token; ohne ihn kein Abruf */
 export async function apiKey(): Promise<string> {
   const [row] = await db.select().from(schema.sevdeskConnection).where(eq(schema.sevdeskConnection.id, 1));

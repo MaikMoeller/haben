@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, type Locator, type Page, test } from "@playwright/test";
 import { beleglinkZip20, fileNamesOf, fixture, innerZip, unmaskedStack10, zip } from "../../../packages/import/src/sevdesk/export/testzip.ts";
 import { textPdf } from "../src/server/modules/belege/test-text-pdf.ts";
 import { databaseUrlFuer, portFuer } from "./durchlaeufe.ts";
@@ -90,9 +90,72 @@ function einBild2026(): Buffer {
 
 test.describe.configure({ mode: "serial" });
 
+/**
+ * Anordnung der Knöpfe im Umzug (DESIGN.md, Reihenfolge der Knöpfe): Zurück links, Weiter rechts, die Hauptaktion am rechten
+ * Innenrand der Karte, der Knopf zum Abruf direkt neben der Eingabe und auf ihrer Höhe. Hier statt in knopfreihenfolge.spec.ts, weil der erste
+ * Schritt nur in einer leeren Datenbank nach dem Zugang fragt.
+ */
+async function anordnungPruefen(page: Page) {
+  const kante = async (el: Locator) => {
+    const box = (await el.boundingBox({ timeout: 5_000 }))!;
+    return { links: box.x, rechts: box.x + box.width, oben: box.y, unten: box.y + box.height };
+  };
+  const karte = page.locator(".umzug-schritt-inhalt > .card").first();
+  const innenRechts = async () => (await kante(karte)).rechts - (await karte.evaluate((el) => Number.parseFloat(getComputedStyle(el).paddingRight)));
+  const weiter = page.getByRole("button", { name: /^Weiter: / });
+  const zurueck = page.getByRole("button", { name: "Zurück", exact: true });
+  await gehe(page, "/einstellungen/umzug?quelle=sevdesk&schritt=zugang");
+  await expect(zurueck).toHaveCount(0);
+  await expect(weiter).toBeDisabled();
+  expect(Math.abs((await kante(weiter)).rechts - (await kante(karte)).rechts)).toBeLessThan(1);
+  expect((await kante(page.getByText("Beantworte zuerst die Frage nach dem Zugang."))).rechts).toBeLessThan((await kante(weiter)).links);
+
+  await page.getByRole("radio", { name: "Nein", exact: true }).check();
+  await weiter.click();
+  // „Weiter“ ist nur Navigation, die Hauptaktion ist die der Karte
+  const hochladen = page.getByRole("button", { name: "Hochladen und übernehmen" });
+  await expect(hochladen).toHaveClass(/btn-primary/);
+  await expect(weiter).not.toHaveClass(/btn-primary/);
+  expect(Math.abs((await kante(zurueck)).links - (await kante(karte)).links)).toBeLessThan(1);
+  expect(Math.abs((await kante(weiter)).rechts - (await kante(karte)).rechts)).toBeLessThan(1);
+  expect(Math.abs((await kante(hochladen)).rechts - (await innenRechts()))).toBeLessThanOrEqual(2);
+  await zurueck.focus();
+  await page.keyboard.press("Tab");
+  await expect(weiter).toBeFocused();
+
+  // Ein Knopf, der zu einem Feld gehört, steht direkt daneben, der Hinweis darunter
+  const knopfNebenFeld = async (feld: Locator, knopf: Locator, hinweis: Locator) => {
+    const [f, k] = [await kante(feld), await kante(knopf)];
+    expect(Math.abs(k.links - f.rechts - 12)).toBeLessThan(1);
+    expect(Math.abs(k.oben - f.oben)).toBeLessThan(1);
+    expect(Math.abs(k.unten - f.unten)).toBeLessThan(1);
+    expect((await kante(hinweis)).oben).toBeGreaterThan(f.unten);
+    // Nur der Text des Feldnamens setzt den Fokus, nicht die Fläche daneben
+    expect((await kante(karte.locator(".umzug-abruf .field-label"))).rechts).toBeLessThan(f.rechts);
+  };
+  await umzugSchritt(page, "DATEV-Export übernehmen");
+  await knopfNebenFeld(
+    page.getByLabel("Geschäftsjahr"),
+    page.getByRole("button", { name: "Aus sevDesk holen und prüfen" }),
+    page.getByText("Über die API erst mit dem API-Token aus Schritt 1."),
+  );
+  await umzugSchritt(page, "Anlagen übernehmen");
+  const eingabe = page.getByLabel("Erster Tag in Haben");
+  const abrufen = page.getByRole("button", { name: "Anlagen abrufen" });
+  await knopfNebenFeld(eingabe, abrufen, page.getByText("Ein 1. Januar; der Restbuchwert gilt zum Vortag"));
+
+  const vorher = page.viewportSize()!;
+  await page.setViewportSize({ width: 375, height: 812 });
+  expect((await kante(abrufen)).oben).toBeGreaterThan((await kante(eingabe)).unten);
+  expect(Math.abs((await kante(abrufen)).rechts - (await innenRechts()))).toBeLessThanOrEqual(2);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0);
+  await page.setViewportSize(vorher);
+}
+
 test("sevDesk ohne API: Export prüfen, übernehmen und Beleg mit Belegbild im Archiv", async ({ browser }) => {
   const { page, pageErrors } = await durchlaufSeite(browser);
   await einrichten(page);
+  await test.step("Anordnung der Knöpfe", () => anordnungPruefen(page));
   await gehe(page, "/einstellungen?bereich=import");
   await pickOption(page.getByRole("combobox", { name: "Bisherige Buchhaltung" }), "sevDesk");
   await page.getByRole("link", { name: "Import starten" }).click();
@@ -210,6 +273,18 @@ test("sevDesk ohne API: Sicherung aus der Web-Oberfläche in allen Teilen hochla
   await expect(card.getByRole("status")).toContainText(`Alle ${teile.length} Teile sind übernommen`, { timeout: 60_000 });
   await expect(page.getByRole("region", { name: "Stand der Übernahme" })).toContainText("Fertig am");
 
+  // Schritt 4 ohne Token: Vorschlag und Übernahme aus der Sicherung, mit ihrem Stand (#3629)
+  await umzugSchritt(page, "Anlagen übernehmen");
+  const karte = page.getByRole("region", { name: "Anlagen übernehmen" });
+  await karte.getByLabel("Erster Tag in Haben").fill("2026-01-01");
+  await karte.getByRole("button", { name: "Anlagen abrufen" }).click();
+  await expect(karte).toContainText(/Stand in sevDesk vom \d{2}\.\d{2}\.\d{4}/);
+  const zeile = karte.getByRole("table", { name: "Anlagen aus sevDesk" }).getByRole("row").filter({ hasText: "Lieferwagen" });
+  await expect(zeile).toContainText("21.006,94 €");
+  await karte.getByRole("button", { name: "3 Anlagen übernehmen" }).click();
+  await expect(karte.getByRole("status")).toContainText("3 Anlagen übernommen.");
+  await expect(zeile).toContainText("Übernommen");
+  await umzugSchritt(page, "Sicherung aus der Web-Oberfläche");
   // Kopf- und Fußtexte aus der Sicherung einzeln als Textbausteine (#3775); die E-Mail-Vorlage steht nicht zur Auswahl
   const texte = page.getByRole("region", { name: "Kopf- und Fußtexte übernehmen" });
   await expect(texte.getByRole("checkbox")).toHaveCount(2);

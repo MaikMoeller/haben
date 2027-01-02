@@ -12,6 +12,7 @@ import { nachPruefung } from "../../lib/felder-pruefen.ts";
 
 type Preview = Awaited<ReturnType<typeof getSevdeskAssets>>;
 type Row = Preview["rows"][number];
+type Busy = "abrufen" | "uebernehmen" | null;
 
 const LOOK: Record<Row["status"], { text: string } & Pick<StatusProps, "tone" | "emphasis">> = {
   neu: { text: "Vorschlag", tone: "info", emphasis: "notice" },
@@ -33,7 +34,7 @@ export function SevdeskAssets({ cutoff }: { cutoff: { date: string; bookingDate:
   const [stichtag, setStichtag] = useState(kalenderjahrZeitraum(kalenderjahr(bookingDate)).von);
   const [preview, setPreview] = useState<Preview | null>(null);
   const [picked, setPicked] = useState<Map<string, AssetKind | null>>(new Map());
-  const [busy, setBusy] = useState<"abrufen" | "uebernehmen" | null>(null);
+  const [busy, setBusy] = useState<Busy>(null);
   const [message, setMessage] = useState<{ tone: "ok" | "danger"; text: string } | null>(null);
 
   async function fetchPreview(event?: FormEvent) {
@@ -55,7 +56,8 @@ export function SevdeskAssets({ cutoff }: { cutoff: { date: string; bookingDate:
   }
 
   async function submit() {
-    const missing = preview?.rows.find((r) => picked.has(r.sevId) && !picked.get(r.sevId));
+    if (!preview) return;
+    const missing = preview.rows.find((r) => picked.has(r.sevId) && !picked.get(r.sevId));
     if (missing) {
       setMessage({ tone: "danger", text: `${missing.name} (Nr. ${missing.nummer}): Art wählen.` });
       return;
@@ -63,7 +65,9 @@ export function SevdeskAssets({ cutoff }: { cutoff: { date: string; bookingDate:
     setBusy("uebernehmen");
     setMessage(null);
     try {
-      const { created } = await takeOver({ data: { stichtag, opStichtag: cutoff.date, picks: [...picked].map(([sevId, kind]) => ({ sevId, kind })) } });
+      const { created } = await takeOver({
+        data: { stichtag, opStichtag: cutoff.date, listHash: preview.listHash, picks: [...picked].map(([sevId, kind]) => ({ sevId, kind })) },
+      });
       await fetchPreview();
       setMessage({ tone: "ok", text: `${created === 1 ? "Eine Anlage" : `${created} Anlagen`} übernommen.` });
     } catch (e) {
@@ -108,19 +112,7 @@ export function SevdeskAssets({ cutoff }: { cutoff: { date: string; bookingDate:
         rechnet sie linear und monatsgenau aus Anschaffung, Kaufpreis und Nutzungsdauer nach. Vergleiche die Restbuchwerte mit dem Anlagenverzeichnis in
         sevDesk. Gebucht wird erst mit der AfA des Jahres.
       </p>
-      <form noValidate onSubmit={nachPruefung(fetchPreview)} style={{ display: "flex", gap: 12, alignItems: "end", flexWrap: "wrap" }}>
-        <Field label="Erster Tag in Haben" hint="Ein 1. Januar; der Restbuchwert gilt zum Vortag">
-          {(control) => <AnlageDatumFeld {...control} value={stichtag} onChange={(wert) => changeStichtag(wert)} required disabled={busy !== null} />}
-        </Field>
-        <button type="submit" className="btn" disabled={busy !== null}>
-          {busy === "abrufen" ? "Rufe ab …" : "Anlagen abrufen"}
-        </button>
-      </form>
-      {preview?.problem && (
-        <p className="banner banner-danger" role="alert" style={{ margin: 0 }}>
-          {preview.problem}
-        </p>
-      )}
+      <AssetFetch stichtag={stichtag} busy={busy} preview={preview} onChange={changeStichtag} onFetch={fetchPreview} />
       {preview && preview.rows.length === 0 && (
         <p className="small" style={{ margin: 0 }}>
           Keine Anlagen in sevDesk.
@@ -147,6 +139,44 @@ export function SevdeskAssets({ cutoff }: { cutoff: { date: string; bookingDate:
         </div>
       )}
     </section>
+  );
+}
+
+/** Erster Tag in Haben mit dem Abruf daneben, darunter, was die Übernahme sperrt, und der Zeitpunkt eines gespeicherten Stands */
+function AssetFetch({
+  stichtag,
+  busy,
+  preview,
+  onChange,
+  onFetch,
+}: {
+  stichtag: string;
+  busy: Busy;
+  preview: Preview | null;
+  onChange: (value: string) => void;
+  onFetch: (event: FormEvent) => void;
+}) {
+  return (
+    <>
+      <form noValidate onSubmit={nachPruefung(onFetch)} className="umzug-abruf">
+        <Field label="Erster Tag in Haben" hint="Ein 1. Januar; der Restbuchwert gilt zum Vortag">
+          {(control) => <AnlageDatumFeld {...control} value={stichtag} onChange={onChange} required disabled={busy !== null} />}
+        </Field>
+        <button type="submit" className="btn" disabled={busy !== null}>
+          {busy === "abrufen" ? "Rufe ab …" : "Anlagen abrufen"}
+        </button>
+      </form>
+      {preview?.problem && (
+        <p className="banner banner-danger" role="alert" style={{ margin: 0 }}>
+          {preview.problem}
+        </p>
+      )}
+      {preview?.stand && (
+        <p className="small muted" style={{ margin: 0 }}>
+          Stand in sevDesk vom {formatDate(preview.stand)}. Spätere Änderungen kommen erst mit einer neuen Sicherung oder mit API-Token.
+        </p>
+      )}
+    </>
   );
 }
 

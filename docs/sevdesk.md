@@ -13,7 +13,7 @@ Den Ablauf, der für jeden Umzug gilt (Stichtag, offene Posten, Exporte, Abgleic
 
 Unter **Einstellungen › Import** wählst du unter **Bisherige Buchhaltung** „sevDesk“ und klickst **Import starten**.
 
-Der erste Schritt fragt, ob du einen API-Token hast: Mit Token (oder wenn du es nicht weißt) folgen Verbindung, Abruf und DATEV-Export; mit „Nein“ folgen die [Sicherung aus der Web-Oberfläche](sevdesk-ohne-api.md#sicherung-aus-der-web-oberfläche) und der DATEV-Export. Mit API kommt nach den offenen Posten [Schritt 4](sevdesk-anlagen.md#schritt-4-anlagen-übernehmen) für die Anlagen dazu.
+Der erste Schritt fragt, ob du einen API-Token hast: Mit Token (oder wenn du es nicht weißt) folgen Verbindung, Abruf und DATEV-Export; mit „Nein“ folgen die [Sicherung aus der Web-Oberfläche](sevdesk-ohne-api.md#sicherung-aus-der-web-oberfläche) und der DATEV-Export. Auf beiden Wegen folgt nach den offenen Posten [Schritt 4](sevdesk-anlagen.md#schritt-4-anlagen-übernehmen) für die Anlagen.
 
 > [!WARNING]
 > Der Abruf ist gegen die öffentliche OpenAPI-Beschreibung von sevDesk gebaut, mit nachgestellten Antworten getestet und in Teilen an echten Konten der Buchhaltungsversionen 1.0 und 2.0 geprüft; ein vollständiger Umzug wurde noch nicht getestet. Prüfe nach dem Abruf den Punkt „Jeder Beleg hat eine Datei“ und kündige erst, wenn der Abgleich für jedes Jahr aufgeht.

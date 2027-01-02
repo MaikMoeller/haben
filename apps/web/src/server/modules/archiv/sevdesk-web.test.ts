@@ -9,6 +9,7 @@ import {
 } from "@haben/import";
 import type postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import anlagenFixture from "../../../../../../packages/import/test-fixtures/sevdesk/buchhaltung-1.0/asset-mit-kontoart.json";
 import ausVorlage from "../../../../../../packages/import/test-fixtures/sevdesk/buchhaltung-1.0/beleg-aus-vorlage.json";
 import bankLog from "../../../../../../packages/import/test-fixtures/sevdesk/buchhaltung-1.0/check-account-transaction-log.json";
 import bankUmsatz from "../../../../../../packages/import/test-fixtures/sevdesk/buchhaltung-1.0/check-account-transaction.json";
@@ -234,6 +235,8 @@ function konto({ path, url, list }: SevdeskFakeRequest): Response | undefined {
       ]);
     case "/Document/DA1/download":
       return new Response(new TextEncoder().encode("%PDF-1.4 Vertrag"), { headers: { "content-type": "application/pdf" } });
+    case "/Asset":
+      return list(anlagenFixture.objects);
     case "/ContactTimeTracking":
       return list([
         {
@@ -288,12 +291,15 @@ describe.skipIf(!testDatabaseUrl)("sevDesk: Sicherung aus der Web-Oberfläche wi
   let sql: postgres.Sql;
   let sevdesk: typeof import("./sevdesk.ts");
   let web: typeof import("./sevdesk-web.ts");
+  let anlagen: typeof import("./sevdesk-anlagen.ts");
   let sicherung: { name: string; bytes: Uint8Array }[] = [];
+  let antworten: [string, SevWebAntwort][] = [];
 
   beforeAll(async () => {
     sql = await setupTestDb();
     sevdesk = await import("./sevdesk.ts");
     web = await import("./sevdesk-web.ts");
+    anlagen = await import("./sevdesk-anlagen.ts");
     await sql`insert into company (id, name, strasse, plz, ort, email, steuernummer, bundesland, kontenrahmen, versteuerung, rechtsform)
       values (1, 'Nordlicht', 'Hafenallee 3', '28217', 'Bremen', 'rechnung@example.com', '60/145/12345', 'HB', 'SKR03', 'ist', 'einzelunternehmen')`;
   }, 30_000);
@@ -313,6 +319,20 @@ describe.skipIf(!testDatabaseUrl)("sevDesk: Sicherung aus der Web-Oberfläche wi
     }
     return out;
   }
+
+  /** Schritt 4 (#3629): Vorschlag zum 01.01.2026, alles Neue übernehmen, danach steht es als vorhanden da */
+  async function anlagenUebernehmen() {
+    const vorschlag = await anlagen.previewSevdeskAssets("2026-01-01");
+    const picks = vorschlag.rows.filter((r) => r.status === "neu").map((r) => ({ sevId: r.sevId, kind: r.kind ?? ("edv" as const) }));
+    const { created } = await anlagen.takeOverSevdeskAssets("test-user", "2026-01-01", picks);
+    const danach = await anlagen.previewSevdeskAssets("2026-01-01");
+    const { assets } = await bestand(sql, ["assets"]);
+    await leeren(sql)`truncate assets cascade`;
+    return { stand: vorschlag.stand, vergleich: { rows: vorschlag.rows, created, danach: danach.rows, assets } };
+  }
+
+  const truncate = (tabellen: string[]) =>
+    leeren(sql)(Object.assign([`truncate ${tabellen.map((t) => `"${t}"`).join(", ")} cascade`], { raw: [] }) as unknown as TemplateStringsArray);
 
   it("ergibt mit denselben Antworten dieselben Belege, Kontakte, Zahlungen und Dateien", async () => {
     const vorher = new Set(await gefuellt());
@@ -346,6 +366,10 @@ describe.skipIf(!testDatabaseUrl)("sevDesk: Sicherung aus der Web-Oberfläche wi
     );
     expect(api.archive_files!.filter((r) => r.includes("sevDesk-Dateiablage"))).toHaveLength(1);
 
+    const apiAnlagen = await anlagenUebernehmen();
+    expect(apiAnlagen.stand).toBeNull();
+    expect(apiAnlagen.vergleich.created).toBe(4);
+
     // 2. Das Skript im Browser: Plan über die Aufzeichnung, ohne Token, mit der Anmeldung der Seite
     const speicher = speicherImArbeitsspeicher();
     const seite = sevdeskFakeFetch((r) => {
@@ -374,7 +398,7 @@ describe.skipIf(!testDatabaseUrl)("sevDesk: Sicherung aus der Web-Oberfläche wi
     }));
 
     // 3. Leeren und in Haben aus der Sicherung übernehmen, ohne Token
-    await leeren(sql)(Object.assign([`truncate ${tabellen.map((t) => `"${t}"`).join(", ")} cascade`], { raw: [] }) as unknown as TemplateStringsArray);
+    await truncate(tabellen);
     await sql`delete from sevdesk_connection`;
     await web.startSevdeskWebImport("test-user", teile, { wait: true });
     const [webLauf] = await sql`select status, progress from lexoffice_imports order by started_at desc limit 1`;
@@ -385,7 +409,10 @@ describe.skipIf(!testDatabaseUrl)("sevDesk: Sicherung aus der Web-Oberfläche wi
     expect(await bestand(sql, tabellen)).toEqual(api);
     expect(api.legacy_voucher_payments?.some((r) => r.includes("invoicelog/9901"))).toBe(true);
     expect(apiAufrufe.size).toBeGreaterThan(20);
+    // Schritt 4 ohne Token aus der Sicherung: dieselben Vorschläge, dieselbe Übernahme, mit dem Stand der Sicherung
+    expect(await anlagenUebernehmen()).toEqual({ stand: kopf.erstellt, vergleich: apiAnlagen.vergleich });
     sicherung = teile;
+    antworten = [...speicher.antworten];
   }, 60_000);
 
   it("holt in einem Folgelauf einzelne offene Belege aus derselben Sicherung nach", async () => {
@@ -403,5 +430,20 @@ describe.skipIf(!testDatabaseUrl)("sevDesk: Sicherung aus der Web-Oberfläche wi
     expect(lauf!.progress.failed).toEqual([]);
     const [wieder] = await sql`select count(*)::int as n from lexoffice_vouchers where lexoffice_id = ${rechnung!.id}`;
     expect(wieder!.n).toBe(1);
+  }, 60_000);
+
+  it("läuft mit einer älteren Sicherung ohne Anlagenverzeichnis durch und verlangt dafür eine neue", async () => {
+    await truncate(["lexoffice_imports"]);
+    await expect(anlagen.previewSevdeskAssets("2026-01-01")).rejects.toThrow("API-Token hinterlegen oder eine Sicherung");
+    const ohneAnlagen = antworten.filter(([schluessel]) => !schluessel.startsWith("GET /Asset"));
+    expect(ohneAnlagen.length).toBeLessThan(antworten.length);
+    const kopf = { sicherung: "lauf-alt", erstellt: "2026-12-20T10:00:00.000Z", stichtag: "2026-12-20", origin: "https://my.sevdesk.de" };
+    await web.startSevdeskWebImport("test-user", [{ name: "alt.zip", bytes: teilBauen(kopf, 1, 1, ohneAnlagen) }], { wait: true });
+    const [lauf] = await sql`select status, progress from lexoffice_imports order by started_at desc limit 1`;
+    expect(lauf!.status).toBe("fertig");
+    const fehler = (lauf!.progress.failed as { number: string; message: string }[]).filter((f) => f.number === "Anlagen");
+    expect(fehler).toHaveLength(1);
+    expect(fehler[0]!.message).toContain("Nicht in der Sicherung: GET /Asset");
+    await expect(anlagen.previewSevdeskAssets("2026-01-01")).rejects.toThrow("Der Sicherung fehlt das Anlagenverzeichnis");
   }, 60_000);
 });

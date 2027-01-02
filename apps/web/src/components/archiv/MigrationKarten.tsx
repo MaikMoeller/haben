@@ -161,7 +161,7 @@ function lexofficeSchritte(data: MigrationData, weg: ApiWeg | null, onWeg: (weg:
 }
 
 /**
- * sevDesk hat zwei Wege (docs/sevdesk-ohne-api.md): mit API-Token Abruf, DATEV-Export über die API und Anlagen; ohne die
+ * sevDesk hat zwei Wege (docs/sevdesk-ohne-api.md): mit API-Token Abruf und DATEV-Export über die API; ohne die
  * Sicherung aus der Web-Oberfläche (Skript, #3629) und den DATEV-Export als ZIP. Neutral gefragt, der Tarif steht nur im Hinweis; „weiß ich
  * nicht“ führt zur API, weil sie mehr bringt und Schritt 1 sagt, wo der Token steht. Mit Token oder Abruf über die API
  * steht die Antwort fest, mit Sicherung oder übernommenem Export „ohne“.
@@ -182,7 +182,7 @@ function sevdeskSchritte(data: MigrationData, weg: ApiWeg | null, onWeg: (weg: A
         hinweis={{
           offen: "Die Antwort entscheidet, wie Haben deine Daten holt. Den Token gibt es ab dem Tarif Buchhaltung Pro.",
           api: "Haben holt Kontakte, Rechnungen und Belege über die Schnittstelle. Wo der Token steht, sagt der nächste Schritt.",
-          ohne: "Ein Skript sichert dieselben Daten aus der Web-Oberfläche von sevDesk, in jedem Tarif, dazu die DATEV-Exporte. Das Anlagenverzeichnis fehlt dann.",
+          ohne: "Ein Skript sichert dieselben Daten aus der Web-Oberfläche von sevDesk, in jedem Tarif, dazu die DATEV-Exporte.",
         }}
       />
     ),

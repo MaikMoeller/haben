@@ -158,7 +158,7 @@ function CutoffForm({ cutoff, error, disabled }: { cutoff: Cutoff; error: string
         {summary} {cutoff.fixed}
       </p>
       {!cutoff.fixed && (
-        <form noValidate onSubmit={nachPruefung(onSubmit)} style={{ display: "flex", gap: 12, alignItems: "end", flexWrap: "wrap" }}>
+        <form noValidate onSubmit={nachPruefung(onSubmit)} className="umzug-abruf">
           <Field label="Stichtag (letzter Tag der alten Buchhaltung)" describedBy="cutoff-summary">
             {(control) => <DatumFeld {...control} value={value} onChange={(wert) => setValue(wert)} required disabled={disabled} />}
           </Field>

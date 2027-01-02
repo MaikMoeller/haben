@@ -117,11 +117,11 @@ function ReceiptUpload({ waitingCount, running }: { waitingCount: number; runnin
           {(control) => <FilePicker {...control} inputRef={fileInput} multiple accept=".zip,application/zip" />}
         </Field>
         <div className="actions">
-          <button type="submit" className="btn btn-primary" disabled={action.busy || running}>
-            {action.busy ? "Lade hoch …" : "Hochladen"}
-          </button>
           <button type="button" className="btn" onClick={() => setConfirming(true)} disabled={action.busy || running}>
             Rest ohne Beleg übernehmen
+          </button>
+          <button type="submit" className="btn btn-primary" disabled={action.busy || running}>
+            {action.busy ? "Lade hoch …" : "Hochladen"}
           </button>
         </div>
       </form>

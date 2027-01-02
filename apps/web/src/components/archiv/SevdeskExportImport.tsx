@@ -155,7 +155,7 @@ function ApiAbruf({ api, busy, onFetch }: { api: boolean; busy: boolean; onFetch
     onFetch(Number(year));
   }
   return (
-    <form noValidate className="stack export-api" onSubmit={nachPruefung(onSubmit)} style={{ gap: 12 }}>
+    <form noValidate className="umzug-abruf" onSubmit={nachPruefung(onSubmit)}>
       <Field
         label="Geschäftsjahr"
         hint={
@@ -177,11 +177,9 @@ function ApiAbruf({ api, busy, onFetch }: { api: boolean; busy: boolean; onFetch
           />
         )}
       </Field>
-      <div className="actions">
-        <button type="submit" className="btn" disabled={!api || year.length !== 4 || busy}>
-          {busy ? "Hole …" : "Aus sevDesk holen und prüfen"}
-        </button>
-      </div>
+      <button type="submit" className="btn" disabled={!api || year.length !== 4 || busy}>
+        {busy ? "Hole …" : "Aus sevDesk holen und prüfen"}
+      </button>
     </form>
   );
 }

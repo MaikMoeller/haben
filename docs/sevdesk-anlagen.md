@@ -7,7 +7,11 @@ description: >-
 
 # Schritt 4: Anlagen übernehmen
 
-Mit verbundenem Token schlägt Haben jede Anlage aus sevDesk zur [Übernahme mit Restbuchwert](anlagen-uebernehmen.md#übernahme-aus-einer-anderen-buchhaltung) vor. Gebucht wird nichts, bis du die AfA des Jahres buchst.
+Haben schlägt jede Anlage aus sevDesk zur [Übernahme mit Restbuchwert](anlagen-uebernehmen.md#übernahme-aus-einer-anderen-buchhaltung) vor. Gebucht wird nichts, bis du die AfA des Jahres buchst.
+
+Mit verbundenem Token liest Haben das Anlagenverzeichnis frisch aus sevDesk. Ohne Token nimmt es den jüngsten Stand aus einer [Sicherung](sevdesk-ohne-api.md#sicherung-aus-der-web-oberfläche) oder einem früheren Abruf und nennt dessen Datum.
+
+Fehlt das Verzeichnis, nennt Haben den Grund. Kommt die Sicherung aus einem älteren Skript, kopiere es neu und sichere noch einmal.
 
 1. **Ersten Tag in Haben** wählen: ein 1. Januar, beim Wechsel unter dem Jahr der 1. Januar des Wechseljahrs. Der Restbuchwert gilt zum Vortag.
 2. **Anlagen abrufen.** Die Liste zeigt Anschaffung, Kosten, Restbuchwert und die Art in Haben.

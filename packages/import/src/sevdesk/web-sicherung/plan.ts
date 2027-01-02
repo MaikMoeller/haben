@@ -224,7 +224,7 @@ async function belege(client: SevdeskClient, gelistet: Gelistet[], version: stri
   return mitPdf;
 }
 
-/** Wie importSevdeskArchiveOnly: Mahnungen mit PDF, Voranmeldungen mit Protokoll, Steuerarten, Tags, Kontaktfelder, Verlauf */
+/** Wie importSevdeskArchiveOnly: Mahnungen mit PDF, Voranmeldungen mit Protokoll, Steuerarten, Tags, Kontaktfelder, Verlauf, Anlagen */
 async function nurArchiv(client: SevdeskClient, schritt: Schritt, melde: (text: string) => void): Promise<number[]> {
   melde("Mahnungen, Voranmeldungen, Tags und Verlauf …");
   const jahre: number[] = [];
@@ -247,6 +247,7 @@ async function nurArchiv(client: SevdeskClient, schritt: Schritt, melde: (text: 
   await schritt("Ordner der Dateiablage", () => alle(client.archiveList("DocumentFolder")));
   await schritt("Zeiten", () => alle(client.archiveList("ContactTimeTracking")));
   await schritt("Textvorlagen", () => alle(client.archiveList("TextTemplate")));
+  await schritt("Anlagen", () => alle(client.assets()));
   for (const { id } of (await schritt("E-Mails", () => alle(client.archiveList("Email")))) ?? [])
     await schritt(`Anhänge der E-Mail ${id}`, () => alle(client.archiveList("Document", sevEmailFilter(String(id)))));
   return jahre;

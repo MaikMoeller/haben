@@ -32,8 +32,8 @@ import { progressMessage } from "./umzug-gemeinsam.ts";
 
 /*
  * Tags, eigene Kontaktfelder und Verlauf aus sevDesk ins Archiv (#2377, #2378), dazu weitere Kontaktfelder, Ordner der
- * Dateiablage, Zeiten und Textvorlagen (#3629). Die Antworten bleiben unverändert, damit ein Feature sie über die Kennung
- * in sevDesk nachziehen kann, wie die Tags an Kontakten (sevdesk-tags.ts). Ohne
+ * Dateiablage, Zeiten, Textvorlagen, E-Mails und das Anlagenverzeichnis (#3629). Die Antworten bleiben unverändert, damit
+ * ein Feature sie über die Kennung in sevDesk nachziehen kann, wie die Tags an Kontakten (sevdesk-tags.ts). Ohne
  * Buchungs- oder Steuerwirkung. Jeder Teil scheitert für sich: Ein Fehler steht im Fortschritt, der Umzug läuft weiter;
  * kennt sevDesk einen Endpunkt nicht (404), fehlt der Teil still wie bei den Bankumsätzen.
  */
@@ -54,6 +54,7 @@ const LABELS: Record<SevdeskListEndpoint | "Feed", string> = {
   TextTemplate: "Textvorlagen",
   Email: "Versendete E-Mails",
   EmailDocument: "Anhänge der E-Mails",
+  Asset: "Anlagen",
   Feed: "Verlauf",
 };
 
@@ -66,8 +67,8 @@ function isFatal(error: unknown, signal: AbortSignal): boolean {
 
 /**
  * Ein Teil des Schritts: Abruf und Speichern. Ein Fehler, auch beim Speichern, steht im Fortschritt, und die übrigen Teile
- * laufen weiter; 404 endet still; 401, 403 und Abbruch beenden den Umzug wie in den anderen Schritten. Bei den E-Mails
- * zählt 403 als Fehler des Teils: Vor #3629 fragte der Umzug sie nicht ab und lief ohne Recht darauf durch.
+ * laufen weiter; 404 endet still; 401, 403 und Abbruch beenden den Umzug wie in den anderen Schritten. Bei E-Mails und
+ * Anlagen zählt 403 als Fehler des Teils: Vor #3629 fragte der Umzug sie nicht ab und lief ohne Recht darauf durch.
  * `detail` grenzt den Teil ein (etwa das Jahr).
  */
 export async function part(
@@ -80,8 +81,8 @@ export async function part(
   try {
     await run();
   } catch (error) {
-    const ohneRechtAufEmails = endpoint === "Email" && isForbidden(error);
-    if (!ohneRechtAufEmails && isFatal(error, signal)) throw error;
+    const ohneRecht = (endpoint === "Email" || endpoint === "Asset") && isForbidden(error);
+    if (!ohneRecht && isFatal(error, signal)) throw error;
     if (error instanceof SevdeskApiError && error.status === 404) return;
     const label = detail ? `${LABELS[endpoint]} ${detail}` : LABELS[endpoint];
     progress.failed.push({
@@ -116,6 +117,8 @@ export async function importSevdeskExtras(
     ["ContactTimeTracking", () => client.archiveList("ContactTimeTracking")],
     ["TextTemplate", () => client.archiveList("TextTemplate")],
     ["Email", () => client.archiveList("Email")],
+    // Anlagenverzeichnis: Schritt 4 liest es von hier, wenn kein Token hinterlegt ist (sevdesk-anlagen.ts)
+    ["Asset", () => client.assets()],
   ];
   for (const [endpoint, items] of lists) await importList(actor, importId, endpoint, items, progress, signal);
   if (progress.sevdeskLists?.Email) await importList(actor, importId, "EmailDocument", () => emailDocuments(client, progress, signal), progress, signal);

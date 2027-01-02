@@ -4,8 +4,8 @@
       "id": "ID_1",
       "objectName": "Asset",
       "additionalInformation": null,
-      "create": "2024-07-14T12:00:00+02:00",
-      "update": "2024-07-14T12:00:00+02:00",
+      "create": "2025-07-01T09:00:00+02:00",
+      "update": "2025-07-01T09:00:00+02:00",
       "voucherPos": {
         "id": "ID_2",
         "objectName": "VoucherPos"
@@ -15,10 +15,10 @@
         "id": "ID_3",
         "objectName": "SevClient"
       },
-      "usefulLife": "7",
-      "acquisitionDate": "2024-05-16T00:00:00+02:00",
-      "purchasePrice": "12000.00",
-      "purchasePriceAccounting": "12000.00",
+      "usefulLife": "6",
+      "acquisitionDate": "2024-08-27T00:00:00+02:00",
+      "purchasePrice": "27500.00",
+      "purchasePriceAccounting": "27500.00",
       "taxRate": "19",
       "assetNumber": "1001",
       "accountingType": {
@@ -70,8 +70,8 @@
       "id": "ID_4",
       "objectName": "Asset",
       "additionalInformation": null,
-      "create": "2024-07-14T12:00:00+02:00",
-      "update": "2024-07-14T12:00:00+02:00",
+      "create": "2025-07-01T09:00:00+02:00",
+      "update": "2025-07-01T09:00:00+02:00",
       "voucherPos": {
         "id": "ID_5",
         "objectName": "VoucherPos"
@@ -82,9 +82,9 @@
         "objectName": "SevClient"
       },
       "usefulLife": "0",
-      "acquisitionDate": "2023-05-10T00:00:00+02:00",
-      "purchasePrice": "35.00",
-      "purchasePriceAccounting": "35.00",
+      "acquisitionDate": "2024-10-08T00:00:00+02:00",
+      "purchasePrice": "49.90",
+      "purchasePriceAccounting": "49.90",
       "taxRate": "19",
       "assetNumber": "1002",
       "accountingType": {
@@ -136,8 +136,8 @@
       "id": "ID_6",
       "objectName": "Asset",
       "additionalInformation": null,
-      "create": "2024-07-14T12:00:00+02:00",
-      "update": "2024-07-14T12:00:00+02:00",
+      "create": "2025-07-01T09:00:00+02:00",
+      "update": "2025-07-01T09:00:00+02:00",
       "voucherPos": {
         "id": "ID_7",
         "objectName": "VoucherPos"
@@ -147,10 +147,10 @@
         "id": "ID_3",
         "objectName": "SevClient"
       },
-      "usefulLife": "3",
-      "acquisitionDate": "2023-11-17T00:00:00+01:00",
-      "purchasePrice": "1000.00",
-      "purchasePriceAccounting": "1000.00",
+      "usefulLife": "10",
+      "acquisitionDate": "2024-02-06T00:00:00+01:00",
+      "purchasePrice": "1890.00",
+      "purchasePriceAccounting": "1890.00",
       "taxRate": "19",
       "assetNumber": "1003",
       "accountingType": {
@@ -202,8 +202,8 @@
       "id": "ID_9",
       "objectName": "Asset",
       "additionalInformation": null,
-      "create": "2024-07-14T12:00:00+02:00",
-      "update": "2024-07-14T12:00:00+02:00",
+      "create": "2025-07-01T09:00:00+02:00",
+      "update": "2025-07-01T09:00:00+02:00",
       "voucherPos": {
         "id": "ID_10",
         "objectName": "VoucherPos"
@@ -213,10 +213,10 @@
         "id": "ID_3",
         "objectName": "SevClient"
       },
-      "usefulLife": "7",
-      "acquisitionDate": "2024-04-21T00:34:06+02:00",
-      "purchasePrice": "3600.00",
-      "purchasePriceAccounting": "3600.00",
+      "usefulLife": "8",
+      "acquisitionDate": "2023-02-21T14:20:00+01:00",
+      "purchasePrice": "4750.00",
+      "purchasePriceAccounting": "4750.00",
       "taxRate": "19",
       "assetNumber": "1004",
       "accountingType": {
@@ -268,8 +268,8 @@
       "id": "ID_12",
       "objectName": "Asset",
       "additionalInformation": null,
-      "create": "2024-07-14T12:00:00+02:00",
-      "update": "2024-07-14T12:00:00+02:00",
+      "create": "2025-07-01T09:00:00+02:00",
+      "update": "2025-07-01T09:00:00+02:00",
       "voucherPos": {
         "id": "ID_13",
         "objectName": "VoucherPos"
@@ -279,10 +279,10 @@
         "id": "ID_3",
         "objectName": "SevClient"
       },
-      "usefulLife": "3",
-      "acquisitionDate": "2023-04-14T00:00:00+02:00",
-      "purchasePrice": "400.00",
-      "purchasePriceAccounting": "400.00",
+      "usefulLife": "4",
+      "acquisitionDate": "2024-11-19T00:00:00+01:00",
+      "purchasePrice": "640.00",
+      "purchasePriceAccounting": "640.00",
       "taxRate": "19",
       "assetNumber": "1005",
       "accountingType": {

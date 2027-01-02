@@ -6,7 +6,7 @@ import { takeoverProblems } from "../csv-import/assets.ts";
 import { mapSevAsset, sevAnlageKeys, sevAnlageNotiz, sevAnlageRow, sevKontoHinweis } from "./anlagen.ts";
 import { type SevAsset, sevAssetSchema } from "./types-anlagen.ts";
 
-/* Anlagenverzeichnis aus sevDesk (#472): anonymisierte Antworten von GET /Asset?embed=accountingType, Version 1.0 */
+/* Anlagenverzeichnis aus sevDesk (#472): Antworten von GET /Asset?embed=accountingType, Version 1.0, mit erfundenen Werten */
 
 const STICHTAG = "2026-01-01";
 const parsed = mitKontoart.objects.map((a) => sevAssetSchema.parse(a));
@@ -22,9 +22,9 @@ describe("Anlagen aus sevDesk, Buchhaltung 1.0", () => {
 
   it("Pkw: Art aus dem Buchungskonto, Restbuchwert linear zum Stichtag, Konto wie in sevDesk", () => {
     const pkw = byId("ID_1");
-    expect(pkw).toMatchObject({ stand: "uebernehmen", kind: "kfz", method: "linear", usefulLifeMonths: 84, cost: 1_200_000, hinweise: [] });
-    // Mai 2024 bis Dezember 2025: 20 Monate
-    expect(pkw.openingBookValue).toBe(linearRest(1_200_000, 20, 84));
+    expect(pkw).toMatchObject({ stand: "uebernehmen", kind: "kfz", method: "linear", usefulLifeMonths: 72, cost: 2_750_000, hinweise: [] });
+    // August 2024 bis Dezember 2025: 17 Monate
+    expect(pkw.openingBookValue).toBe(linearRest(2_750_000, 17, 72));
     expect(pkw.sevKonto).toEqual({ SKR03: "0320", SKR04: "0520" });
     expect(sevKontoHinweis(pkw, "kfz", "SKR03")).toBeNull();
     expect(sevKontoHinweis(pkw, "kfz", "SKR04")).toBeNull();
@@ -33,16 +33,16 @@ describe("Anlagen aus sevDesk, Buchhaltung 1.0", () => {
 
   it("eigene Kategorien: Art aus dem Namen", () => {
     const bga = byId("ID_6");
-    expect(bga).toMatchObject({ stand: "uebernehmen", kind: "sonstiges", usefulLifeMonths: 36, sevKonto: null });
-    expect(bga.openingBookValue).toBe(linearRest(100_000, 26, 36));
+    expect(bga).toMatchObject({ stand: "uebernehmen", kind: "sonstiges", usefulLifeMonths: 120, sevKonto: null });
+    expect(bga.openingBookValue).toBe(linearRest(189_000, 23, 120));
     expect(bga.hinweise).toEqual([]);
     const transport = byId("ID_9");
-    expect(transport).toMatchObject({ stand: "uebernehmen", kind: "transport", openingBookValue: linearRest(360_000, 21, 84) });
+    expect(transport).toMatchObject({ stand: "uebernehmen", kind: "transport", openingBookValue: linearRest(475_000, 35, 96) });
   });
 
   it("Aufwandskategorie mit Nutzungsdauer: Art bleibt offen", () => {
     const drucker = byId("ID_12");
-    expect(drucker).toMatchObject({ stand: "uebernehmen", kind: null, openingBookValue: linearRest(40_000, 33, 36) });
+    expect(drucker).toMatchObject({ stand: "uebernehmen", kind: null, openingBookValue: linearRest(64_000, 14, 48) });
     expect(drucker.hinweise[0]).toBe("Art wählen: Die Kategorie „Kleingeräte“ in sevDesk legt sie nicht fest");
   });
 
@@ -98,7 +98,7 @@ describe("Grenzfälle", () => {
 
   it("Nutzungsdauer 1 Jahr: linear über 12 Monate mit Hinweis", () => {
     const einJahr = variante({ usefulLife: "1", acquisitionDate: "2025-10-01T00:00:00+02:00" });
-    expect(einJahr).toMatchObject({ stand: "uebernehmen", usefulLifeMonths: 12, openingBookValue: 900_000 });
+    expect(einJahr).toMatchObject({ stand: "uebernehmen", usefulLifeMonths: 12, openingBookValue: 2_062_500 });
     expect(einJahr.hinweise[0]).toMatch(/^Nutzungsdauer 1 Jahr/);
   });
 
@@ -146,7 +146,7 @@ describe("Grenzfälle", () => {
   });
 
   it("Notiz und Schlüssel passen zusammen", () => {
-    expect(sevAnlageKeys(sevAnlageNotiz({ nummer: "1019", sevId: "827" }))).toEqual([{ label: "sevDesk-Anlage ID", value: "827" }]);
+    expect(sevAnlageKeys(sevAnlageNotiz({ nummer: "1042", sevId: "5012" }))).toEqual([{ label: "sevDesk-Anlage ID", value: "5012" }]);
     expect(sevAnlageKeys("Inventar 4")).toEqual([]);
   });
 });
