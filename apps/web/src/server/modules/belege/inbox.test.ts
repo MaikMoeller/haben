@@ -476,6 +476,30 @@ describe.skipIf(!testDatabaseUrl)("Belege per E-Mail (Postgres)", () => {
     expect((await sql`select filename from documents order by filename`).map((d) => d.filename)).toEqual(["a.pdf", "b.pdf"]);
   });
 
+  it("holt auch eine Mail mit sehr langer Message-ID genau einmal ab, nach einem Fehlschlag wieder, und die Mails danach", async () => {
+    await inbox.saveInboxSettings(actor, settings);
+    // Je Zeichen drei Bytes und wechselnd, damit PostgreSQL den Wert nicht klein komprimiert
+    const long = Array.from({ length: 985 }, (_, i) => String.fromCodePoint(0x4e00 + ((i * 7919) % 20000))).join("");
+    const source = (
+      await build({ subject: "Lang", messageId: "<platzhalter@funknetz.example>", attachments: [{ filename: "kaputt.pdf", content: pdf("lang") }] })
+    )
+      .toString("latin1")
+      .replace("<platzhalter@", `<${Buffer.from(long).toString("latin1")}@`);
+    box.set(1, { source: Buffer.from(source, "latin1"), seen: false });
+    await deliver({ subject: "Danach", messageId: "<danach@funknetz.example>", attachments: [{ filename: "danach.pdf", content: pdf("danach") }] });
+    await kaputtAblehnen(async () => {
+      expect(await inbox.fetchInbox(actor)).toEqual({ messages: 2, documents: 1, duplicates: 0, skipped: 1, rejected: 0 });
+    });
+    box.get(1)!.seen = false;
+    expect(await inbox.fetchInbox(actor)).toEqual({ messages: 1, documents: 1, duplicates: 0, skipped: 0, rejected: 0 });
+    box.get(1)!.seen = false;
+    expect(await inbox.fetchInbox(actor)).toEqual({ messages: 0, documents: 0, duplicates: 0, skipped: 0, rejected: 0 });
+    expect((await sql`select message_id from inbox_messages where subject = 'Lang' order by message_id`).map((row) => row.message_id)).toEqual([
+      expect.stringMatching(/^sha256:[0-9a-f]{64}$/),
+      expect.stringMatching(/^sha256:[0-9a-f]{64} \(nachgeholt\)$/),
+    ]);
+  });
+
   it("merkt sich Fehler beim Verbinden und hält das Passwort aus dem Protokoll", async () => {
     const max = Number((await sql`select coalesce(max(id), 0) as max from audit_log`)[0]!.max);
     await inbox.saveInboxSettings(actor, settings);

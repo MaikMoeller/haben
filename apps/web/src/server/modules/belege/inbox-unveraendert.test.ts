@@ -109,6 +109,33 @@ describe.skipIf(!testDatabaseUrl)("Belege per E-Mail: Mail unverändert lassen (
     await leeren(sql)`truncate inbox_messages, inbox_outgoing, inbox_settings, document_amounts, documents cascade`;
   });
 
+  it.each(["Fri, 1 Jan 12026 00:00:00 +0000", "0000-01-01T00:00:00Z", "-000001-01-01T00:00:00Z"])(
+    "legt eine Mail ab, deren Datum die Datenbank nicht kennt, und holt die Mails danach: %s",
+    async (datum) => {
+      await einstellen("seen");
+      for (const ziel of ["Belege", "Ausgang"]) {
+        await liefern(ziel, `${ziel}-1`);
+        const mail = ordner[ziel]!.get(1)!;
+        mail.source = Buffer.from(mail.source.toString("latin1").replace(/^Date: .*\r\n/m, `Date: ${datum}\r\n`), "latin1");
+        await liefern(ziel, `${ziel}-2`);
+      }
+      expect(await abrufen()).toMatchObject({ messages: 4, documents: 2, outgoing: 2, skipped: 0 });
+      expect((await sql`select subject from inbox_messages where received_at is null order by subject`).map((row) => row.subject)).toEqual([
+        "Ausgang-1",
+        "Belege-1",
+      ]);
+    },
+  );
+
+  it("erkennt eine Mail wieder, deren Message-ID beim Kürzen mitten in einem Emoji endet", async () => {
+    await einstellen();
+    const id = `<${"😀".repeat(600)}@funknetz.example>`;
+    await liefern("Belege", "Emoji", { id: Buffer.from(id).toString("latin1"), umschlag: id });
+    expect(await abrufen()).toMatchObject({ messages: 1, documents: 1 });
+    expect(await abrufen()).toMatchObject({ messages: 0 });
+    expect(geladen).toEqual([]);
+  });
+
   it("legt die Anhänge beider Ordner ab, ändert im Postfach nichts und lädt die Mails beim nächsten Lauf nicht noch einmal", async () => {
     await einstellen();
     await liefern("Belege", "Mai");

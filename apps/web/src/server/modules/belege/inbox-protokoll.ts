@@ -15,8 +15,10 @@ export const NO_ATTACHMENTS = "keine Anhänge";
 const RETRY = " \\(nachgeholt( [1-9][0-9]*)?\\)$";
 /** Länge des Teils der Message-ID, den ein nachgeholter Versuch in seinem Schlüssel behält */
 const RETRY_BASE = 970;
+/** Kürzt wie PostgreSQL speichert: Endet der Schnitt mitten in einem Emoji, steht dort U+FFFD; sonst fände Haben den Schlüssel nicht wieder */
+export const cut = (text: string, max: number) => Buffer.from(text.slice(0, max)).toString();
 /** Schlüssel für das Nachholen einer Mail, deren erster Versuch fehlschlug */
-export const retryKey = (messageId: string, n: number) => `${messageId.slice(0, RETRY_BASE)}${n === 1 ? " (nachgeholt)" : ` (nachgeholt ${n})`}`;
+export const retryKey = (messageId: string, n: number) => `${cut(messageId, RETRY_BASE)}${n === 1 ? " (nachgeholt)" : ` (nachgeholt ${n})`}`;
 
 /** So viele Hinweise zeigt die Belegseite höchstens; abgehakt rücken die übrigen nach */
 const MAX_OPEN = 500;

@@ -14,7 +14,7 @@ import { env } from "../../env.ts";
 import { type InboxSettings, loadInboxSettings } from "./inbox-einstellungen.ts";
 import { type InboxConnection, InboxError, type MailHead } from "./inbox-imap.ts";
 import { fetchErrorText, opener } from "./inbox-oeffnen.ts";
-import { FAILED, limitReasons, NO_ATTACHMENTS, retryKey } from "./inbox-protokoll.ts";
+import { cut, FAILED, limitReasons, NO_ATTACHMENTS, retryKey } from "./inbox-protokoll.ts";
 import { logFailure } from "../mail/index.ts";
 
 /**
@@ -56,8 +56,17 @@ type Direction = "eingang" | "ausgang";
 
 /** Eintrag von recordFailure: keine Belege, nur der Grund; der Mail kann ein neuer Versuch folgen */
 const isRetryable = (row: { skipped: string[]; documentIds: string[] }) => row.documentIds.length === 0 && !!row.skipped[0]?.startsWith(FAILED);
-/** Schlüssel in inbox_messages; dieselbe Mail im Ausgangsordner hat einen eigenen, sonst verdrängt die Kopie im Eingang sie */
-const keyOf = (messageId: string, direction: Direction = "eingang") => (direction === "ausgang" ? `ausgang: ${messageId}` : messageId).slice(0, 998);
+/** Mehr Bytes nimmt der eindeutige Index auf message_id nicht sicher an: PostgreSQL erlaubt 2704 je Eintrag, hier bleibt Platz für retryKey */
+const MAX_KEY_BYTES = 2600;
+/**
+ * Schlüssel in inbox_messages; dieselbe Mail im Ausgangsordner hat einen eigenen, sonst verdrängt die Kopie im Eingang sie. Für eine
+ * Kennung, die nicht in den Index passt, steht ihr Hash: Sonst ließe sich weder die Mail noch ihr Fehlschlag speichern
+ */
+function keyOf(messageId: string, direction: Direction = "eingang"): string {
+  const key = cut(direction === "ausgang" ? `ausgang: ${messageId}` : messageId, 998);
+  return Buffer.byteLength(key) > MAX_KEY_BYTES ? sha256Key(key) : key;
+}
+const sha256Key = (content: string | Buffer) => `sha256:${createHash("sha256").update(content).digest("hex")}`;
 
 /**
  * Der Schlüssel, unter dem diese Mail jetzt ins Abrufprotokoll kommt: der erste freie. null, wenn sie schon
@@ -169,7 +178,7 @@ async function processMessage(
     try {
       if (direction === "ausgang") {
         // Kein Beleg: die Datei wartet in der Liste der Rechnungen, bis der Nutzer die Angaben geprüft hat
-        const result = await ablegenAusgang(actor, file, { sender, subject, receivedAt: mail.date ?? null });
+        const result = await ablegenAusgang(actor, file, { sender, subject, receivedAt: receivedAtOf(mail) });
         if (result.duplicate) duplicates++;
         else created++;
         continue;
@@ -200,7 +209,7 @@ async function processMessage(
         messageId: key,
         sender: sender.slice(0, 500),
         subject: subject.slice(0, 500),
-        receivedAt: mail.date ?? null,
+        receivedAt: receivedAtOf(mail),
         direction,
         documentIds,
         duplicates,
@@ -212,7 +221,13 @@ async function processMessage(
 }
 
 function messageIdOf(mail: { messageId?: string }, bytes: Buffer) {
-  return clean(mail.messageId ?? "").trim() || `sha256:${createHash("sha256").update(bytes).digest("hex")}`;
+  return clean(mail.messageId ?? "").trim() || sha256Key(bytes);
+}
+
+/** Datum laut Kopfzeile; null außerhalb der Jahre 1 bis 9999, denn so ein Datum lehnt die Datenbank ab, auch für den Eintrag des Fehlschlags */
+function receivedAtOf(mail: { date?: Date } | null): Date | null {
+  // toJSON gibt andere Jahre mit Vorzeichen und sechs Stellen aus, ein ungültiges Datum als null
+  return mail?.date && /^(?!0000)\d{4}-/.test(mail.date.toJSON() ?? "") ? mail.date : null;
 }
 
 /** Derselbe Fehler, auch wenn darin Zahlen oder Kennungen wechseln, etwa der zufällige Name der Zwischendatei beim Speichern */
@@ -241,7 +256,7 @@ async function recordFailure(actor: string, settings: InboxSettings, bytes: Buff
         messageId: key,
         sender: clean(from?.address ?? "").slice(0, 500),
         subject: clean(mail?.subject ?? "").slice(0, 500),
-        receivedAt: mail?.date ?? null,
+        receivedAt: receivedAtOf(mail),
         direction,
         documentIds: [],
         duplicates: 0,
