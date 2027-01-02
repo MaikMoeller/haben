@@ -38,7 +38,7 @@
       "url": "https://www.gesetze-im-internet.de/ustg_1980/__13b.html",
       "zweck": "Steuerschuldnerschaft des Leistungsempfängers (Reverse Charge): Buchung, Kennzahlen der Voranmeldung, Rechnungshinweis",
       "stellen": ["packages/core/src/posting.ts", "packages/core/src/ustva.ts", "packages/core/src/legacy-vat.ts"],
-      "sha256": "42c7ae7b1970014fe8d9c24d0f92716446ad9c135330fe9a3518239bac200a0a"
+      "sha256": "224b8a13b8cc58920edf8998cec802840158f108cb806e50cd4f987d71a1ad3f"
     },
     {
       "id": "ustg-14",
@@ -67,7 +67,7 @@
       "url": "https://www.gesetze-im-internet.de/ustg_1980/__18.html",
       "zweck": "Voranmeldungszeitraum (Grenzen 9.000 € und 2.000 €), Fälligkeit am 10., Jahreserklärung",
       "stellen": ["packages/core/src/voranmeldungszeitraum.ts", "packages/core/src/period.ts"],
-      "sha256": "cdd7e1ca458cbba34c4581638d2b6545abdf59cd5bd23d5dd50359062fd0aa90"
+      "sha256": "bd3863bbc8ae73283234814d9748a345108cd3a093959b0d60ed7ca23380cfc7"
     },
     {
       "id": "ustg-18a",
