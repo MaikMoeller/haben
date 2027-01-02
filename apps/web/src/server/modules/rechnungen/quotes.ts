@@ -272,7 +272,7 @@ export async function quoteToInvoice(
       await storeQuoteChoices(tx, id, options.choices);
     }
     const { lines: allLines, contact, choices } = (await getQuote(id, tx))!;
-    const lines = withLineDetails(orderLines(allLines, choices), options.lineDetails ?? []);
+    const lines = withLineDetails(orderLines(locked, allLines, choices, undefined, options.extraLines), options.lineDetails ?? []);
     if (lines.length === 0 && !options.extraLines?.length) {
       throw new InvoiceError("Halte zuerst fest, welche optionalen Positionen der Kunde nimmt; laufende werden zur wiederkehrenden Rechnung.");
     }

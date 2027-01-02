@@ -177,6 +177,26 @@ describe.skipIf(!testDatabaseUrl)("Rechnung zur Auftragsbestätigung (Postgres)"
     expect(await gliederung([4])).toEqual([{ position: 4, heading: "Ausführung", zwischensumme: true }]);
   });
 
+  it("Teilrechnung zur gegliederten Bestätigung: die Zwischensumme entfällt mit ihrem Abschnitt", async () => {
+    const abschnitte = [
+      { ...lines[0]!, heading: "Keller" },
+      { ...lines[1]!, heading: "Bad", subtotalAfter: true },
+    ];
+    // Den Schalter hat eine Bestätigung aus ihrem Angebot
+    const zwischensumme = async (groupedNumbering: boolean) => {
+      const angebot = { contactId, issueDate: "2026-10-01", validUntil: "2026-10-31", serviceFrom: null, serviceTo: null, note: "" };
+      const draft = await rechnungen.createQuoteDraft(actor, { ...angebot, groupedNumbering, lines: abschnitte } as never);
+      const quote = await rechnungen.finalizeQuote(actor, draft.id);
+      await rechnungen.setQuoteDecision(actor, quote.id, "angenommen");
+      await sql`update quotes set decided_at = '2026-10-01T10:00:00+02:00' where id = ${quote.id}`;
+      const { confirmation } = await confirmations.createOrderConfirmation(actor, { quoteId: quote.id }, "2026-10-02", { id: crypto.randomUUID() });
+      const invoice = await rechnungen.confirmationToInvoice(actor, confirmation.id, heute, { quantities: [{ position: 1, quantity: 1_000 }] });
+      return sql`select heading, subtotal_after as zwischensumme from invoice_lines where invoice_id = ${invoice.id}`;
+    };
+    expect(await zwischensumme(true)).toEqual([{ heading: "Keller", zwischensumme: false }]);
+    expect(await zwischensumme(false)).toEqual([{ heading: "Keller", zwischensumme: true }]);
+  });
+
   it("eigene Auftragsnummer der Bestätigung geht als BT-14 in die Rechnung", async () => {
     const confirmation = await bestaetigung({ sellerOrderReference: "A-4711" });
     expect((await rechnungen.confirmationToInvoice(actor, confirmation.id, heute)).sellerOrderReference).toBe("A-4711");

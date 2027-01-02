@@ -82,6 +82,17 @@ describe("Vorschau im Editor (#2084)", () => {
     ]);
   });
 
+  it.each([
+    { groupedNumbering: true, erwartet: [false] },
+    { groupedNumbering: false, erwartet: [true] },
+  ])("Zwischensumme eines ganz weggefallenen Abschnitts, gegliedert: $groupedNumbering", ({ groupedNumbering, erwartet }) => {
+    gerendert.length = 0;
+    const lines = [zeile("Estrich", { heading: "Keller" }), zeile("Fliesen", { heading: "Bad", subtotalAfter: true, valid: false })];
+    const input = { kind: "rechnung", groupedNumbering, lines } as unknown as Parameters<typeof InvoiceEditorPreview>[0]["input"];
+    renderToStaticMarkup(createElement(InvoiceEditorPreview, { input, alreadyPaid: false, revision: null, design: draftOf() }));
+    expect(gerendert.at(-1)!.lines.map((line) => line.subtotalAfter)).toEqual(erwartet);
+  });
+
   it("gibt die Textzeile einer Position mit ans Blatt (#1210)", () => {
     gerendert.length = 0;
     const input = { kind: "rechnung", lines: [zeile("Wartung", { textAfter: "Termin nach Absprache" }), zeile("Anfahrt")] } as unknown as Parameters<

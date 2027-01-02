@@ -21,9 +21,9 @@ export function quoteDocumentFor(
   number: string,
   order: { choices: number[]; withPlan: boolean; selection?: SelectedQuantity[] | undefined } | null = null,
 ): QuoteDocument {
-  const ordered = order ? orderLines(allLines, order.choices) : allLines;
+  const ordered = order ? orderLines(quote, allLines, order.choices) : allLines;
   const partial = Boolean(order?.selection && isPartial(ordered, order.selection));
-  const confirmed = order?.selection ? selectedLines(ordered, order.selection) : ordered;
+  const confirmed = order?.selection ? selectedLines(quote, allLines, order.choices, order.selection) : ordered;
   const lines = order ? confirmed.map((line, i) => ({ ...line, position: i + 1 })) : allLines;
   const discount = discountFromColumns(quote.discountPercent, quote.discountAmount);
   const calc = quoteCalculation(calcLines(lines), quote.priceMode, discount);

@@ -5,10 +5,10 @@ import {
   countsInTotal,
   discountFromColumns,
   discountedLineAmount,
-  keepLayout,
   netOf,
   type Discount,
   type InvoiceCalculation,
+  type LineLayout,
   type QuoteLineKind,
 } from "@haben/core";
 import type { Quote, QuoteLine } from "./quote-draft-schema.ts";
@@ -67,14 +67,22 @@ export function recurringOnDocument(
 /**
  * Auftrag nach der Auswahl des Kunden: gewählte optionale und alternative Positionen statt der Hauptpositionen, als normale
  * Positionen; ohne Auswahl die Hauptpositionen. Grundlage für Rechnung, Abschläge, Zahlungsplan und Auftragsbestätigung.
+ * `kept` schränkt weiter ein, etwa auf eine Teilmenge. `following`: Zeilen, die danach kommen,
+ * siehe keepLayout.
  */
-export function orderLines(lines: QuoteLine[], choices: number[]): QuoteLine[] {
+export function orderLines(
+  { groupedNumbering }: Pick<Quote, "groupedNumbering">,
+  lines: QuoteLine[],
+  choices: number[],
+  kept: (line: QuoteLine) => boolean = () => true,
+  following: readonly LineLayout[] = [],
+): QuoteLine[] {
   // Mit der Gliederung einer nicht gewählten Position (#2084)
   // Laufende Positionen gehen in die wiederkehrende Rechnung (#4218), nicht in Rechnung, Zahlungsplan oder Bestätigung
-  return keepLayout(chosenWithLayout(lines, choices), (line) => !line.recurring).map((line) => ({ ...line, kind: null }));
+  return chosenWithLayout(lines, choices, groupedNumbering, (line) => !line.recurring && kept(line), following).map((line) => ({ ...line, kind: null }));
 }
 
 /** Summen des Auftrags nach der Auswahl, mit den Rabatten des Angebots */
 export function orderCalculation(quote: Quote, lines: QuoteLine[], choices: number[]): InvoiceCalculation {
-  return computeInvoice(calcLines(orderLines(lines, choices)), quote.priceMode, discountFromColumns(quote.discountPercent, quote.discountAmount));
+  return computeInvoice(calcLines(orderLines(quote, lines, choices)), quote.priceMode, discountFromColumns(quote.discountPercent, quote.discountAmount));
 }

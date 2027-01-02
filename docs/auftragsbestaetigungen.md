@@ -50,6 +50,8 @@ Bestellt der Kunde in mehreren Schritten, etwa erst 5 und später 15 von 20 Lize
 
 - Vorgeschlagen ist, was noch nicht bestätigt ist. Ist alles bestätigt, stehen dort wieder die Mengen des Angebots, für eine neue Fassung.
 - Mit Menge 0 kommt eine Position nicht auf die Bestätigung. Ihre Überschrift geht auf die nächste Position desselben Abschnitts über, ihre Zwischensumme auf die vorige seit der letzten Zwischensumme, auch über eine Überschrift hinweg. Gibt es dort keine, entfallen sie.
+
+    Mit [gegliederter Nummerierung](rechnungen-gliederung.md#nummerierung) bleiben beide in ihrem Abschnitt, der mit seiner Zwischensumme endet. Kommt keine seiner Positionen auf die Bestätigung, entfallen sie. Folgen danach Positionen ohne Überschrift, steht vor ihnen eine Zwischensumme, wenn sie sonst in den Abschnitt davor rutschten oder ihre eigene Zwischensumme zu viel zählte.
 - Der Einzelpreis bleibt, der Betrag folgt der Menge; ein prozentualer Rabatt auch.
 - Mehr als angeboten geht, mit einem Hinweis.
 - Eine Position mit festem Rabattbetrag lässt sich nur mit der ganzen Menge bestätigen, ein Angebot mit festem Gesamtrabatt nur mit allen Positionen und Mengen.

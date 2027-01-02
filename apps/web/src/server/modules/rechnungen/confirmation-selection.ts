@@ -1,7 +1,8 @@
-import { alternativeMain, formatEuro, keepLayout, lineAmount, type QuoteLineKind } from "@haben/core";
+import { alternativeMain, formatEuro, lineAmount, type QuoteLineKind } from "@haben/core";
 import { asc, eq } from "drizzle-orm";
 import { db, schema, type Db, type Tx } from "../../db/index.ts";
 import { invoicedByPosition } from "./confirmation-invoiced.ts";
+import { orderLines } from "./quote-calculation.ts";
 import type { Quote, QuoteLine } from "./quote-draft-schema.ts";
 
 /*
@@ -45,10 +46,10 @@ export function selectionProblem(order: QuoteLine[], selection: SelectedQuantity
   return sum > ROW_LIMIT ? `Die Zeilenbeträge dürfen zusammen höchstens ${formatEuro(ROW_LIMIT)} betragen.` : null;
 }
 
-/** Die ausgewählten Positionen mit ihrer Menge; Überschrift und Zwischensumme einer abgewählten gehen weiter (#2084) */
-export function selectedLines(order: QuoteLine[], selection: SelectedQuantity[]): QuoteLine[] {
+/** Die ausgewählten Positionen des Auftrags mit ihrer Menge; Überschrift und Zwischensumme einer abgewählten gehen weiter (#2084) */
+export function selectedLines(quote: Pick<Quote, "groupedNumbering">, lines: QuoteLine[], choices: number[], selection: SelectedQuantity[]): QuoteLine[] {
   const chosen = new Map(selection.map((s) => [s.position, s.quantity]));
-  return keepLayout(order, (line) => chosen.has(line.position)).map((line) => ({ ...line, quantity: chosen.get(line.position)! }));
+  return orderLines(quote, lines, choices, (line) => chosen.has(line.position)).map((line) => ({ ...line, quantity: chosen.get(line.position)! }));
 }
 
 interface ConfirmedLine {

@@ -85,7 +85,7 @@ describe.skipIf(!testDatabaseUrl)("REST-API POST /angebote/{id}/rechnung (Postgr
   }
 
   /** Festgeschriebenes Angebot mit 10 % Rabatt auf die erste Position, einer optionalen Position und Referenzen */
-  async function finalQuote() {
+  async function finalQuote(extra: Partial<Parameters<typeof rechnungen.createQuoteDraft>[1]> = {}) {
     const created = await rechnungen.createQuoteDraft(actor, {
       contactId,
       issueDate: "2026-10-01",
@@ -99,6 +99,7 @@ describe.skipIf(!testDatabaseUrl)("REST-API POST /angebote/{id}/rechnung (Postgr
         line({ description: "Wandhalter", itemNumber: "WH-1", quantity: 1000, unitPrice: 4000 }),
         line({ description: "Kalibrierschein", itemNumber: "KS-1", quantity: 1000, unitPrice: 9000, kind: "optional" }),
       ],
+      ...extra,
     });
     return rechnungen.finalizeQuote(actor, created.id);
   }
@@ -133,6 +134,30 @@ describe.skipIf(!testDatabaseUrl)("REST-API POST /angebote/{id}/rechnung (Postgr
     expect(body.net).toBe(90_000 + 4000);
     // Zeilen zu 0,00 € sperren das Festschreiben nicht (#2430)
     expect(await rechnungen.finalizeIssues(body.id)).toEqual([]);
+  });
+
+  it("gegliedert stehen Zusatzzeilen nach einem weggefallenen Schlussabschnitt oben, nicht im Abschnitt davor", async () => {
+    const abschnitte = async (groupedNumbering: boolean, extra: object) => {
+      const quote = await finalQuote({
+        groupedNumbering,
+        lines: [line({ heading: "Keller" }), line({ heading: "Bad", subtotalAfter: true, kind: "optional" })],
+      });
+      const body = await (await call(entwuerfe, `/angebote/${quote.id}/rechnung`, { lines: [{ ...serial("A-0001"), ...extra }] })).json();
+      return body.lines.map((l: { heading: string; subtotalAfter: boolean }) => [l.heading, l.subtotalAfter]);
+    };
+    expect(await abschnitte(true, {})).toEqual([
+      ["Keller", true],
+      ["", false],
+    ]);
+    // Mit eigener Überschrift beginnt die Zusatzzeile selbst einen Abschnitt
+    expect(await abschnitte(true, { heading: "Geräte" })).toEqual([
+      ["Keller", false],
+      ["Geräte", false],
+    ]);
+    expect(await abschnitte(false, {})).toEqual([
+      ["Keller", true],
+      ["", false],
+    ]);
   });
 
   it("nimmt an Zusatzzeilen customFields und setzt sie in die Beschreibung (#1142)", async () => {

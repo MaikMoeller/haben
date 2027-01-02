@@ -76,7 +76,7 @@ export async function confirmationQuoteDocument(q: Db | Tx, { quote, lines, choi
 export async function abrufbestaetigung(quoteId: string) {
   const accepted = await acceptedQuote(quoteId);
   const { quote } = accepted;
-  if (orderLines(accepted.lines, accepted.choices).length === 0)
+  if (orderLines(quote, accepted.lines, accepted.choices).length === 0)
     throw new OrderDocumentError("Keine einmalige Position gewählt; es gibt nichts zu bestätigen.");
   const company = await loadCompany();
   // Platzhalter mit den Werten der Bestätigung (gewählte Positionen), nicht mit denen des Angebots (#1334); unter der Summe

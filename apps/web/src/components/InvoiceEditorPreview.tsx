@@ -30,7 +30,7 @@ export function InvoiceEditorPreview({
 
   const quote = input.kind === "angebot";
   // Wie beim Speichern: unvollständige Positionen fallen weg, ihre Gliederung geht an die Nachbarn (#2084)
-  const lines = keepLayout(input.lines, (line) => line.valid).map(
+  const lines = keepLayout(input.lines, (line) => line.valid, input.groupedNumbering ?? false).map(
     ({
       description,
       detail,

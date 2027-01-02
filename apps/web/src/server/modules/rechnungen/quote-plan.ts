@@ -93,7 +93,7 @@ function planLinesFor(row: number) {
  * Verhältnis auf zwei Positionen auf (#1667)
  */
 function arbeitskostenImAuftrag(quote: Quote, lines: QuoteLine[], choices: number[]) {
-  const auftrag = orderLines(lines, choices);
+  const auftrag = orderLines(quote, lines, choices);
   if (!auftrag.some((line) => line.arbeitskosten)) return null;
   return arbeitskostenJeSatz(calcLines(auftrag), discountFromColumns(quote.discountPercent, quote.discountAmount));
 }

@@ -241,7 +241,7 @@ export function draftInput(editor: InvoiceEditorFigures): DraftInput {
     paidOn: alreadyPaid ? paidOn || null : null,
     // Unvollständige Positionen fallen weg, ihre Überschrift und Zwischensumme gehen an die Nachbarn (#2084)
     // Bilder der Artikel gibt es nur im Angebot (#3342)
-    lines: keepLayout(parsed, (l) => l.valid).map(
+    lines: keepLayout(parsed, (l) => l.valid, groupedNumbering).map(
       ({ valid: _valid, discountError: _error, kind: _kind, imageSha256: _bild, hideImage: _ohneBild, ...line }) => line,
     ),
   };
@@ -249,7 +249,7 @@ export function draftInput(editor: InvoiceEditorFigures): DraftInput {
 
 /** Entwurf eines Angebots: der Rechnungsentwurf ohne Zahlungsangaben, mit Gültigkeit und Zahlungsplan */
 export function quoteDraftInput(editor: InvoiceEditorFigures) {
-  const { parsed, plan, planInConfirmation, validUntil, laufzeit } = editor;
+  const { groupedNumbering, parsed, plan, planInConfirmation, validUntil, laufzeit } = editor;
   const {
     paymentTermDays: _term,
     skonto: _skonto,
@@ -267,7 +267,7 @@ export function quoteDraftInput(editor: InvoiceEditorFigures) {
     defaultKost2Id: _kost2,
     ...common
   } = draftInput(editor);
-  const quoteLines = keepLayout(parsed, (l) => l.valid).map(
+  const quoteLines = keepLayout(parsed, (l) => l.valid, groupedNumbering).map(
     ({ valid: _valid, discountError: _error, kost1Id: _kost1, kost2Id: _kost2, ownAccountId: _konto, ...line }) => line,
   );
   // Aus jeder Zeile des Plans entsteht eine Abschlagsrechnung; eine Anzahlung mit deutscher Umsatzsteuer gibt es in

@@ -29,6 +29,13 @@ describe("Eingabe der Vorschau einer Vorlage", () => {
     ]);
   });
 
+  it("lässt gegliedert die Zwischensumme mit ihrem Abschnitt weg", () => {
+    const abschnitte = [position({ heading: "Keller" }), position({ heading: "Bad", unitPrice: "", subtotalAfter: true })];
+    const zwischensummen = (groupedNumbering: boolean) => recurringPreviewInput(werte({ groupedNumbering }), abschnitte).lines.map((l) => l.subtotalAfter);
+    expect(zwischensummen(true)).toEqual([false]);
+    expect(zwischensummen(false)).toEqual([true]);
+  });
+
   it("schickt den gewählten Kunden, ohne Wahl keinen", () => {
     expect(recurringPreviewInput(werte(), []).contactId).toBe("kunde-1");
     expect(recurringPreviewInput(werte({ contactId: "" }), []).contactId).toBeNull();

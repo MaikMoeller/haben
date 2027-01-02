@@ -43,10 +43,11 @@ const zeile = (description: string, layout: Partial<ParsedLine> = {}): ParsedLin
 });
 
 /** Was draftInput vom Editor liest; der Rest bleibt leer */
-const editor = (parsed: ParsedLine[], kind: "rechnung" | "angebot") =>
+const editor = (parsed: ParsedLine[], kind: "rechnung" | "angebot", groupedNumbering = false) =>
   ({
     parsed,
     kind,
+    groupedNumbering,
     quote: kind === "angebot",
     skonto: { stufen: [] },
     initial: { paymentTermDays: 14 },
@@ -81,6 +82,13 @@ describe("Gliederung beim Speichern im Editor (#2084)", () => {
 
   it("gibt im Angebot die Überschrift einer unvollständigen Position an die nächste ihres Abschnitts", () => {
     expect(gliederung(quoteDraftInput(editor(parsed, "angebot")).lines)).toEqual(erwartet);
+  });
+
+  it.each([true, false])("gibt die Zwischensumme eines ganz unvollständigen Abschnitts nur ungegliedert weiter (gegliedert: %s)", (grouped) => {
+    const abschnitte = [zeile("Estrich", { heading: "Keller" }), zeile("Fliesen", { heading: "Bad", subtotalAfter: true, valid: false })];
+    const bleibt = [{ description: "Estrich", heading: "Keller", subtotalAfter: !grouped }];
+    expect(gliederung(draftInput(editor(abschnitte, "rechnung", grouped)).lines)).toEqual(bleibt);
+    expect(gliederung(quoteDraftInput(editor(abschnitte, "angebot", grouped)).lines)).toEqual(bleibt);
   });
 });
 

@@ -152,6 +152,32 @@ describe.skipIf(!testDatabaseUrl)("Angebote mit laufenden Positionen (Postgres, 
     expect(await vorlage(quote.id)).toMatchObject({ minTermEnd: "2027-11-30", noticePeriod: "P1M" });
   });
 
+  it("gegliedert entfällt die Zwischensumme mit ihrem Abschnitt: in Auftrag, Teilmenge und Rechnung, nicht in der ungegliederten Vorlage", async () => {
+    const lines = [
+      { ...line(240_000), heading: "Keller" },
+      { ...line(50_000), heading: "Bad", subtotalAfter: true },
+      { ...line(30_000), heading: "Flur" },
+      { ...line(8900, true), heading: "Pflege" },
+      { ...line(70_000), kind: "optional", heading: "Dach", subtotalAfter: true },
+    ];
+    const zwischensummen = async (groupedNumbering: boolean) => {
+      const quote = await festgeschrieben({ lines, groupedNumbering });
+      const positionen = (await invoices.getQuote(quote.id))!.lines;
+      const auftrag = (selection?: { position: number; quantity: number }[]) =>
+        quoteDocumentFor(quote, positionen, {} as never, quote.buyer!, quote.number!, { choices: [], withPlan: false, selection }).lines;
+      const invoice = await quotes.quoteToInvoice(actor, quote.id, "2026-10-05");
+      return {
+        auftrag: auftrag().map((l) => Boolean(l.subtotalAfter)),
+        teilmenge: auftrag([{ position: 1, quantity: 1000 }]).map((l) => Boolean(l.subtotalAfter)),
+        rechnung: (await sql`select subtotal_after from invoice_lines where invoice_id = ${invoice.id} order by position`).map((r) => r.subtotal_after),
+        vorlage: (await quoteTemplate(quote.id)).vorlage.lines.map((l) => l.subtotalAfter),
+      };
+    };
+    // „Dach“ ist nicht gewählt, „Bad“ fehlt in der Teilmenge
+    expect(await zwischensummen(true)).toEqual({ auftrag: [false, true, false], teilmenge: [false], rechnung: [false, true, false], vorlage: [true] });
+    expect(await zwischensummen(false)).toEqual({ auftrag: [false, true, true], teilmenge: [true], rechnung: [false, true, true], vorlage: [true] });
+  });
+
   it("nimmt die Referenznummern des Angebots in die Vorlage mit (#688)", async () => {
     const quote = await festgeschrieben({ buyerOrderReference: "B-4711", projectReference: "P-12" });
     expect((await quoteTemplate(quote.id)).vorlage).toMatchObject({ buyerOrderReference: "B-4711", projectReference: "P-12" });
