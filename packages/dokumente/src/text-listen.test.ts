@@ -5,9 +5,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { buildDunningPdf, dunningPdfData, type DunningDocument } from "./dunning.ts";
-import { confirmationPdfData, deliveryNotePdfData } from "./order.ts";
+import { buildConfirmationPdf, buildDeliveryNotePdf, confirmationPdfData, deliveryNotePdfData } from "./order.ts";
 import { pdfData, renderInvoicePdf } from "./pdf.ts";
-import { quotePdfData } from "./quote.ts";
+import { buildQuotePdf, quotePdfData } from "./quote.ts";
 import { sampleBuyer, sampleDocument, sampleSeller } from "./samples.ts";
 import type { Letterhead } from "./types.ts";
 import { toEInvoiceData } from "./xml.ts";
@@ -38,6 +38,16 @@ const mahnung = (layout?: Letterhead["layout"]): DunningDocument => ({
   ...(layout ? { layout } : {}),
 });
 
+type Belegdaten = ReturnType<typeof listenDokument>;
+const alsAngebot = (doc: Belegdaten) => ({ ...doc, number: "A-2026-001", validUntil: "2026-12-31" }) as unknown as Parameters<typeof quotePdfData>[0];
+const alsLieferschein = (doc: Belegdaten) =>
+  ({
+    ...doc,
+    date: "2026-11-29",
+    deliveryDate: "2026-11-29",
+    reference: { kind: "rechnung", number: "2026-001", issueDate: "2026-11-29" },
+  }) as unknown as Parameters<typeof deliveryNotePdfData>[0];
+
 describe("Blöcke für die Vorlagen", () => {
   it("Rechnung: Einleitung, Hinweis und Positionstext als Blöcke, die bisherigen Felder unverändert", () => {
     const data = pdfData(listenDokument());
@@ -56,18 +66,13 @@ describe("Blöcke für die Vorlagen", () => {
   });
 
   it("Angebot, Auftragsbestätigung und Lieferschein", () => {
-    const quote = { ...listenDokument(), number: "A-2026-001", validUntil: "2026-12-31" } as unknown as Parameters<typeof quotePdfData>[0];
+    const quote = alsAngebot(listenDokument());
     for (const data of [quotePdfData(quote), confirmationPdfData(quote, "2026-11-29")]) {
       expect(data.introBlocks).toEqual(parseTextBlocks(INTRO));
       expect(data.noteBlocks).toEqual(parseTextBlocks(NOTE));
       expect(data.lines[0]!.detailBlocks).toEqual(parseTextBlocks(DETAIL));
     }
-    const lieferschein = deliveryNotePdfData({
-      ...listenDokument(),
-      date: "2026-11-29",
-      deliveryDate: "2026-11-29",
-      reference: { kind: "rechnung", number: "2026-001", issueDate: "2026-11-29" },
-    } as unknown as Parameters<typeof deliveryNotePdfData>[0]);
+    const lieferschein = deliveryNotePdfData(alsLieferschein(listenDokument()));
     expect(lieferschein.noteBlocks).toEqual(parseTextBlocks(NOTE));
     expect(lieferschein.lines[0]!.detailBlocks).toEqual(parseTextBlocks(DETAIL));
   });
@@ -164,6 +169,61 @@ describe.skipIf(!hatPdftotext)("Listen im PDF (#1977)", () => {
     expect(y("Punkteins") - y("Zweitezeile")).toBeCloseTo(2 * zeile, 0);
     expect(y("Punktzwei") - y("Punkteins")).toBeCloseTo(zeile, 0);
     expect(y("Schlusszeile") - y("Punktzwei")).toBeCloseTo(3 * zeile, 0);
+  });
+
+  it.each(VORLAGEN)("$name: eine Leerzeile zwischen zwei Listenpunkten bleibt eine Zeile hoch (#4637)", async ({ layout }) => {
+    const doc = listenDokument(layout);
+    doc.intro = "Erstezeile\nZweitezeile\n- Punkteins\n\n- Punktzwei";
+    doc.note = "1. Nummereins\n\n2. Nummerzwei";
+    doc.lines = doc.lines.map((line, i) => (i === 0 ? { ...line, detail: "- Zeicheneins\n\n1. Zifferzwei" } : line));
+    const angebot = alsAngebot(doc);
+    const mahntext = { ...mahnung(layout), intro: doc.intro, closing: doc.note };
+
+    const rechnung = worte(await renderInvoicePdf(doc))!;
+    const zeile = wort(rechnung, "Zweitezeile").y - wort(rechnung, "Erstezeile").y;
+    expect(wort(rechnung, "Punktzwei").y - wort(rechnung, "Punkteins").y).toBeCloseTo(2 * zeile, 0);
+
+    const belege = [
+      {
+        alle: rechnung,
+        paare: [
+          ["Zeicheneins", "Zifferzwei"],
+          ["Nummereins", "Nummerzwei"],
+        ],
+      },
+      {
+        alle: worte(await buildQuotePdf(angebot))!,
+        paare: [
+          ["Punkteins", "Punktzwei"],
+          ["Zeicheneins", "Zifferzwei"],
+          ["Nummereins", "Nummerzwei"],
+        ],
+      },
+      {
+        alle: worte(await buildConfirmationPdf(angebot, "2026-11-29"))!,
+        paare: [
+          ["Punkteins", "Punktzwei"],
+          ["Zeicheneins", "Zifferzwei"],
+        ],
+      },
+      {
+        alle: worte(await buildDeliveryNotePdf(alsLieferschein(doc)))!,
+        paare: [
+          ["Zeicheneins", "Zifferzwei"],
+          ["Nummereins", "Nummerzwei"],
+        ],
+      },
+      {
+        alle: worte(await buildDunningPdf(mahntext))!,
+        paare: [
+          ["Punkteins", "Punktzwei"],
+          ["Nummereins", "Nummerzwei"],
+        ],
+      },
+    ];
+    for (const { alle, paare } of belege) {
+      for (const [oben, unten] of paare) expect(wort(alle, unten!).y).toBeGreaterThan(wort(alle, oben!).y + 5);
+    }
   });
 
   it.each(VORLAGEN)("$name: Mahnung mit Liste in Einleitung und Schluss", async ({ layout }) => {

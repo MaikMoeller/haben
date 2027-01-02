@@ -45,7 +45,8 @@
 #let iban-muster = regex(iban-muster-text)
 #let iban-mit-anhang = regex("[^ ]*(?:" + iban-muster-text + ")[^ ]*")
 #let laengstes-stueck(laeufe, run-style, iban: false) = {
-  let inhalt = laeufe.map(run => run.text).join("")
+  // Ohne Läufe (die Leerzeile zwischen zwei Listenpunkten, #4637) gäbe `join` none statt eines leeren Texts
+  let inhalt = laeufe.map(run => run.text).join("", default: "")
   let je-zeichen = laeufe.map(run => run.text.clusters().map(_ => run)).flatten()
   // Ein kombinierendes Zeichen hinter einem Leerzeichen gehört zu ihm, im einzelnen Wort zählt es für sich: darum begrenzt wie in
   // footer-wrap
