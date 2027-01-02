@@ -1,20 +1,10 @@
 import { randomBytes } from "node:crypto";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { databaseName, withDatabase } from "./test-db-url.ts";
 
 // Eigene Datei neben test-db.ts: test-setup.ts lädt sie vor jeder Testdatei, auch ohne Postgres, und braucht den Treiber nicht
 const baseUrl = process.env.TEST_DATABASE_URL;
-
-/** Dieselbe Verbindung mit einer anderen Datenbank */
-export function withDatabase(url: string, database: string): string {
-  const u = new URL(url);
-  u.pathname = `/${database}`;
-  return u.toString();
-}
-
-export function databaseName(url: string): string {
-  return decodeURIComponent(new URL(url).pathname.slice(1));
-}
 
 /** Die Datenbank dieses Workers (VITEST_POOL_ID: 1 bis maxWorkers); ohne TEST_DATABASE_URL undefined */
 export const testDatabaseUrl = baseUrl && withDatabase(baseUrl, `${databaseName(baseUrl)}_${process.env.VITEST_POOL_ID ?? "1"}`);

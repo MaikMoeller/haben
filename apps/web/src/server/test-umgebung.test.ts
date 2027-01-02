@@ -3,7 +3,8 @@ import type postgres from "postgres";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { db } from "./db/index.ts";
 import { setupTestDb } from "./test-db.ts";
-import { databaseName, setTestEnv, testDatabaseUrl, UNREACHABLE_DATABASE_URL, workerDocumentsPath } from "./test-umgebung.ts";
+import { databaseName } from "./test-db-url.ts";
+import { setTestEnv, testDatabaseUrl, UNREACHABLE_DATABASE_URL, workerDocumentsPath } from "./test-umgebung.ts";
 
 const FREMD = "postgres://haben:haben@localhost:5432/echte_daten";
 

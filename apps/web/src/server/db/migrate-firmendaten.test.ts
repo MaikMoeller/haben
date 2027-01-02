@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import postgres from "postgres";
 import { describe, expect, it } from "vitest";
-import { setupTestDb, testDatabaseUrl } from "../test-db.ts";
+import { recreateWorkerDatabase, setupTestDb, testDatabaseUrl } from "../test-db.ts";
 import { siegelFormate } from "./test-siegel-formate.ts";
 import { kopiereMigrationen } from "./test-migrationen-kopie.ts";
 
@@ -14,14 +14,7 @@ describe.skipIf(!testDatabaseUrl)("Firmendaten-Bestätigung bei einer bestehende
   it("erhält ein benanntes Altprofil unter system:setup ohne Kennzeichnung samt Audit und Buchungen", async () => {
     const initial = await setupTestDb();
     await initial.end();
-    const name = decodeURIComponent(new URL(testDatabaseUrl!).pathname.slice(1));
-    const admin = postgres(process.env.TEST_DATABASE_URL!, { max: 1, onnotice: () => {} });
-    try {
-      await admin`drop database if exists ${admin(name)} with (force)`;
-      await admin`create database ${admin(name)}`;
-    } finally {
-      await admin.end();
-    }
+    await recreateWorkerDatabase();
     // Wirklichen Vorversionsstand migrieren, nicht alte Audit-JSONs in einer neuen Datenbank erfinden.
     const previous = mkdtempSync(join(tmpdir(), "haben-firmendaten-migration-"));
     kopiereMigrationen(MIGRATIONS, previous);

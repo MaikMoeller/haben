@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 import postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { problems, rolledBack, tamper } from "../modules/auswertungen/test-anhaengbar.ts";
-import { testDatabaseUrl } from "../test-db.ts";
+import { recreateWorkerDatabase, testDatabaseUrl } from "../test-db.ts";
 
 const MIGRATIONS = fileURLToPath(new URL("../../../drizzle", import.meta.url));
 const TAG = "_rechnung_aus_lieferscheinen";
@@ -24,11 +24,7 @@ describe.skipIf(!testDatabaseUrl)("Migration: Lieferschein an Rechnungspositione
   }
 
   beforeAll(async () => {
-    const name = decodeURIComponent(new URL(testDatabaseUrl!).pathname.slice(1));
-    const admin = postgres(process.env.TEST_DATABASE_URL!, { max: 1, onnotice: () => {} });
-    await admin`drop database if exists ${admin(name)} with (force)`;
-    await admin`create database ${admin(name)}`;
-    await admin.end();
+    await recreateWorkerDatabase();
     const previous = mkdtempSync(join(tmpdir(), "haben-migrationen-"));
     try {
       cpSync(MIGRATIONS, previous, { recursive: true });

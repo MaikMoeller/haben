@@ -32,6 +32,11 @@ TEST_DATABASE_URL=postgres://haben:haben@localhost:5432/haben_test bun --bun vit
 Die Integrationstests in `apps/web/src/server` brauchen `TEST_DATABASE_URL`, sonst werden sie übersprungen.
 
 - **Datenbank je Worker:** Jeder Worker klont seine Datenbank neben der genannten einmal aus der migrierten Vorlage, leert sie zwischen Testdateien per `DELETE` und stellt Startzeilen der Migrationen sowie alle Sequenzen wieder her; ändert ein Test Schema, Defaults, Constraints, Trigger, Funktionen, Rollen, Schemata oder Datenbank-Parameter, klont der nächste Aufruf selbsttätig neu (`apps/web/src/server/test-db.ts`). Auch `leeren` löscht für bekannte Tabellen der Vorlage meist per `DELETE` statt `TRUNCATE`; mit `company` leert es auch den Kleinunternehmer-Verlauf und das Audit-Log.
+- **Aufräumen:** Am Ende löscht ein Lauf seine Datenbanken, auch wenn Tests fehlschlugen. Den Rest eines abgebrochenen Laufs löscht der nächste Lauf auf demselben Server.
+
+    Jede Testdatenbank trägt die Kennung ihres Laufs als Kommentar, und der Lauf hält bis zum Ende eine Advisory-Sperre darauf. Gelöscht wird nur, was eine Kennung trägt, deren Sperre niemand mehr hält: Parallele Läufe, die Datenbank aus `TEST_DATABASE_URL` und alles ohne Kennung bleiben stehen (`apps/web/src/server/test-db-lauf.ts`). Startest du einen zweiten Vitest-Lauf mit demselben Datenbanknamen, während der erste noch läuft, bricht der zweite mit einer Meldung ab. Für Playwright gilt das nicht: Ein zweiter Lauf leert zuerst die Datenbank aus `E2E_DATABASE_URL`, wenn er den Hauptserver startet, auch wenn der erste sie noch benutzt.
+
+    Willst du nach dem Lauf in die Datenbanken sehen, setz `HABEN_TEST_DB_BEHALTEN=1`. Diese Datenbanken bekommen keine Kennung, und du löschst sie selbst. Braucht ein Test eine eigene Datenbank, legt er sie mit `createTestDatabase` an, sonst bliebe sie stehen.
 - **Umgebung:** Vor jeder Testdatei ersetzt `apps/web/src/server/test-setup.ts` `DATABASE_URL` und den Belegordner durch Werte für Tests und setzt die übrigen Pflichtvariablen der App. Die Datenbank aus deiner `.env` oder dem Dev-Container erreicht so kein Test, auch wenn er Module mit Datenbankzugriff statisch importiert.
 
     Übergibt ein Test einem Skript eine eigene Umgebung (`env`) ohne `...process.env`, gehört `--no-env-file` dazu: Aus `apps/web` gestartet liest Bun die fehlenden Variablen sonst aus `apps/web/.env`.
@@ -92,6 +97,7 @@ Für Betreiber nicht gedacht, deshalb nicht in [Konfiguration](installation-konf
 | `ERIC_WORKER_PATH`, `HABEN_EINVOICE_DIR` | Pfad zum ERiC-Worker bzw. zu `packages/dokumente` (Typst-Vorlage, Schriften); im Image gesetzt |
 | `ELSTER_SIMULIERT_DAUER_MS` | ohne ERiC: so viele Millisekunden braucht jede Antwort des simulierten Clients, für Tests mit langsamem ERiC |
 | `PORT` | Port des App-Servers, im Image `3000` |
+| `HABEN_TEST_DB_BEHALTEN` | `1`: Die Datenbanken eines Laufs von Vitest oder Playwright bleiben danach stehen ([Tests mit Postgres](#tests-mit-postgres)) |
 | `HABEN_COMMIT` | Commit des Images aus dem gleichnamigen Build-Argument, `haben status` zeigt ihn |
 
 ## Tests mit echtem ERiC

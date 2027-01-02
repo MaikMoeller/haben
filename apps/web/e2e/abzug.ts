@@ -3,8 +3,7 @@ import { createHash } from "node:crypto";
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import type { BrowserContext } from "@playwright/test";
-import type postgres from "postgres";
-import { testClient } from "../src/server/test-db-client.ts";
+import { createTestDatabase } from "../src/server/test-db-lauf.ts";
 import { currentDay } from "./daten.ts";
 import { appDatabaseUrlFuer, type Durchlauf, databaseUrlFuer, specDatei } from "./durchlaeufe.ts";
 
@@ -46,37 +45,11 @@ function datenbank(durchlauf: Durchlauf) {
 /** Die Vorlage liegt neben der Datenbank: haben_belege_steuern_e2e → haben_belege_steuern_abzug_e2e, mit Stand haben_gmbh_abzug_buchhaltung_e2e */
 const vorlageFuer = (durchlauf: Durchlauf, stand: string) => datenbank(durchlauf).name.replace(/e2e$/i, stand ? `abzug_${stand}_e2e` : "abzug_e2e");
 
-const bezeichner = (name: string) => `"${name.replace(/"/g, '""')}"`;
-
-/** `quelle` als `kopie` anlegen. Der laufende Server baut getrennte Verbindungen neu auf, deshalb mehrere Versuche */
-async function kopieren(admin: postgres.Sql, quelle: string, kopie: string) {
-  await admin.unsafe(`drop database if exists ${bezeichner(kopie)} with (force)`);
-  for (let versuch = 1; ; versuch++) {
-    await admin`select pg_terminate_backend(pid) from pg_stat_activity where datname = ${quelle} and pid <> pg_backend_pid()`;
-    try {
-      await admin.unsafe(`create database ${bezeichner(kopie)} template ${bezeichner(quelle)}`);
-      return;
-    } catch (error) {
-      // 55006 object_in_use: eine Verbindung zur Quelle kam zwischen Trennen und Kopieren wieder, oder ein anderer
-      // Abschnitt kopiert gerade dieselbe Vorlage
-      if ((error as { code?: string }).code !== "55006" || versuch === 50) throw error;
-      await new Promise((weiter) => setTimeout(weiter, 100));
-    }
-  }
-}
-
-const verwaltung = (url: URL) => testClient(Object.assign(new URL(url), { pathname: "/postgres" }).toString(), { max: 1, onnotice: () => {} });
-
 /** Datenbank, Belege und die Sitzung aus `context` sichern, nach der Einrichtung des Durchlaufs oder als benannter `stand` */
 export async function abzugSichern(durchlauf: Durchlauf, context: BrowserContext, stand = ""): Promise<void> {
   const { url, name } = datenbank(durchlauf);
   const vorlage = vorlageFuer(durchlauf, stand);
-  const admin = verwaltung(url);
-  try {
-    await kopieren(admin, name, vorlage);
-  } finally {
-    await admin.end();
-  }
+  await createTestDatabase(url.toString(), vorlage, { template: name });
   const ziel = ordner(durchlauf, stand);
   rmSync(ziel, { recursive: true, force: true });
   mkdirSync(ziel, { recursive: true });
@@ -104,12 +77,7 @@ export async function abzugEinspielen(quelle: Durchlauf, ziel: Durchlauf = quell
   const { url, name } = datenbank(ziel);
   const vorlage = vorlageFuer(quelle, stand);
   const von = ordner(quelle, stand);
-  const admin = verwaltung(url);
-  try {
-    await kopieren(admin, vorlage, name);
-  } finally {
-    await admin.end();
-  }
+  await createTestDatabase(url.toString(), name, { template: vorlage });
   // Rechte auf die Datenbank selbst (CONNECT, TEMPORARY) übernimmt die Kopie nicht; die Migration setzt sie wie beim Start
   const migration = spawnSync("bun", ["run", "db:migrate"], {
     cwd: fileURLToPath(new URL("..", import.meta.url)),

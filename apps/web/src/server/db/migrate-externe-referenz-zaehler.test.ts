@@ -6,21 +6,14 @@ import { drizzle } from "drizzle-orm/postgres-js";
 import { migrate } from "drizzle-orm/postgres-js/migrator";
 import postgres from "postgres";
 import { describe, expect, it } from "vitest";
-import { testDatabaseUrl } from "../test-db.ts";
+import { recreateWorkerDatabase, testDatabaseUrl } from "../test-db.ts";
 import { kopiereMigrationen } from "./test-migrationen-kopie.ts";
 
 const migrations = fileURLToPath(new URL("../../../drizzle", import.meta.url));
 
 describe.skipIf(!testDatabaseUrl)("Zähler neben der externen Referenz (#1315, Postgres)", () => {
   it("vorhandene Rechnungen bekommen 0, ihre Siegel bleiben, und der eindeutige Index zählt den Zähler mit", async () => {
-    const name = decodeURIComponent(new URL(testDatabaseUrl!).pathname.slice(1));
-    const admin = postgres(process.env.TEST_DATABASE_URL!, { max: 1, onnotice: () => {} });
-    try {
-      await admin`drop database if exists ${admin(name)} with (force)`;
-      await admin`create database ${admin(name)}`;
-    } finally {
-      await admin.end();
-    }
+    await recreateWorkerDatabase();
     const journal = JSON.parse(readFileSync(join(migrations, "meta/_journal.json"), "utf8"));
     const vorher = mkdtempSync(join(tmpdir(), "haben-migration-externe-referenz-"));
     const sql = postgres(testDatabaseUrl!, { max: 1, onnotice: () => {} });

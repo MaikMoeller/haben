@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import postgres from "postgres";
 import { describe, expect, it } from "vitest";
-import { testDatabaseUrl } from "../test-db.ts";
+import { recreateWorkerDatabase, testDatabaseUrl } from "../test-db.ts";
 import { kopiereMigrationen } from "./test-migrationen-kopie.ts";
 
 const MIGRATIONS = fileURLToPath(new URL("../../../drizzle", import.meta.url));
@@ -18,11 +18,7 @@ const journal = (folder: string) => JSON.parse(readFileSync(join(folder, "meta",
  */
 describe.skipIf(!testDatabaseUrl)("Migration 0192 und 0275: Stichjahr auf einer bestehenden Instanz (Postgres)", () => {
   async function bis0191(): Promise<postgres.Sql> {
-    const name = decodeURIComponent(new URL(testDatabaseUrl!).pathname.slice(1));
-    const admin = postgres(process.env.TEST_DATABASE_URL!, { max: 1, onnotice: () => {} });
-    await admin`drop database if exists ${admin(name)} with (force)`;
-    await admin`create database ${admin(name)}`;
-    await admin.end();
+    await recreateWorkerDatabase();
     const previous = mkdtempSync(join(tmpdir(), "haben-migrationen-"));
     kopiereMigrationen(MIGRATIONS, previous);
     const full = journal(MIGRATIONS);

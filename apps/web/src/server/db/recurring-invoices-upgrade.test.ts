@@ -6,7 +6,7 @@ import { drizzle } from "drizzle-orm/postgres-js";
 import { migrate } from "drizzle-orm/postgres-js/migrator";
 import postgres from "postgres";
 import { describe, expect, it } from "vitest";
-import { testDatabaseUrl } from "../test-db.ts";
+import { recreateWorkerDatabase, testDatabaseUrl } from "../test-db.ts";
 
 const MIGRATIONS = fileURLToPath(new URL("../../../drizzle", import.meta.url));
 const TARGET = "0433_freie_rechnungsintervalle";
@@ -36,14 +36,7 @@ function migrationsBefore(dir: string) {
 
 describe.skipIf(!testDatabaseUrl)("Upgrade für freie Rechnungsintervalle (Postgres, #2515)", () => {
   it("erhält Altbestand, Audit und den separaten Constraint für Dauerbelege", async () => {
-    const name = new URL(testDatabaseUrl!).pathname.slice(1);
-    const admin = postgres(process.env.TEST_DATABASE_URL!, { max: 1, onnotice: () => {} });
-    try {
-      await admin`drop database if exists ${admin(name)} with (force)`;
-      await admin`create database ${admin(name)}`;
-    } finally {
-      await admin.end();
-    }
+    await recreateWorkerDatabase();
     const before = mkdtempSync(join(tmpdir(), "haben-migration-rechnungsintervalle-"));
     const sql = postgres(testDatabaseUrl!, { max: 1, onnotice: () => {} });
     try {

@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { testDatabaseUrl } from "../test-db.ts";
+import { recreateWorkerDatabase, testDatabaseUrl } from "../test-db.ts";
 
 const MIGRATIONS = fileURLToPath(new URL("../../../drizzle", import.meta.url));
 
@@ -19,11 +19,7 @@ describe.skipIf(!testDatabaseUrl)("Migration 0485: Namen der PrÃ¼fungen an EmpfÃ
   let previous: string | undefined;
 
   beforeAll(async () => {
-    const name = decodeURIComponent(new URL(testDatabaseUrl!).pathname.slice(1));
-    const admin = postgres(process.env.TEST_DATABASE_URL!, { max: 1, onnotice: () => {} });
-    await admin`drop database if exists ${admin(name)} with (force)`;
-    await admin`create database ${admin(name)}`;
-    await admin.end();
+    await recreateWorkerDatabase();
     // Der Migrator liest nur das Journal und die SQL-Dateien darin; die Snapshots (rund 190 MiB) bleiben, wo sie sind
     previous = mkdtempSync(join(tmpdir(), "haben-migrationen-"));
     const full = JSON.parse(readFileSync(join(MIGRATIONS, "meta", "_journal.json"), "utf8"));

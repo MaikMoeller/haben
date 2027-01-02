@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 import nodemailer from "nodemailer";
 import postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { testDatabaseUrl, workerDocumentsDir } from "../../test-db.ts";
+import { recreateWorkerDatabase, testDatabaseUrl, workerDocumentsDir } from "../../test-db.ts";
 import { kopiereMigrationen } from "../../db/test-migrationen-kopie.ts";
 
 const MIGRATIONS = fileURLToPath(new URL("../../../../drizzle", import.meta.url));
@@ -32,11 +32,7 @@ describe.skipIf(!testDatabaseUrl)("Abgebrochene Prüfung von Kette und Siegeln (
   };
 
   beforeAll(async () => {
-    const name = decodeURIComponent(new URL(testDatabaseUrl!).pathname.slice(1));
-    const admin = postgres(process.env.TEST_DATABASE_URL!, { max: 1, onnotice: () => {} });
-    await admin`drop database if exists ${admin(name)} with (force)`;
-    await admin`create database ${admin(name)}`;
-    await admin.end();
+    await recreateWorkerDatabase();
     const full = JSON.parse(readFileSync(join(MIGRATIONS, "meta", "_journal.json"), "utf8"));
     const ordner = mkdtempSync(join(tmpdir(), "haben-migrationen-"));
     kopiereMigrationen(MIGRATIONS, ordner);

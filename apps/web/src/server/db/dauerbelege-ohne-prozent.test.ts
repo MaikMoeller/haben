@@ -6,7 +6,7 @@ import { drizzle } from "drizzle-orm/postgres-js";
 import { migrate } from "drizzle-orm/postgres-js/migrator";
 import postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { setupTestDb, testDatabaseUrl } from "../test-db.ts";
+import { recreateWorkerDatabase, setupTestDb, testDatabaseUrl } from "../test-db.ts";
 import { kopiereMigrationen } from "./test-migrationen-kopie.ts";
 
 const TAG = "0458_dauerbelege_ohne_prozent";
@@ -61,11 +61,7 @@ describe.skipIf(!testDatabaseUrl)("Migration 0458 auf einem Bestand mit Dauerbel
   let bis: string;
 
   beforeAll(async () => {
-    const name = decodeURIComponent(new URL(testDatabaseUrl!).pathname.slice(1));
-    const admin = postgres(process.env.TEST_DATABASE_URL!, { max: 1, onnotice: () => {} });
-    await admin`drop database if exists ${admin(name)} with (force)`;
-    await admin`create database ${admin(name)}`;
-    await admin.end();
+    await recreateWorkerDatabase();
     vorher = mkdtempSync(join(tmpdir(), "haben-migrationen-"));
     kopiereMigrationen(MIGRATIONS, vorher);
     const journal = JSON.parse(readFileSync(join(MIGRATIONS, "meta", "_journal.json"), "utf8"));

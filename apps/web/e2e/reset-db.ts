@@ -1,5 +1,7 @@
 import type postgres from "postgres";
 import { testClient } from "../src/server/test-db-client.ts";
+import { createTestDatabase, isForeignDatabase } from "../src/server/test-db-lauf.ts";
+import { databaseName } from "../src/server/test-db-url.ts";
 
 /** Leert die E2E-Datenbank vor dem Lauf. Aus Sicherheitsgründen nur, wenn ihr Name auf „e2e“ endet. */
 async function resetDb() {
@@ -11,11 +13,12 @@ async function resetDb() {
   const admin = testClient(Object.assign(new URL(url), { pathname: "/postgres" }).toString(), { max: 1, onnotice: () => {} });
   try {
     if (process.env.E2E_APP_DATABASE_URL) await createTestLogin(admin, new URL(process.env.DATABASE_URL!), new URL(url));
-    const [exists] = await admin`select 1 from pg_database where datname = ${name}`;
-    if (!exists) await admin.unsafe(`create database "${name.replace(/"/g, '""')}"`);
   } finally {
     await admin.end();
   }
+  // Nur die von Hand angelegte Datenbank aus E2E_DATABASE_URL bleibt und wird geleert; alle anderen gehören dem Lauf, der sie am Ende löscht
+  const vonHand = name === databaseName(process.env.E2E_DATABASE_URL || url) && (await isForeignDatabase(url));
+  if (!vonHand) return createTestDatabase(url, name);
   const sql = testClient(url, { max: 1, onnotice: () => {} });
   try {
     await sql`drop schema if exists public cascade`;

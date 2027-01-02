@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { testDatabaseUrl } from "../test-db.ts";
+import { recreateWorkerDatabase, testDatabaseUrl } from "../test-db.ts";
 import { bestandJeArt } from "./test-siegel-bestand.ts";
 import { kopiereMigrationen } from "./test-migrationen-kopie.ts";
 
@@ -24,11 +24,7 @@ describe.skipIf(!testDatabaseUrl)("Migration 0480: Siegel über Dokumente, Besta
   let vorher: { befunde: Befund[]; siegel: { id: string; table_name: string; row_id: string; digest: string }[] };
 
   beforeAll(async () => {
-    const name = decodeURIComponent(new URL(testDatabaseUrl!).pathname.slice(1));
-    const admin = postgres(process.env.TEST_DATABASE_URL!, { max: 1, onnotice: () => {} });
-    await admin`drop database if exists ${admin(name)} with (force)`;
-    await admin`create database ${admin(name)}`;
-    await admin.end();
+    await recreateWorkerDatabase();
     const vorherFolder = mkdtempSync(join(tmpdir(), "haben-migrationen-"));
     kopiereMigrationen(MIGRATIONS, vorherFolder);
     const full = JSON.parse(readFileSync(join(MIGRATIONS, "meta", "_journal.json"), "utf8"));

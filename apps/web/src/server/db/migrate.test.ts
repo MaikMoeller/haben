@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import postgres from "postgres";
 import { describe, expect, it } from "vitest";
-import { testDatabaseUrl } from "../test-db.ts";
+import { recreateWorkerDatabase, testDatabaseUrl } from "../test-db.ts";
 import { kopiereMigrationen } from "./test-migrationen-kopie.ts";
 
 const MIGRATIONS = fileURLToPath(new URL("../../../drizzle", import.meta.url));
@@ -46,14 +46,7 @@ describe("Migrationsjournal", () => {
 describe.skipIf(!testDatabaseUrl)("Update einer bestehenden Installation (Postgres)", () => {
   it("wendet die neueste Migration auch auf eine Datenbank mit allen älteren an", async () => {
     // Die Datenbank dieses Workers wird leer neu angelegt, wie bei setupTestDb nur ohne Vorlage
-    const name = decodeURIComponent(new URL(testDatabaseUrl!).pathname.slice(1));
-    const admin = postgres(process.env.TEST_DATABASE_URL!, { max: 1, onnotice: () => {} });
-    try {
-      await admin`drop database if exists ${admin(name)} with (force)`;
-      await admin`create database ${admin(name)}`;
-    } finally {
-      await admin.end();
-    }
+    await recreateWorkerDatabase();
 
     // Stand der Vorversion: dieselben Migrationen ohne die letzte
     const previous = mkdtempSync(join(tmpdir(), "haben-migrationen-"));
@@ -74,14 +67,7 @@ describe.skipIf(!testDatabaseUrl)("Update einer bestehenden Installation (Postgr
     }
   }, 120_000);
   async function migrateWithExistingTokens(owners: string[]) {
-    const name = decodeURIComponent(new URL(testDatabaseUrl!).pathname.slice(1));
-    const admin = postgres(process.env.TEST_DATABASE_URL!, { max: 1, onnotice: () => {} });
-    try {
-      await admin`drop database if exists ${admin(name)} with (force)`;
-      await admin`create database ${admin(name)}`;
-    } finally {
-      await admin.end();
-    }
+    await recreateWorkerDatabase();
     const previous = mkdtempSync(join(tmpdir(), "haben-migrationen-"));
     kopiereMigrationen(MIGRATIONS, previous);
     const full = journal(MIGRATIONS);

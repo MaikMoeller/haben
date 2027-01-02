@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 import postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { problems, rolledBack, tamper } from "../modules/auswertungen/test-anhaengbar.ts";
-import { testDatabaseUrl } from "../test-db.ts";
+import { recreateWorkerDatabase, testDatabaseUrl } from "../test-db.ts";
 import { kopiereMigrationen } from "./test-migrationen-kopie.ts";
 
 const MIGRATIONS = fileURLToPath(new URL("../../../drizzle", import.meta.url));
@@ -58,11 +58,7 @@ describe.skipIf(!testDatabaseUrl)("Migration: JSON-Typ weggelassener jsonb-Spalt
 
   /** Frische Datenbank bis vor 0358, Abrufe mit Objekt, SQL NULL und JSON null, dann das Update bis vor 0451 */
   beforeAll(async () => {
-    const name = decodeURIComponent(new URL(testDatabaseUrl!).pathname.slice(1));
-    const admin = postgres(process.env.TEST_DATABASE_URL!, { max: 1, onnotice: () => {} });
-    await admin`drop database if exists ${admin(name)} with (force)`;
-    await admin`create database ${admin(name)}`;
-    await admin.end();
+    await recreateWorkerDatabase();
     sql = postgres(testDatabaseUrl!, { max: 1, onnotice: () => {} });
     await migrieren("_jsonb_typ_im_hash");
     vorher.objekt = await abruf(objekt);

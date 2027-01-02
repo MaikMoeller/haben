@@ -33,6 +33,7 @@ import {
   STRIPE_PORT,
   VIVID_PORT,
 } from "./e2e/durchlaeufe.ts";
+import { ensureRun } from "./src/server/test-db-lauf.ts";
 import { gruppiere, ladeLaufzeiten, projekteFuerTeil, rang } from "./e2e/zuschnitt.ts";
 
 /**
@@ -43,6 +44,8 @@ import { gruppiere, ladeLaufzeiten, projekteFuerTeil, rang } from "./e2e/zuschni
  * Lokal ohne heruntergeladene Browser: PLAYWRIGHT_CHROMIUM_EXECUTABLE auf ein vorhandenes Chromium setzen.
  */
 const baseURL = `http://localhost:${portFuer()}`;
+// Kennzeichnet die Datenbanken des Laufs; Server und Worker erben die Kennung (src/server/test-db-lauf.ts)
+ensureRun();
 const durchlaeufe = Object.keys(DURCHLAEUFE) as Durchlauf[];
 // Nur die Projekte und Server des CI-Teils aus E2E_TEIL (e2e/zuschnitt.ts); ohne Angabe alle
 const imTeil = projekteFuerTeil();
@@ -259,7 +262,7 @@ function gleichzeitig(server: ReturnType<typeof webServer>[]) {
   return [
     {
       ...erster,
-      command: "bun e2e/vorbereiten.ts && bun e2e/server-gleichzeitig.ts",
+      command: 'bun e2e/lauf.ts "bun e2e/vorbereiten.ts && bun e2e/server-gleichzeitig.ts"',
       // Das Zeitlimit gilt bis zur ersten Antwort, also auch für das Vorbereiten: ein lokaler Volllauf mit allen
       // Durchläufen brauchte dafür über 150 s
       timeout: erster.timeout + datenbanken.length * 5_000,
@@ -278,6 +281,7 @@ function gleichzeitig(server: ReturnType<typeof webServer>[]) {
 export default defineConfig({
   testDir: "e2e",
   testMatch: "**/*.spec.ts",
+  globalTeardown: "./e2e/aufraeumen.ts",
   // „ablauf“ läuft für sich nacheinander, die Gruppen von „mit-daten“ nach „grundbestand“ verteilt auf die Worker; die übrigen Durchläufe
   // mit eigenem Server und „ohne-daten“ von Anfang an daneben
   fullyParallel: true,

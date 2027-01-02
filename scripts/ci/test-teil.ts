@@ -9,6 +9,7 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
+import { startRun } from "../../apps/web/src/server/test-db-lauf.ts";
 
 export interface GewichteteDatei {
   pfad: string;
@@ -167,6 +168,8 @@ if (import.meta.main) {
     `Vitest-Teil ${teil}/${gesamt}: ${ohneIsolation.length + mitIsolation.length} von ${dateien.length} Dateien (${ohneIsolation.length} geteilt, ${mitIsolation.length} isoliert)`,
   );
   const ordner = mkdtempSync(join(tmpdir(), "vitest-bericht-"));
+  // Beide Aufrufe von Vitest teilen sich Vorlage und Worker-Datenbanken: Sie gehören diesem Lauf, der sie am Ende löscht
+  const endRun = process.env.TEST_DATABASE_URL ? await startRun(process.env.TEST_DATABASE_URL) : undefined;
   try {
     const vorlagePfad = join(ordner, "vorlage.json");
     const berichte = process.env.GITHUB_ACTIONS ? [join(ordner, "geteilt.json"), join(ordner, "isoliert.json")] : [];
@@ -178,6 +181,7 @@ if (import.meta.main) {
     }
     process.exitCode = s1 || s2;
   } finally {
+    await endRun?.();
     rmSync(ordner, { recursive: true, force: true });
   }
 }

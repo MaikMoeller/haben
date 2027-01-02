@@ -4,6 +4,7 @@ import type postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { testClient } from "../test-db-client.ts";
 import { setupTestDb, testDatabaseUrl } from "../test-db.ts";
+import { createTestDatabase } from "../test-db-lauf.ts";
 
 // `bun run dev:daten` auf einer Datenbank mit Konto, etwa der eigenen Dev-Datenbank auf älterem Stand: bleibt unberührt
 describe.skipIf(!testDatabaseUrl)("bun run dev:daten auf einer Datenbank mit Konto (Postgres)", () => {
@@ -46,8 +47,7 @@ describe.skipIf(!testDatabaseUrl)("bun run dev:daten auf einer leeren Datenbank 
     admin = testClient(testDatabaseUrl!);
     leer = new URL(testDatabaseUrl!);
     leer.pathname = `${leer.pathname}_leer`;
-    await admin`drop database if exists ${admin(leer.pathname.slice(1))} with (force)`;
-    await admin`create database ${admin(leer.pathname.slice(1))}`;
+    await createTestDatabase(testDatabaseUrl!, leer.pathname.slice(1));
   }, 60_000);
 
   afterAll(async () => {

@@ -7,7 +7,7 @@ import { drizzle } from "drizzle-orm/postgres-js";
 import { migrate } from "drizzle-orm/postgres-js/migrator";
 import postgres from "postgres";
 import { describe, expect, it } from "vitest";
-import { testDatabaseUrl } from "../test-db.ts";
+import { recreateWorkerDatabase, testDatabaseUrl } from "../test-db.ts";
 import { kopiereMigrationen } from "./test-migrationen-kopie.ts";
 
 const MIGRATIONS = fileURLToPath(new URL("../../../drizzle", import.meta.url));
@@ -134,14 +134,7 @@ describe.skipIf(!testDatabaseUrl)("Migration der Ausgangszuordnung und unveränd
   ] as const)(
     "erhält Originale, Zahlungen, Siegel und Audit und versiegelt neue Steuerdetails (%s/%s)",
     async (kontenrahmen, versteuerung) => {
-      const name = decodeURIComponent(new URL(testDatabaseUrl!).pathname.slice(1));
-      const admin = postgres(process.env.TEST_DATABASE_URL!, { max: 1, onnotice: () => {} });
-      try {
-        await admin`drop database if exists ${admin(name)} with (force)`;
-        await admin`create database ${admin(name)}`;
-      } finally {
-        await admin.end();
-      }
+      await recreateWorkerDatabase();
       const previous = mkdtempSync(join(tmpdir(), "haben-migration-outgoing-tax-"));
       kopiereMigrationen(MIGRATIONS, previous);
       const full = JSON.parse(readFileSync(join(MIGRATIONS, "meta/_journal.json"), "utf8")) as {

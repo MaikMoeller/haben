@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { testDatabaseUrl } from "../test-db.ts";
+import { recreateWorkerDatabase, testDatabaseUrl } from "../test-db.ts";
 import { kopiereMigrationen } from "./test-migrationen-kopie.ts";
 
 const MIGRATIONS = fileURLToPath(new URL("../../../drizzle", import.meta.url));
@@ -28,11 +28,7 @@ describe.skipIf(!testDatabaseUrl)("Migrationen 0490 und 0491: Wirtschaftsjahr (P
   const ANLAGE = { ende: "00000000-0000-4000-8000-0000000000a1", anfang: "00000000-0000-4000-8000-0000000000a2" };
 
   beforeAll(async () => {
-    const name = decodeURIComponent(new URL(testDatabaseUrl!).pathname.slice(1));
-    const admin = postgres(process.env.TEST_DATABASE_URL!, { max: 1, onnotice: () => {} });
-    await admin`drop database if exists ${admin(name)} with (force)`;
-    await admin`create database ${admin(name)}`;
-    await admin.end();
+    await recreateWorkerDatabase();
     const full = JSON.parse(readFileSync(join(MIGRATIONS, "meta", "_journal.json"), "utf8"));
     const idx = full.entries.findIndex((e: { tag: string }) => e.tag === "0490_wirtschaftsjahr_beginn");
     const ersteMigrationen = (anzahl: number) => {

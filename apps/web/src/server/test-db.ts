@@ -4,15 +4,18 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type postgres from "postgres";
 import { testClient } from "./test-db-client.ts";
+import { createTestDatabase, currentRun, ownsDatabase, startRun } from "./test-db-lauf.ts";
 import { captureVorlage, parseFastLeeren, readVorlageStand, tryFastReset, VORLAGE_DATEI } from "./test-db-vorlage.ts";
-import { databaseName, setTestEnv, testDatabaseUrl, withDatabase, workerDocumentsPath } from "./test-umgebung.ts";
+import { databaseName, withDatabase } from "./test-db-url.ts";
+import { setTestEnv, testDatabaseUrl, workerDocumentsPath } from "./test-umgebung.ts";
 
 export { testDatabaseUrl };
 
 /*
  * Integrationstests laufen nur mit TEST_DATABASE_URL. Die Datenbank dort dient nur als Einstieg: Daneben legen die
  * Tests <name>_vorlage (einmal je Lauf migriert, `setup` als globalSetup) und je Vitest-Worker <name>_<Nummer> an,
- * damit die Testdateien parallel laufen. Alle werden dabei gelöscht und neu angelegt.
+ * damit die Testdateien parallel laufen. Alle werden dabei gelöscht und neu angelegt und am Ende des Laufs gelöscht
+ * (test-db-lauf.ts).
  *
  * Zwischen Testdateien auf demselben Worker leert `setupTestDb` die Worker-Datenbank per DELETE, stellt die Startzeilen
  * der Migrationen und alle Sequenzen wieder her, statt 700+ Mal DROP/CREATE DATABASE samt globalem Checkpoint
@@ -100,28 +103,19 @@ export async function migrateTestDb(url: string): Promise<void> {
   }
 }
 
-/** Legt `database` neu an, als Kopie von `template` (ohne Vorlage leer); bestehende Verbindungen dorthin werden getrennt */
-async function recreateDatabase(url: string, database: string, template?: string): Promise<void> {
-  const admin = testClient(url);
-  try {
-    await admin`drop database if exists ${admin(database)} with (force)`;
-    // Ab PostgreSQL 15 (Strategie WAL_LOG) kopiert das eine kleine Vorlage in rund 0,1 s; Migrationen bräuchten 0,6 s
-    if (template) await admin`create database ${admin(database)} template ${admin(template)}`;
-    else await admin`create database ${admin(database)}`;
-  } finally {
-    await admin.end();
-  }
-}
+/** Legt die Datenbank dieses Workers leer neu an, für Tests, die den Bestand vor einer Migration selbst aufbauen */
+export const recreateWorkerDatabase = (): Promise<void> => createTestDatabase(baseUrl!, databaseName(testDatabaseUrl!));
 
 /** Setzt die Umgebung und bringt die Datenbank des Workers auf den Stand der Vorlage. */
 export async function setupTestDb(options: SetupTestDbOptions = {}): Promise<postgres.Sql> {
   setTestEnv();
   workerDocumentsDir();
   process.env.HABEN_TEST_STUB_PDF = options.echtePdf ? "" : "1";
-  const vorlage = options.freshDb ? null : readVorlageStand();
+  // Eine Datenbank aus einem anderen Lauf klont er neu: Sonst löschte dieser sie nicht, oder ein dritter mitten im Test
+  const vorlage = options.freshDb || !(await ownsDatabase(testDatabaseUrl!)) ? null : readVorlageStand();
   let sql = vorlage ? await tryFastReset(testDatabaseUrl!, vorlage) : null;
   if (!sql) {
-    await recreateDatabase(baseUrl!, databaseName(testDatabaseUrl!), templateName(baseUrl!));
+    await createTestDatabase(baseUrl!, databaseName(testDatabaseUrl!), { template: templateName(baseUrl!) });
     sql = testClient(testDatabaseUrl!);
   }
   // Drizzle stellt den Client beim Einbinden um (Datum und Zeit als Text, JSON unverändert schreiben);
@@ -284,31 +278,39 @@ export async function auditNachtragen(tx: postgres.TransactionSql): Promise<void
 /**
  * globalSetup von Vitest: legt den Temp-Ordner des Laufs an und lenkt TMPDIR, TMP und TEMP dorthin (die Worker erben das),
  * dann migriert es mit TEST_DATABASE_URL einmal je Lauf die Vorlage und speichert ihren Zustand für schnelles Leeren.
- * Die zurückgegebene Funktion löscht den Temp-Ordner am Ende des Laufs.
+ * Die zurückgegebene Funktion löscht am Ende des Laufs seine Datenbanken und den Temp-Ordner.
  */
-export async function setup(): Promise<() => void> {
+export async function setup(): Promise<() => Promise<void>> {
   const { root, remove } = createRunDir();
   const restore = redirectTempDirs(root);
   // Vitest ruft im Watch-Modus nach einer Änderung der Konfiguration erst teardown, dann wieder setup im selben Prozess
-  const teardown = () => {
-    restore();
-    remove();
+  let endRun: (() => Promise<void>) | undefined;
+  const teardown = async () => {
+    try {
+      await endRun?.();
+    } finally {
+      restore();
+      remove();
+    }
   };
   if (!baseUrl) return teardown;
+  const vorgefertigt = process.env.HABEN_TEST_VORLAGE_JSON;
+  // Ohne äußeren Lauf (test-teil.ts) weiß niemand, wer die Vorlage zu einer übergebenen vorlage.json noch braucht: Sie bleibt
+  const vorlageBleibt = vorgefertigt && !currentRun();
   try {
-    const vorgefertigt = process.env.HABEN_TEST_VORLAGE_JSON;
+    endRun = await startRun(baseUrl);
     if (vorgefertigt && existsSync(vorgefertigt)) {
       copyFileSync(vorgefertigt, join(root, VORLAGE_DATEI));
       return teardown;
     }
     const template = templateName(baseUrl);
-    await recreateDatabase(baseUrl, template);
+    await createTestDatabase(baseUrl, template, vorlageBleibt ? { run: null } : {});
     const vorlageUrl = withDatabase(baseUrl, template);
     await migrateTestDb(vorlageUrl);
     await captureVorlage(vorlageUrl, root);
     if (vorgefertigt) copyFileSync(join(root, VORLAGE_DATEI), vorgefertigt);
   } catch (error) {
-    teardown();
+    await teardown();
     throw error;
   }
   return teardown;

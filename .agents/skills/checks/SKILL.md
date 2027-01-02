@@ -32,7 +32,7 @@ export TEST_DATABASE_URL=postgres://haben:haben@localhost:5630/haben_ag<k>_test
 export E2E_DATABASE_URL=postgres://haben:haben@localhost:5630/haben_ag<k>_e2e E2E_PORT=4100
 ```
 
-`E2E_PORT` belegt bis zu 137 Ports darüber (`apps/web/e2e/durchlaeufe.ts`); parallele Agenten nehmen 4100, 4300, 4500 und so weiter. Die SSO-Specs (`playwright.sso-only.config.ts`) haben feste Ports: davon nur ein Lauf gleichzeitig. Am Ende nur die eigenen Datenbanken löschen:
+`E2E_PORT` belegt bis zu 137 Ports darüber (`apps/web/e2e/durchlaeufe.ts`); parallele Agenten nehmen 4100, 4300, 4500 und so weiter. Die SSO-Specs (`playwright.sso-only.config.ts`) haben feste Ports: davon nur ein Lauf gleichzeitig. Vitest und Playwright löschen am Ende, was sie angelegt haben. Selbst löschst du am Ende die Datenbank aus `createdb` und was mit `HABEN_TEST_DB_BEHALTEN=1` oder von Hand entstand, nur die eigenen:
 
 ```sh
 docker exec haben-test-db-1 psql -U haben -d postgres -Atc "select format('drop database %I with (force);', datname) from pg_database where datname like 'haben\_ag<k>\_%'" | docker exec -i haben-test-db-1 psql -U haben -d postgres -q

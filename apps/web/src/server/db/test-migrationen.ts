@@ -7,7 +7,7 @@ import { getTableConfig, PgTable } from "drizzle-orm/pg-core";
 import { drizzle } from "drizzle-orm/postgres-js";
 import { migrate } from "drizzle-orm/postgres-js/migrator";
 import postgres from "postgres";
-import { testDatabaseUrl } from "../test-db.ts";
+import { recreateWorkerDatabase, testDatabaseUrl } from "../test-db.ts";
 import * as schema from "./schema.ts";
 
 const MIGRATIONS = fileURLToPath(new URL("../../../drizzle", import.meta.url));
@@ -15,14 +15,7 @@ const MIGRATIONS = fileURLToPath(new URL("../../../drizzle", import.meta.url));
 /** Leere Datenbank dieses Workers, damit der Test den Bestand vor einem Update selbst anlegen kann. */
 export async function migrationsDb() {
   if (!testDatabaseUrl) throw new Error("TEST_DATABASE_URL fehlt");
-  const name = decodeURIComponent(new URL(testDatabaseUrl).pathname.slice(1));
-  const admin = postgres(process.env.TEST_DATABASE_URL!, { max: 1, onnotice: () => {} });
-  try {
-    await admin`drop database if exists ${admin(name)} with (force)`;
-    await admin`create database ${admin(name)}`;
-  } finally {
-    await admin.end();
-  }
+  await recreateWorkerDatabase();
   return postgres(testDatabaseUrl, { max: 1, onnotice: () => {} });
 }
 

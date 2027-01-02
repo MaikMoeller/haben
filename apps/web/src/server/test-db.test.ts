@@ -265,7 +265,7 @@ describe.skipIf(!testDatabaseUrl)("Worker-Datenbank wiederverwenden (Postgres)",
     writeFileSync(vorgefertigt, inhalt);
     const vorher = process.env.HABEN_TEST_VORLAGE_JSON;
     process.env.HABEN_TEST_VORLAGE_JSON = vorgefertigt;
-    let teardown: (() => void) | undefined;
+    let teardown: (() => Promise<void>) | undefined;
     try {
       const start = Date.now();
       teardown = await setup();
@@ -273,7 +273,7 @@ describe.skipIf(!testDatabaseUrl)("Worker-Datenbank wiederverwenden (Postgres)",
       expect(Date.now() - start).toBeLessThan(2000);
       expect(readFileSync(join(tmpdir(), VORLAGE_DATEI), "utf8")).toBe(inhalt);
     } finally {
-      teardown?.();
+      await teardown?.();
       if (vorher === undefined) delete process.env.HABEN_TEST_VORLAGE_JSON;
       else process.env.HABEN_TEST_VORLAGE_JSON = vorher;
     }

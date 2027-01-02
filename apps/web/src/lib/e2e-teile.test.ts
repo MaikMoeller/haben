@@ -330,7 +330,7 @@ describe("Webserver aus playwright.config.ts", () => {
     vi.resetModules();
     const { default: config } = await import("../../playwright.config.ts");
     const [erster, ...weitere] = [config.webServer ?? []].flat();
-    expect(erster?.command).toBe("bun e2e/vorbereiten.ts && bun e2e/server-gleichzeitig.ts");
+    expect(erster?.command).toBe('bun e2e/lauf.ts "bun e2e/vorbereiten.ts && bun e2e/server-gleichzeitig.ts"');
     expect(erster?.reuseExistingServer).toBe(false);
     const alle = [erster, ...weitere];
     const datenbanken = JSON.parse(erster?.env?.E2E_VORBEREITEN ?? "[]") as { DATABASE_URL: string }[];

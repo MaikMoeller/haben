@@ -6,7 +6,7 @@ import { drizzle } from "drizzle-orm/postgres-js";
 import { migrate } from "drizzle-orm/postgres-js/migrator";
 import postgres from "postgres";
 import { describe, expect, it } from "vitest";
-import { testDatabaseUrl } from "../test-db.ts";
+import { recreateWorkerDatabase, testDatabaseUrl } from "../test-db.ts";
 import { kopiereMigrationen } from "./test-migrationen-kopie.ts";
 
 const MIGRATIONS = fileURLToPath(new URL("../../../drizzle", import.meta.url));
@@ -42,14 +42,7 @@ async function snapshot(sql: postgres.Sql) {
 
 describe.skipIf(!testDatabaseUrl)("Migration der Satzanteile ohne Änderung des Altbestands (Postgres)", () => {
   it("erhält beide alten Booleanfälle, Journal, Originalhash, Audit und Siegel; neue Satzanteile sind gesperrt", async () => {
-    const name = decodeURIComponent(new URL(testDatabaseUrl!).pathname.slice(1));
-    const admin = postgres(process.env.TEST_DATABASE_URL!, { max: 1, onnotice: () => {} });
-    try {
-      await admin`drop database if exists ${admin(name)} with (force)`;
-      await admin`create database ${admin(name)}`;
-    } finally {
-      await admin.end();
-    }
+    await recreateWorkerDatabase();
     const previous = mkdtempSync(join(tmpdir(), "haben-0259-upgrade-"));
     kopiereMigrationen(MIGRATIONS, previous);
     const journal = JSON.parse(readFileSync(join(MIGRATIONS, "meta/_journal.json"), "utf8")) as { entries: { idx: number; tag: string }[] };

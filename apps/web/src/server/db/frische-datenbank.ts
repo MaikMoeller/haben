@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import postgres from "postgres";
+import { createTestDatabase, startRun } from "../test-db-lauf.ts";
 
 // Die URL dient nur zum Anlegen und Löschen. Keine Verbindung zur Anwendungsdatenbank übernehmen.
 export async function frischeDatenbank<T>(pruefen: (sql: postgres.Sql) => Promise<T>): Promise<T> {
@@ -9,9 +10,10 @@ export async function frischeDatenbank<T>(pruefen: (sql: postgres.Sql) => Promis
   const url = new URL(basis);
   url.pathname = `/${name}`;
   const optionen = { max: 1, onnotice: () => {} };
+  const endRun = await startRun(basis);
   const admin = postgres(basis, optionen);
   try {
-    await admin`create database ${admin(name)}`;
+    await createTestDatabase(basis, name);
     try {
       const sql = postgres(url.toString(), { ...optionen, database: name });
       try {
@@ -26,5 +28,6 @@ export async function frischeDatenbank<T>(pruefen: (sql: postgres.Sql) => Promis
     }
   } finally {
     await admin.end();
+    await endRun();
   }
 }

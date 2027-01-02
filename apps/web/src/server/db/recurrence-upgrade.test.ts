@@ -6,7 +6,7 @@ import { drizzle } from "drizzle-orm/postgres-js";
 import { migrate } from "drizzle-orm/postgres-js/migrator";
 import postgres from "postgres";
 import { describe, expect, it } from "vitest";
-import { testDatabaseUrl } from "../test-db.ts";
+import { recreateWorkerDatabase, testDatabaseUrl } from "../test-db.ts";
 import { kopiereMigrationen } from "./test-migrationen-kopie.ts";
 
 const MIGRATIONS = fileURLToPath(new URL("../../../drizzle", import.meta.url));
@@ -25,14 +25,7 @@ function migrationsUntil(tag: string, inclusive: boolean): string {
 
 describe.skipIf(!testDatabaseUrl)("Migration 0315: Intervall als Dauer nach ISO 8601 (Postgres, #1691)", () => {
   it("rechnet bestehende Vorlagen von Monaten um und lässt nur bekannte Intervalle zu", async () => {
-    const name = decodeURIComponent(new URL(testDatabaseUrl!).pathname.slice(1));
-    const admin = postgres(process.env.TEST_DATABASE_URL!, { max: 1, onnotice: () => {} });
-    try {
-      await admin`drop database if exists ${admin(name)} with (force)`;
-      await admin`create database ${admin(name)}`;
-    } finally {
-      await admin.end();
-    }
+    await recreateWorkerDatabase();
     const before = migrationsUntil("0315_wiederkehrend_wochen", false);
     const until = migrationsUntil("0315_wiederkehrend_wochen", true);
     const sql = postgres(testDatabaseUrl!, { max: 1, onnotice: () => {} });

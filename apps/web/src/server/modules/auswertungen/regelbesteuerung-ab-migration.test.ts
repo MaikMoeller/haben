@@ -6,7 +6,7 @@ import { drizzle } from "drizzle-orm/postgres-js";
 import { migrate } from "drizzle-orm/postgres-js/migrator";
 import postgres from "postgres";
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { setupTestDb, testDatabaseUrl } from "../../test-db.ts";
+import { recreateWorkerDatabase, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
 import * as schema from "../../db/schema.ts";
 import { kopiereMigrationen } from "../../db/test-migrationen-kopie.ts";
 
@@ -33,14 +33,7 @@ describe.skipIf(!testDatabaseUrl)("Regelbesteuerung ab aus dem bisherigen Protok
     writeFileSync(journal, JSON.stringify({ ...full, entries: full.entries.slice(0, idx) }));
   }, 30_000);
   beforeEach(async () => {
-    const name = decodeURIComponent(new URL(testDatabaseUrl!).pathname.slice(1));
-    const admin = postgres(process.env.TEST_DATABASE_URL!, { max: 1, onnotice: () => {} });
-    try {
-      await admin`drop database if exists ${admin(name)} with (force)`;
-      await admin`create database ${admin(name)}`;
-    } finally {
-      await admin.end();
-    }
+    await recreateWorkerDatabase();
     sql = postgres(testDatabaseUrl!, { max: 1, onnotice: () => {} });
     await migrate(drizzle(sql), { migrationsFolder: previous });
   }, 90_000);

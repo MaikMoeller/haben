@@ -6,6 +6,7 @@ import { testLogos } from "../firmenportal/src/test-logos.ts";
 import { appDatabaseUrlFuer } from "./e2e/durchlaeufe.ts";
 import { BASE as baseURL, ISSUER as issuer, PORTAL, PORTAL_ANSTEHEND, ZWEITE } from "./e2e/sso-helfer.ts";
 import { ssoTestTls } from "./e2e/sso-tls.ts";
+import { ensureRun } from "./src/server/test-db-lauf.ts";
 
 /**
  * Erfundene Logos verschiedener Größen für das Firmenportal (#1036). Nicht in test-results/: Das leert Playwright erst
@@ -18,6 +19,8 @@ for (const logo of testLogos()) writeFileSync(join(PORTAL_LOGOS, logo.datei), lo
 /** Getrennter Durchlauf: keine vorhandene Entwicklungsinstanz oder Datenbank wird verwendet. */
 const database = process.env.E2E_DATABASE_URL;
 if (!database || !new URL(database).pathname.endsWith("e2e")) throw new Error("Für SSO-E2E eine eigene E2E_DATABASE_URL mit Namen auf e2e setzen.");
+// Kennzeichnet die Datenbanken des Laufs (src/server/test-db-lauf.ts)
+ensureRun();
 const production = !!process.env.E2E_SERVER_COMMAND;
 const tls = production ? ssoTestTls() : undefined;
 const tlsEnv: Record<string, string> = tls ? { SSO_E2E_TLS_CERT: tls.cert, SSO_E2E_TLS_KEY: tls.key, NODE_EXTRA_CA_CERTS: tls.cert } : {};
@@ -49,6 +52,7 @@ const haben = {
 const zweiteDatenbank = (url: string) => url.replace(/e2e(\?.*)?$/i, "zwei_e2e$1");
 export default defineConfig({
   testDir: "e2e",
+  globalTeardown: "./e2e/aufraeumen.ts",
   workers: 1,
   // sso-only zuerst, es braucht eine frische Instanz. Playwright ordnet Dateien sonst nach dem Namen, und
   // „sso-firmenportal“ stünde vor „sso-only“; die Abhängigkeiten halten die Reihenfolge unabhängig davon.
@@ -83,7 +87,7 @@ export default defineConfig({
     },
     {
       // Produktionslauf: TLS-Reverse-Proxy und lokaler TLS-Testanbieter; kein HTTP-Schalter im Betriebscode.
-      command: "bun e2e/reset-db.ts && bun run db:migrate && bun e2e/start-server.ts",
+      command: 'bun e2e/lauf.ts "bun e2e/reset-db.ts && bun run db:migrate && bun e2e/start-server.ts"',
       url: `${baseURL}/login`,
       ignoreHTTPSErrors: production,
       timeout: 180_000,
@@ -107,7 +111,7 @@ export default defineConfig({
     ...(production
       ? [
           {
-            command: "bun e2e/reset-db.ts && bun run db:migrate && bun e2e/start-server.ts",
+            command: 'bun e2e/lauf.ts "bun e2e/reset-db.ts && bun run db:migrate && bun e2e/start-server.ts"',
             url: `${ZWEITE}/login`,
             ignoreHTTPSErrors: true,
             timeout: 180_000,

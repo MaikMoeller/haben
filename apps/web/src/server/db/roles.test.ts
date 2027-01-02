@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 import postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { setupTestDb, testDatabaseUrl } from "../test-db.ts";
+import { createTestDatabase } from "../test-db-lauf.ts";
 import { readAppVersion } from "./app-version.ts";
 import { readDatabaseAccess } from "./roles.ts";
 
@@ -98,7 +99,7 @@ describe.skipIf(!testDatabaseUrl)("Migration und echte App-Anmeldung (Postgres, 
     admin = await setupTestDb();
     await admin`create role ${admin(appRole)} login password 'rollen-test-619' nosuperuser nocreatedb nocreaterole`;
     await admin`create role ${admin(externalOwner)} login password 'rollen-test-619' nosuperuser nocreatedb nocreaterole`;
-    await admin`create database ${admin(externalDb)} owner ${admin(externalOwner)}`;
+    await createTestDatabase(testDatabaseUrl!, externalDb, { owner: externalOwner });
     appUrl = loginUrl(appRole);
     app = postgres(appUrl, { max: 1, onnotice: () => {} });
   }, 30_000);

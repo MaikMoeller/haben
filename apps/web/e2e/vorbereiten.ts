@@ -1,5 +1,6 @@
 import { spawn } from "node:child_process";
 import { testClient } from "../src/server/test-db-client.ts";
+import { createTestDatabase } from "../src/server/test-db-lauf.ts";
 
 /**
  * Setzt die Datenbanken aller Server eines E2E-Laufs zurück und migriert sie (reset-db.ts, db:migrate).
@@ -63,18 +64,7 @@ async function klonen(vorlage: Datenbank, vorlageName: string, ziele: readonly {
   try {
     for (const { name: zielName } of ziele) {
       if (zielName === vorlageName) continue;
-      await admin`drop database if exists ${admin(zielName)} with (force)`;
-      for (let versuch = 1; ; versuch++) {
-        await admin`select pg_terminate_backend(pid) from pg_stat_activity where datname = ${vorlageName} and pid <> pg_backend_pid()`;
-        try {
-          await admin`create database ${admin(zielName)} template ${admin(vorlageName)}`;
-          break;
-        } catch (error) {
-          // 55006 object_in_use: noch auslaufende oder fremde Verbindung auf der Vorlagen-DB (analog e2e/abzug.ts)
-          if ((error as { code?: string }).code !== "55006" || versuch === 50) throw error;
-          await new Promise((weiter) => setTimeout(weiter, 100));
-        }
-      }
+      await createTestDatabase(adminUrl, zielName, { template: vorlageName });
       // CREATE DATABASE … TEMPLATE übernimmt Objekte und Schema-/Tabellenrechte, aber keine Rechte auf Datenbankebene
       // (REVOKE TEMPORARY / GRANT CONNECT aus grantApplicationAccess in src/server/db/roles.ts).
       if (appRole && appRole !== migRole) {
