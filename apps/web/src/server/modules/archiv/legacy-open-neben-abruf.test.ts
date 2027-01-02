@@ -2,7 +2,7 @@ import { setTimeout as warte } from "node:timers/promises";
 import type postgres from "postgres";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { setupTestDb, testDatabaseUrl } from "../../test-db.ts";
-import { fetchFn, id, KEY, listItem, open, PAID, paid, sales, state } from "./test-lexware-konto.ts";
+import { fetchFn, id, KEY, kontoLeeren, listItem, open, PAID, paid, sales, state } from "./test-lexware-konto.ts";
 
 /** Übernahme eines offenen Postens neben einem laufenden Abruf (#4516): Sperrreihenfolge und Prüfung des Stands. Alle Daten erfunden. */
 describe.skipIf(!testDatabaseUrl)("Offene Posten: Übernahme neben einem Abruf (Postgres)", () => {
@@ -29,8 +29,7 @@ describe.skipIf(!testDatabaseUrl)("Offene Posten: Übernahme neben einem Abruf (
     importId = row!.id;
   }, 60_000);
   beforeEach(() => {
-    state.contacts = [];
-    state.list = [];
+    kontoLeeren();
   });
   afterAll(async () => {
     await sql?.end();

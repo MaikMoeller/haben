@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import type postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { setupTestDb, testDatabaseUrl } from "../../test-db.ts";
-import { fetchFn, id, json, KEY, listItem, type Obj, open, PAID, paid, sales, state, webEntry, webItem, webZip } from "./test-lexware-konto.ts";
+import { fetchFn, id, json, KEY, kontoLeeren, listItem, type Obj, open, PAID, paid, sales, state, webEntry, webItem, webZip } from "./test-lexware-konto.ts";
 
 // Zusammenspiel Serienvorlagen (#4518) mit Nachziehen (#4516), Kontaktdaten (#4517) und Wiederholung (#4520), über startImport
 const T = JSON.parse(readFileSync(new URL("../../../../../../packages/import/test-fixtures/lexoffice/recurring-template.json", import.meta.url), "utf8"));
@@ -45,6 +45,7 @@ describe.skipIf(!testDatabaseUrl)("Serienvorlagen im ganzen Lauf (Postgres)", { 
   const anzahl = async () => (await sql`select count(*)::int as n from recurring_invoices`)[0]!.n;
 
   beforeAll(async () => {
+    kontoLeeren();
     sql = await setupTestDb();
     lex = await import("./lexoffice.ts");
     const pkg = await import("@haben/import");

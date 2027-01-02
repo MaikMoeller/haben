@@ -2,7 +2,24 @@ import { readFileSync } from "node:fs";
 import type postgres from "postgres";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { setupTestDb, testDatabaseUrl } from "../../test-db.ts";
-import { fetchFn, id, KEY, listItem, type Obj, open, paid, PAID, PDF, purchase, sales, state, webEntry, webItem, webZip } from "./test-lexware-konto.ts";
+import {
+  fetchFn,
+  id,
+  KEY,
+  kontoLeeren,
+  listItem,
+  type Obj,
+  open,
+  paid,
+  PAID,
+  PDF,
+  purchase,
+  sales,
+  state,
+  webEntry,
+  webItem,
+  webZip,
+} from "./test-lexware-konto.ts";
 
 /** Randfälle zum weiteren Lauf aus Lexware Office (#4516): gleichzeitige Übernahme, Schlussrechnung, Wechsel zwischen API und Sicherung */
 describe.skipIf(!testDatabaseUrl)("Lexware Office: weiterer Lauf, Randfälle (#4516, Postgres)", () => {
@@ -30,9 +47,7 @@ describe.skipIf(!testDatabaseUrl)("Lexware Office: weiterer Lauf, Randfälle (#4
     await lex.saveApiKey("test-user", KEY);
   }, 60_000);
   beforeEach(() => {
-    state.contacts = [];
-    state.list = [];
-    state.calls = [];
+    kontoLeeren();
   });
   afterAll(async () => {
     await sql?.end();

@@ -1,7 +1,25 @@
 import type postgres from "postgres";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { setupTestDb, testDatabaseUrl } from "../../test-db.ts";
-import { fetchFn, id, json, KEY, listItem, type Obj, open, paid, PAID, PDF, purchase, sales, state, webEntry, webItem, webZip } from "./test-lexware-konto.ts";
+import {
+  fetchFn,
+  id,
+  json,
+  KEY,
+  kontoLeeren,
+  listItem,
+  type Obj,
+  open,
+  paid,
+  PAID,
+  PDF,
+  purchase,
+  sales,
+  state,
+  webEntry,
+  webItem,
+  webZip,
+} from "./test-lexware-konto.ts";
 
 /** Weiterer Lauf des Umzugs aus Lexware Office (#4516): Zahlungsstand und bisher ungeprüfte Belege, über Public API und Sicherung */
 describe.skipIf(!testDatabaseUrl)("Lexware Office: weiterer Lauf zieht nach (#4516, Postgres)", () => {
@@ -40,9 +58,7 @@ describe.skipIf(!testDatabaseUrl)("Lexware Office: weiterer Lauf zieht nach (#45
     await lex.saveApiKey("test-user", KEY);
   }, 60_000);
   beforeEach(() => {
-    state.contacts = [];
-    state.list = [];
-    state.calls = [];
+    kontoLeeren();
   });
   afterAll(async () => {
     await sql?.end();
