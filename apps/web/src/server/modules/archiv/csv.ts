@@ -11,7 +11,7 @@ export function csvField(value: CsvValue): string {
   if (value === null || value === undefined) return "";
   const raw = typeof value === "boolean" ? (value ? "ja" : "nein") : String(value);
   // Text, den Tabellenprogramme als Formel lesen würden, entschärfen; negative Beträge bleiben Zahlen
-  const text = typeof value === "string" && /^[=+@\t\r]|^-(?!\d+(,\d+)?$)/.test(raw) ? `'${raw}` : raw;
+  const text = typeof value === "string" && /^[=+@\t\r\n]|^-(?!\d+(,\d+)?$)/.test(raw) ? `'${raw}` : raw;
   return /[;"\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }
 
