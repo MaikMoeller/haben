@@ -11,8 +11,12 @@
 /* Neben dem Vorschaubild reichen hier die festen Spalten nicht: zusammenrücken wie am Tablet in styles.css */
 @media (min-width: 761px) and (max-width: 1180px) {
   .card:has(.vorschau-knopf) .document-cols { grid-template-columns: 84px minmax(0, 1.1fr) minmax(0, 1fr) 88px 116px; }
-  .card:has(.vorschau-knopf) .invoice-cols { grid-template-columns: 84px minmax(0, 1fr) 76px 84px 108px; column-gap: 8px; }
-  .card:has(.vorschau-knopf) :is(.document-cols, .invoice-cols) > * { min-width: 0; overflow-wrap: anywhere; }
+  .card:has(.vorschau-knopf) .document-cols > * { min-width: 0; overflow-wrap: anywhere; }
+  /* Die schmalen festen Spalten der Verkaufsliste gelten nur, solange sie einzeilig steht (#4704) */
+  @media (max-width: 860px), (min-width: 1074px) {
+    .card:has(.vorschau-knopf) .invoice-cols { grid-template-columns: 84px minmax(0, 1fr) 76px 84px 108px; column-gap: 8px; }
+    .card:has(.vorschau-knopf) .invoice-cols > * { min-width: 0; overflow-wrap: anywhere; }
+  }
 }
 .dokument-fenster { display: grid; grid-template-columns: minmax(0, 3fr) minmax(240px, 2fr); gap: 16px; align-items: start; }
 .dokument-angaben { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 12px; margin: 0; }

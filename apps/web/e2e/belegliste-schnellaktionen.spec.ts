@@ -4,7 +4,7 @@ import { axeVerstoesse, bestaetigen, editorMenue, kundeWaehlen } from "./einrich
 import { HANDY, LAPTOP } from "./kopfzeile.ts";
 import { bezeichnungFeld } from "./positionen.ts";
 import { geteilt, teilenNachstellen } from "./teilen.ts";
-import { abgearbeitet, gehe } from "./warten.ts";
+import { abgearbeitet, bilder, gehe } from "./warten.ts";
 
 /** Schnellaktionen (Herunterladen, Drucken, ⋯-Menü) in den Beleglisten (#3468) */
 
@@ -245,6 +245,69 @@ test("Lieferscheine: festgeschriebener mit PDF-Knöpfen, Entwurf ohne PDF-Knöpf
       expect(ueberlauf, `${pfad} (${mode})`).toBe(false);
     }
   }
+});
+
+test("Verkaufslisten: Der Kunde bleibt von 861 bis 1100 px lesbar, mit und ohne Seitenleiste (#4704)", async ({ page }) => {
+  const navigation = page.getByRole("navigation", { name: "Hauptnavigation" });
+  const schmal: string[] = [];
+  const umbruch: string[] = [];
+  const ueberstand: string[] = [];
+  for (const eingeklappt of [false, true]) {
+    for (const pfad of ["/rechnungen", "/angebote", "/auftragsbestaetigungen", "/lieferscheine"]) {
+      await page.setViewportSize({ width: 1100, height: 800 });
+      await gehe(page, pfad);
+      if (eingeklappt && (await page.locator("html").getAttribute("data-nav")) !== "collapsed") {
+        await navigation.getByRole("button", { name: "Seitenleiste einklappen" }).click();
+      }
+      await expect(page.locator('html[data-nav="collapsed"]')).toHaveCount(eingeklappt ? 1 : 0);
+      await expect(page.locator("a.table-row.invoice-cols").first()).toBeVisible();
+      // Bis 1073 px zweizeilig, ab 1074 px einzeilig
+      for (const width of [861, 900, 960, 1024, 1073, 1074, 1100]) {
+        await page.setViewportSize({ width, height: 800 });
+        await bilder(page);
+        const stand = `${pfad} bei ${width}px, Seitenleiste ${eingeklappt ? "zu" : "offen"}`;
+        const { breite, geteilt, ragen } = await page.locator("a.table-row.invoice-cols").evaluateAll((zeilen) => {
+          const kunden = zeilen.map((zeile) => zeile.children[1]!);
+          // Ein Wort auf zwei Zeilen hat Rechtecke auf verschiedener Höhe
+          const geteilteWoerter = (zelle: Element) => {
+            const gefunden: string[] = [];
+            const texte = document.createTreeWalker(zelle, NodeFilter.SHOW_TEXT);
+            while (texte.nextNode()) {
+              const text = texte.currentNode as Text;
+              for (const wort of text.data.matchAll(/[^\s-]+/g)) {
+                const bereich = document.createRange();
+                bereich.setStart(text, wort.index);
+                bereich.setEnd(text, wort.index + wort[0].length);
+                if (new Set([...bereich.getClientRects()].map((r) => Math.round(r.top))).size > 1) gefunden.push(wort[0]);
+              }
+            }
+            return gefunden;
+          };
+          // Auch die Zellen und die Knöpfe am Zeilenende: Eine zu breite ragt aus der Karte, ohne dass die Zeile breiter wird.
+          // Zweizeilig ist die Datumsspalte ausgeblendet und hat keine Lage
+          const ausserhalb = (teil: Element) => {
+            if (teil.getClientRects().length === 0) return false;
+            const karte = teil.closest(".card")!.getBoundingClientRect();
+            const lage = teil.getBoundingClientRect();
+            return lage.left < karte.left - 0.5 || lage.right > karte.right + 0.5;
+          };
+          return {
+            breite: Math.round(Math.min(...kunden.map((zelle) => zelle.getBoundingClientRect().width))),
+            geteilt: kunden.flatMap(geteilteWoerter),
+            ragen: zeilen
+              .flatMap((zeile) => [zeile, ...zeile.children, ...(zeile.closest(".doc-wrap")?.querySelectorAll(".zeilen-aktionen") ?? [])])
+              .filter(ausserhalb).length,
+          };
+        });
+        if (breite < 100) schmal.push(`${stand}: ${breite}px`);
+        if (geteilt.length > 0) umbruch.push(`${stand}: ${geteilt.join(", ")}`);
+        if (ragen > 0) ueberstand.push(`${stand}: ${ragen}`);
+      }
+    }
+  }
+  expect.soft(schmal, "Kundenspalte mindestens 100 px breit").toEqual([]);
+  expect.soft(umbruch, "Kein Umbruch mitten im Wort").toEqual([]);
+  expect.soft(ueberstand, "Nichts ragt seitlich aus der Karte").toEqual([]);
 });
 
 const zeileMit = (page: Page, text: string | RegExp) => page.locator(".doc-wrap:has(> .zeilen-aktionen)").filter({ hasText: text }).first();
