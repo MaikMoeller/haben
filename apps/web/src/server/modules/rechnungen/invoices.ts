@@ -1,6 +1,7 @@
 import { invoiceListStatus, invoiceOpen, legacyReferencedInvoiceId, type InvoiceListStatus, kontaktMitEmpfaenger } from "@haben/core";
 import { and, asc, desc, eq, lte, sql, type SQL } from "drizzle-orm";
 import { db, schema, type Db, type Tx } from "../../db/index.ts";
+import { withdrawnIds } from "../../db/invoice-withdrawn.ts";
 import { rechnungSuchbetraege } from "../../db/suchbetraege.ts";
 import { invoiceDocumentTotals } from "./invoice-taxes.ts";
 import { paperCancellationIds } from "./advance-payment-group.ts";
@@ -150,6 +151,8 @@ export const invoiceListFields = {
   // Markenprofil (#245): festgeschrieben im Aussteller, im Entwurf die Spalte; wie profilDesBelegs (beleg-markenprofil.ts)
   markenprofil: sql<string | null>`coalesce(${schema.invoices.seller} -> 'profil' ->> 'id', ${schema.invoices.letterheadProfileId}::text)`,
   cancelled: sql<boolean>`${schema.invoices.id} in (${cancelledIds})`,
+  /** Übernahme aus dem Fremdsystem zurückgenommen (#3969); `cancelled` gilt dann auch */
+  withdrawn: sql<boolean>`${schema.invoices.id} in (${withdrawnIds})`,
   // Für die Auskunft unter dem Status: welches Storno die Rechnung aufhebt, welche Rechnung Storno oder Korrektur betrifft
   cancelledBy: sql<
     string | null

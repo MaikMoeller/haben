@@ -34,6 +34,7 @@ import { rechargesOfInvoice } from "../modules/weiterberechnung/index.ts";
 import { rechnungenAuswahl } from "../../lib/rechnungsliste.ts";
 import { siehtPruefhinweise, siehtRechnung } from "../../lib/rollen.ts";
 import { editorContext, kontaktFuerRolle } from "../modules/stammdaten/index.ts";
+import { uebernahmeStand } from "./uebernahme-stand.ts";
 import { authMiddleware, readMiddleware, verkaufMiddleware, verkaufLesenMiddleware } from "../middleware.ts";
 import {
   cancelInvoice,
@@ -232,6 +233,8 @@ export const getInvoiceDetail = createServerFn({ method: "GET" })
       /** Weitergabe an das Dokumentenarchiv (Einstellungen › Export) */
       ablage: result.invoice.status === "final" ? await deliveryForInvoice(result.invoice) : null,
       overdue: listed?.listStatus === "ueberfaellig",
+      /** Übernahme aus dem Fremdsystem zurücknehmen (#3969); null bei eigenen Rechnungen und ohne das Recht dazu */
+      uebernahme: await uebernahmeStand(result.invoice, context.user.role),
       // Buchung der Rechnung im Journal (#1855); Zahlungen führen über ihren Umsatz dorthin
       buchungen: (await buchungenZu(["invoice"], [data])).get(data) ?? [],
       fromQuote: await quoteOfInvoice(data, result.invoice.quoteId),
@@ -247,6 +250,7 @@ export const getInvoiceDetail = createServerFn({ method: "GET" })
             open: listed.open,
             settledOn: listed.settledOn,
             cancelledBy: listed.cancelledBy,
+            withdrawn: listed.withdrawn,
             aufgehobenDurch: listed.aufgehobenDurch,
             correctsNumber: listed.correctsNumber,
             raten: listed.raten,

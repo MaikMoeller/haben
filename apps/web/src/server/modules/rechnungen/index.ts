@@ -347,6 +347,7 @@ export { looksLikePdf, type NachDemBuchen } from "./fremdsystem.ts";
 export { leseFremdeERechnung, nummerGleich, nummerVergeben, zeichenProblem, zeichenVerhindern } from "./fremdrechnung-zeichen.ts";
 export { korrekturVorStartKonflikt } from "./fremdkorrektur-konflikt.ts";
 export { foreignInvoiceAngabenSchema, type ForeignInvoiceAngaben } from "./fremdrechnung-angaben.ts";
+export { neuUebernommen, ruecknahmeProblem, ruecknahmeVon, withdrawForeignInvoice } from "./fremdrechnung-ruecknahme.ts";
 export { eindeutigeFremdrechnung } from "./fremdrechnung-eindeutig-datei.ts";
 export { layoutMuster, type LayoutMuster } from "./layout-muster.ts";
 export { foreignDeliveryCheck, type ForeignDeliveryKind } from "./fremdrechnung-einlieferung.ts";

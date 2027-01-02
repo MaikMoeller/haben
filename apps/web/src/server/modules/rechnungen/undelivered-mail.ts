@@ -2,6 +2,7 @@ import { and, eq, inArray, isNull, ne, notExists, or, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { withActor } from "../../db/actor.ts";
 import { db, schema } from "../../db/index.ts";
+import { invoiceNotWithdrawn } from "../../db/invoice-withdrawn.ts";
 import { documentOf, type MailDocument } from "./scheduled-mail.ts";
 
 /*
@@ -61,6 +62,7 @@ const isOpen = () =>
         .from(storno)
         .where(and(eq(storno.correctsId, mailLog.invoiceId), eq(storno.kind, "storno"), eq(storno.status, "final"))),
     ),
+    invoiceNotWithdrawn(mailLog.invoiceId),
     notExists(
       db
         .select({ id: later.id })

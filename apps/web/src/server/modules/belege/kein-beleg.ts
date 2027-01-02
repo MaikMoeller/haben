@@ -40,7 +40,8 @@ export async function belegErkennung(id: string): Promise<{ keinBeleg: boolean; 
     })
     .from(schema.documents)
     .where(eq(schema.documents.id, id));
-  if (!zeile) return { keinBeleg: false, gutschrift: false, rechnungId: null, rechnungStorniert: false, rechnungDocumentType: null };
+  if (!zeile)
+    return { keinBeleg: false, gutschrift: false, rechnungId: null, rechnungStorniert: false, rechnungZurueckgenommen: false, rechnungDocumentType: null };
   return { keinBeleg: zeile.keinBeleg, gutschrift: zeile.gutschrift, ...(await rechnungZurDatei(zeile.sha256)) };
 }
 

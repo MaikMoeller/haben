@@ -1,6 +1,7 @@
 import { formatExchangeRate } from "@haben/core";
-import { and, asc, eq, gte, inArray, lte } from "drizzle-orm";
+import { and, asc, eq, gte, inArray, lte, sql } from "drizzle-orm";
 import { db, schema } from "../../db/index.ts";
+import { withdrawnIds } from "../../db/invoice-withdrawn.ts";
 import { loadFile } from "../../storage.ts";
 import { csv, type CsvValue, iso, money } from "./csv.ts";
 import { safeName, uniquePath } from "./export-paths.ts";
@@ -114,6 +115,7 @@ async function invoicesOfYear(year: number) {
       correctsId: schema.invoices.correctsId,
       variant: schema.invoices.variant,
       documentType: schema.invoices.documentType,
+      withdrawn: sql<boolean>`${schema.invoices.id} in (${withdrawnIds})`,
     })
     .from(schema.invoices)
     .where(and(eq(schema.invoices.status, "final"), gte(schema.invoices.issueDate, yearStart(year)), lte(schema.invoices.issueDate, yearEnd(year))))
@@ -129,7 +131,7 @@ function invoiceRow(
 ): CsvValue[] {
   return [
     invoice.number,
-    KIND_LABELS[invoice.documentType ?? invoice.variant ?? invoice.kind] ?? invoice.kind,
+    `${KIND_LABELS[invoice.documentType ?? invoice.variant ?? invoice.kind] ?? invoice.kind}${invoice.withdrawn ? " (Übernahme zurückgenommen)" : ""}`,
     invoice.issueDate,
     invoice.dueDate,
     invoice.serviceFrom,

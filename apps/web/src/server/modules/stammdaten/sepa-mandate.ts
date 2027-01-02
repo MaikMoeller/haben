@@ -3,6 +3,7 @@ import { and, asc, desc, eq, inArray, lte, max, type SQL, sql } from "drizzle-or
 import { z } from "zod";
 import { withActor } from "../../db/actor.ts";
 import { db, schema, type Db, type Tx } from "../../db/index.ts";
+import { invoiceNotWithdrawn } from "../../db/invoice-withdrawn.ts";
 import { isUniqueViolation, UserError } from "../../errors.ts";
 import { attachmentFileProblem, storeAttachmentFile, type AttachmentFile } from "../../pdf-anhang.ts";
 
@@ -244,6 +245,7 @@ async function lastInvoicedCollections(ids: string[], today: string, q: Db | Tx)
         eq(i.status, "final"),
         eq(i.paymentMethod, "lastschrift"),
         lte(i.dueDate, today),
+        invoiceNotWithdrawn(i.id),
         sql`not exists (select 1 from invoices s where s.corrects_id = ${i.id} and s.kind = 'storno' and s.status = 'final')`,
       ),
     )

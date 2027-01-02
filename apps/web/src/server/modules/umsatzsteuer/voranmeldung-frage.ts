@@ -62,7 +62,7 @@ async function neueNachLeistung(tx: Tx): Promise<NeuNachLeistung> {
 const aendertKennzahl = ({ kz50: _, steuerfrei: __, ...gemeldet }: JournalKennzahlen) => Object.values(gemeldet).some((betrag) => betrag !== 0);
 
 /** Abgegebene Voranmeldungen, deren Kennzahlen die Buchungen dieser Transaktion ändern */
-async function betroffeneVoranmeldungen(tx: Tx): Promise<BetroffeneVoranmeldung[]> {
+export async function betroffeneVoranmeldungen(tx: Tx): Promise<BetroffeneVoranmeldung[]> {
   const r = schema.vatReturns;
   const abgegeben = await tx.selectDistinct({ year: r.year, month: r.month }).from(r).where(eq(r.status, "sent")).orderBy(r.year, r.month);
   if (abgegeben.length === 0) return [];

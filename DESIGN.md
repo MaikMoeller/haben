@@ -101,7 +101,7 @@ Die Knopfarten (#30, `styles.css`):
 | --- | --- |
 | `btn btn-primary` | Eine Hauptaktion je Karte bzw. Kopf. An der festgeschriebenen Rechnung nur der nächste Schritt (`naechsterSchritt`, [Festgeschriebene Rechnung](docs/rechnungen-liste.md#festgeschriebene-rechnung)). |
 | `btn` | Alle übrigen Aktionen. |
-| `btn btn-danger` | Löschen, Entfernen, Stornieren, Widerrufen, Abo beenden, Ausschalten. |
+| `btn btn-danger` | Löschen, Entfernen, Stornieren, „Übernahme zurücknehmen“ (#3969), Widerrufen, Abo beenden, Ausschalten. |
 | `btn btn-destructive` | Bestätigung von Unumkehrbarem im `ConfirmDialog` (`danger`): voll in Rot. |
 | `btn btn-ghost` | Nebenaktion in einer Werkzeugleiste, etwa Blättern oder Vergrößern und Ausblenden der Vorschau, als Nebenlink im Seitenkopf (Voranmeldung und „Anpassen“ auf der Übersicht) oder „Zurücksetzen“ links in der Knopfzeile eines Fensters: ohne Rahmen, Fläche erst beim Überfahren. Nie für die Hauptaktion. |
 | `btn-icon` | Quadratischer Knopf nur mit Symbol aus `Icon`, mit `aria-label`; ist das Symbol nicht selbsterklärend, zeigt `ButtonTip` im Knopf seinen Namen beim Überfahren und mit Fokus, kein `title`; zusammen mit `btn-ghost` (so groß wie `--control-height`) oder `btn-sm`. Neutral; nur wer etwas entfernt, etwa eine Zeile im Formular, trägt dazu `btn-danger`: roter Mülleimer (`trash`), ohne Rahmen; das Kreuz (`close`) schließt nur, etwa einen Dialog oder ein Blatt. Die Aufteilung im Bankabgleich zeigt beim Entfernen noch das Kreuz und zieht nach (#1975). |
@@ -357,7 +357,7 @@ Den Zustand eines Objekts (Rechnung, Angebot, Beleg, Umsatz, Bankverbindung, Fri
 | `ok` | Erledigt, gültig, angenommen | Bezahlt, Gebucht, Aktiv, Gesendet, OK |
 | `info` | Läuft oder ist zur Hälfte da, auch was ohne dein Zutun gleich weitergeht; dazu eine Fassung, an deren Stelle eine neuere getreten ist | Teilbezahlt, Wird ausgelesen, Wartend, Vorschlag, Hinweis, Ersetzt |
 | `warn` | Etwas fehlt oder ist abgelaufen | Überfällig, Beleg fehlt, Zu prüfen, Abgelaufen, Prüfen |
-| `danger` | Aufgehoben oder fehlgeschlagen | Storniert, Abgelehnt, Fehler, Fehlgeschlagen |
+| `danger` | Aufgehoben oder fehlgeschlagen | Storniert, Zurückgenommen, Abgelehnt, Fehler, Fehlgeschlagen |
 
 **Ausnahme BWA „Zum Plan“:** Hier bewertet der Ton die Abweichung für das Ergebnis (`ok` = besser, `warn` = schlechter). Die Auskunft „Ergebnis besser“ beziehungsweise „Ergebnis schlechter“ steht vollständig unter dem Richtungswort und darf in schmalen Web-Spalten auf zwei Detailzeilen umbrechen; im PDF steht sie in einer zweiten Zeile. Sie trägt diese Information auch ohne Farbe; „Im Plan“ bleibt `neutral` ohne Auskunft.
 
@@ -481,7 +481,7 @@ Geht es um Geld oder das Finanzamt, nennt `facts` über den Folgen, was bestäti
 
 Am Handy ist der Dialog ein Blatt von unten mit der Aktion über „Abbrechen“. Das ist eine gewollte Ausnahme von der Reihenfolge der Knöpfe: „Abbrechen“ liegt unten im Daumenbereich, damit man Löschen oder Festschreiben nicht aus Versehen trifft. Die Knöpfe stehen dafür per `column-reverse` umgedreht, im Markup kommt „Abbrechen“ zuerst. Weil der Fokus beim Öffnen dort liegt, schadet die abweichende Tab-Folge nicht. An Griff oder Titel nach unten gewischt, schließt es wie „Abbrechen“. Fokus beim Öffnen auf „Abbrechen“, danach zurück auf den Auslöser; Esc führt nichts aus. Öffnet sich eine Rückfrage erst mit der Antwort des Servers und hat ihr Auslöser den Fokus verloren, weil er so lange gesperrt war (0 %, Umsatzgrenze oder EU-Schwelle nach „Festschreiben“, Pakete eines Layouts, Briefpapier nur als Bild, „Alle eindeutigen übernehmen“), bekommt sie ihn als `fokusDanach`, sonst landet der Fokus am Seitenanfang (#4135).
 
-Rot (`danger`) sind Löschen, Stornieren, Entfernen, Widerrufen, Trennen, endgültiges Beenden, Abschließen und das Verwerfen ungespeicherter Änderungen („Ohne Speichern verlassen“ in den Editoren, im Kontaktformular und am Beleg, dort beim Belegwechsel „Ohne Speichern wechseln“), grün der erwartete nächste Schritt wie Festschreiben, Buchen und Senden. Ein Beenden, das nichts entfernt, bleibt neutral und fragt trotzdem nach, etwa beim Dauerbeleg: Es entstehen keine Belege mehr, die angelegten bleiben, fortsetzen lässt sich die Vorlage danach wieder. Der Eintrag im ⋯ hat dann keine Farbe, der Knopf im Dialog ist grün (`btn-primary`). Der Dialog schließt vor der Aktion; das Ergebnis meldet die Seite. Tastenkürzel der Seite fragen `isDialogOpen()`.
+Rot (`danger`) sind Löschen, Stornieren, die Übernahme einer Rechnung zurücknehmen (#3969), Entfernen, Widerrufen, Trennen, endgültiges Beenden, Abschließen und das Verwerfen ungespeicherter Änderungen („Ohne Speichern verlassen“ in den Editoren, im Kontaktformular und am Beleg, dort beim Belegwechsel „Ohne Speichern wechseln“), grün der erwartete nächste Schritt wie Festschreiben, Buchen und Senden. Ein Beenden, das nichts entfernt, bleibt neutral und fragt trotzdem nach, etwa beim Dauerbeleg: Es entstehen keine Belege mehr, die angelegten bleiben, fortsetzen lässt sich die Vorlage danach wieder. Der Eintrag im ⋯ hat dann keine Farbe, der Knopf im Dialog ist grün (`btn-primary`). Der Dialog schließt vor der Aktion; das Ergebnis meldet die Seite. Tastenkürzel der Seite fragen `isDialogOpen()`.
 
 ### Auswahl im Dialog
 

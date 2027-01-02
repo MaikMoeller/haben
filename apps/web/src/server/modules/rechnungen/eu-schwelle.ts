@@ -19,6 +19,7 @@ import { and, eq, gte, inArray, isNull, lte, sql } from "drizzle-orm";
 import type { EuSchwelleBestaetigung } from "../../../lib/festschreib-bestaetigung.ts";
 import { land } from "../../../lib/land.ts";
 import { db, schema, type Db, type Tx } from "../../db/index.ts";
+import { invoiceNotWithdrawn } from "../../db/invoice-withdrawn.ts";
 import { InvoiceError } from "./invoice-error.ts";
 import type { Invoice } from "./invoices.ts";
 import { kleinunternehmerAmLeistungstag } from "./kleinunternehmer-leistung.ts";
@@ -69,6 +70,7 @@ export async function euSchwellenStand(jahr: number, q: Db | Tx = db): Promise<E
       and(
         eq(i.status, "final"),
         eq(i.kind, "rechnung"),
+        invoiceNotWithdrawn(i.id),
         // Eine Gutschrift stellt nur ein Unternehmen oder eine juristische Person aus (§ 14 Abs. 2 Satz 5 UStG)
         isNull(i.documentType),
         inArray(i.taxTreatment, [...BEHANDLUNGEN]),

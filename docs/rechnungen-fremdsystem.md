@@ -133,6 +133,32 @@ Kommt die Datei erst nach der Übernahme als Beleg herein, bleibt er offen: Leg 
 
 Die [Schnellsuche](suche.md#was-sie-findet) und die Rechnungsliste finden auch Text im Original-PDF. Für bereits übernommene Rechnungen liest Haben den Text nach dem Update schrittweise im Hintergrund aus.
 
+## Falsch übernommen
+
+Hast du beim Übernehmen etwas falsch eingetragen, etwa den falschen Kunden, nimmst du die Übernahme zurück und übernimmst dieselbe Datei neu. Der Kunde bekommt davon nichts mit: Seine Rechnung bleibt, wie sie ist.
+
+> [!WARNING]
+> Ist die Rechnung selbst falsch oder das Geschäft nicht zustande gekommen, brauchst du ein [Storno oder eine Korrektur](rechnungen-korrigieren.md#storno-und-rechnungskorrektur).
+
+1. Auf der Seite der Rechnung unter **Korrigieren** **Übernahme zurücknehmen** wählen (nur der Inhaber) und mit **Zurücknehmen** bestätigen, auf Wunsch mit Grund.
+2. Die Datei auf der Seite **Rechnungen** neu übernehmen: Kam sie über **Zu übernehmen**, wartet sie dort wieder, sonst lädst du sie noch einmal hoch.
+
+Haben hebt die Buchungen der Rechnung am Tag der ursprünglichen Buchung auf, ohne Stornorechnung. Ihre Nummer ist danach für eine neue Übernahme aus dem Fremdsystem frei, nicht für eine eigene Rechnung und nicht für den [Umzug](#übernommene-rechnungen-aus-dem-umzug). Lag sie [über deinem Zähler](#nummer), zählt Haben danach trotzdem von ihr weiter. Die zurückgenommene Rechnung bleibt mit Original und Grund in der Liste, Status **Zurückgenommen**, und zählt in keiner Auswertung mehr. Haben verschickt sie auch nicht mehr per E-Mail.
+
+### Was schon abgegeben oder verschickt ist
+
+Der Dialog nennt, was die Rücknahme berührt; gesperrt ist sie deshalb nicht.
+
+- **Voranmeldung:** War nur der Kunde falsch, stimmt sie nach der neuen Übernahme wieder. Waren Beträge, Datum oder Steuerfall falsch, prüfe sie erst nach der neuen Übernahme, denn dazwischen fehlt die Rechnung ganz. War das Datum falsch, prüfe auch den Zeitraum des richtigen Datums. Hast du zu wenig Steuer gemeldet, gib dann unverzüglich eine [berichtigte Anmeldung](umsatzsteuer-abgeben.md#berichtigte-anmeldung) ab ([§ 153 AO](https://www.gesetze-im-internet.de/ao_1977/__153.html)); war es zu viel, kannst du sie berichtigen. Ändern sich nur andere Kennzahlen, prüfe, [ob du berichtigen musst](umsatzsteuer-abgeben.md#buchen-in-einen-abgegebenen-zeitraum).
+- **Zusammenfassende Meldung:** Steht der Kunde darin und waren er, der Betrag oder der Steuerfall falsch, [berichtige sie](umsatzsteuer-zm.md#berichtigung) innerhalb eines Monats, nachdem du den Fehler erkannt hast ([§ 18a Abs. 10 UStG](https://www.gesetze-im-internet.de/ustg_1980/__18a.html)); bis dahin erinnert die zurückgenommene Rechnung daran.
+- **Mahnung:** Sag dem Empfänger Bescheid, falls sie an den falschen Kunden ging.
+
+### Wann es nicht geht
+
+- **Erst aufheben:** eine zugeordnete Zahlung, eine Verrechnung, eine Ausbuchung oder eine Ratenzahlung.
+- **Nicht mehr möglich:** nach einem Storno, einer Korrektur oder einer Ersatzrechnung, in einer Lastschriftdatei und in einem abgeschlossenen Jahr.
+- **Gar nicht:** für ein übernommenes Storno oder eine übernommene Korrektur und für offene Posten aus dem [Umzug](#übernommene-rechnungen-aus-dem-umzug); dort [stornierst oder korrigierst](rechnungen-korrigieren.md) du die Rechnung.
+
 ## Steuer und Prüfungen
 
 Es gelten dieselben Prüfungen wie beim Festschreiben, bei Kleinunternehmern auch die Umsatzgrenze. Zur Schwelle für [Privatkunden in anderen EU-Ländern](rechnungen-eu-privatkunden.md) fragt Haben dabei nicht nach; die Übersicht meldet sie danach.
@@ -151,7 +177,7 @@ Eine eingebettete E-Rechnung muss zu deinen Angaben passen.
 | Fremdwährung, Anzahlungsrechnung (ohne E-Rechnung musst du sie selbst erkennen), Betrag 0 € oder Steuersätze außer 19 %, 7 % und 0 % | von Hand im Editor erfassen |
 | Margenbesteuerung (§ 25 UStG), Dreiecksgeschäft, § 13b außer Bauleistung, steuerpflichtige und steuerfreie Positionen auf einer Rechnung | von Hand im Editor erfassen |
 | Steuer lässt sich nicht centgenau aus Netto je Satz nachbilden | Beträge wie auf der Rechnung prüfen; sonst von Hand erfassen |
-| Nummer gibt es schon, eigene oder fremde, oder sie enthält Steuerzeichen oder [nicht druckbare Zeichen](#zeichen-die-haben-nicht-drucken-kann) | Nummer im Fremdsystem ändern |
+| Nummer gibt es schon, eigene oder fremde, oder sie enthält Steuerzeichen oder [nicht druckbare Zeichen](#zeichen-die-haben-nicht-drucken-kann) | Nummer im Fremdsystem ändern; die Nummer einer [falsch übernommenen](#falsch-übernommen) wird mit der Rücknahme für eine neue Übernahme frei |
 | Zahlungsziel über 365 Tage oder Datei über 20 MB | Angaben bzw. Datei anpassen |
 | Mit Sphären keine KOST1 mit Sphäre | unter **Kostenstellen** wählen, vorher bei Bedarf anlegen |
 

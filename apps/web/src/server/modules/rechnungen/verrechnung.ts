@@ -1,9 +1,10 @@
 import { randomUUID } from "node:crypto";
 import { belegartWorte, formatEuro, type Kontenrahmen, type PostingLine, inCents } from "@haben/core";
-import { and, asc, eq, inArray, isNull } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
 import { withActor } from "../../db/actor.ts";
 import { db, schema, type Db, type Tx } from "../../db/index.ts";
+import { cancelledIds } from "./cancelled-invoices.ts";
 import { UserError } from "../../errors.ts";
 import { today } from "../../today.ts";
 import { openBooks, post, reverseLinesIn } from "../buchhaltung/index.ts";
@@ -118,7 +119,7 @@ export async function settleInvoices(actor: string, input: InvoiceSettlementInpu
     const storni = await tx
       .select({ id: schema.invoices.id })
       .from(schema.invoices)
-      .where(and(eq(schema.invoices.kind, "storno"), eq(schema.invoices.status, "final"), inArray(schema.invoices.correctsId, [ziel.id, korrektur.id])));
+      .where(and(inArray(schema.invoices.id, [ziel.id, korrektur.id]), sql`${schema.invoices.id} in (${cancelledIds})`));
     if (storni.length > 0) throw new InvoiceSettlementError("Eine der beiden Rechnungen ist storniert; sie lässt sich nicht verrechnen.");
     const { wort, betrag: belegbetrag } = belegartWorte(ziel.documentType);
     const restZiel = await offenerRest(ziel.id, tx);

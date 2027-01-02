@@ -1,6 +1,7 @@
 import { and, desc, eq, isNotNull, ne, or } from "drizzle-orm";
 import { documentNotCancelled } from "../../db/document-cancelled.ts";
 import { db, schema, type Tx } from "../../db/index.ts";
+import { invoiceNotWithdrawn } from "../../db/invoice-withdrawn.ts";
 import { originalSha256 } from "../../db/invoice-original.ts";
 import { type ForeignArt, meldungMarkieren, type NachDemBuchen } from "../rechnungen/index.ts";
 import { belegeDerDateiAblegen } from "./ablegen.ts";
@@ -37,7 +38,15 @@ export async function rechnungZurDatei(sha256: string): Promise<string | null> {
   const [row] = await db
     .select({ id: invoices.id })
     .from(invoices)
-    .where(and(eq(originalSha256, sha256), eq(invoices.externalSource, schema.FREMDSYSTEM), eq(invoices.kind, "rechnung"), eq(invoices.status, "final")))
+    .where(
+      and(
+        eq(originalSha256, sha256),
+        eq(invoices.externalSource, schema.FREMDSYSTEM),
+        eq(invoices.kind, "rechnung"),
+        eq(invoices.status, "final"),
+        invoiceNotWithdrawn(invoices.id),
+      ),
+    )
     .orderBy(desc(invoices.createdAt))
     .limit(1);
   return row?.id ?? null;

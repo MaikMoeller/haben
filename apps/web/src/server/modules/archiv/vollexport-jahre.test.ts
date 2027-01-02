@@ -60,6 +60,7 @@ const OHNE_EIGENES_JAHR = {
     "import_movements",
     "import_resolutions",
     "import_sources",
+    "invoice_withdrawals",
     "journal_lines",
     "legacy_file_states",
     "legacy_payment_states",

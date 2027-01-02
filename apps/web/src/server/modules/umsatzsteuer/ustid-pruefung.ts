@@ -1,6 +1,7 @@
 import { addMonthsAnchored, evatrFrisch, evatrGueltig, evatrMeldung, evatrPruefbar, germanDay, normalizeUstId } from "@haben/core";
 import { and, desc, eq, gte, inArray } from "drizzle-orm";
 import { db, schema } from "../../db/index.ts";
+import { invoiceNotWithdrawn } from "../../db/invoice-withdrawn.ts";
 import { berlinHour } from "../mail/index.ts";
 import { bestaetigeNummer, type EvatrVerbindung, evatrMoeglich, letzteBestaetigungen } from "../stammdaten/index.ts";
 
@@ -40,6 +41,7 @@ async function nummernDerRechnungen(heute: string): Promise<Map<string, Kunde>> 
       and(
         inArray(i.taxTreatment, ["reverse_charge", "ig_lieferung"]),
         eq(i.status, "final"),
+        invoiceNotWithdrawn(i.id),
         gte(i.issueDate, addMonthsAnchored(heute, -12, Number(heute.slice(8, 10)))),
       ),
     )

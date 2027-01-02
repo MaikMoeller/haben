@@ -1,6 +1,7 @@
 import { recordedTaxShares, kalenderjahr, kaeuferAnzeige } from "@haben/core";
 import { and, asc, eq, gte, isNull, lt, ne, or } from "drizzle-orm";
 import { schema, type Db, type Tx } from "../../db/index.ts";
+import { invoiceNotWithdrawn } from "../../db/invoice-withdrawn.ts";
 import { igMinderungVorLieferung, invoiceTotalsById, mixNachVerrechnungen } from "../rechnungen/index.ts";
 import { ausbuchungsQuelle } from "./ausbuchung-quelle.ts";
 import { AUCH_BEI_IST_NACH_RECHNUNG, rechnungsModus, type VatFiguresContext } from "./umsatz-quellen-kontext.ts";
@@ -35,6 +36,7 @@ export async function rechnungsQuellen(q: Db | Tx, context: VatFiguresContext, s
             ),
           ),
         ),
+        invoiceNotWithdrawn(schema.invoices.id),
         // aus Lexoffice übernommen: die Steuer ist dort schon angemeldet
         isNull(schema.invoices.lexofficeVoucherId),
       ),

@@ -66,7 +66,10 @@ describe.skipIf(!testDatabaseUrl).each<Kontenrahmen>(["SKR03", "SKR04"])("Siegel
   }
 
   it("versiegelt jede Art als Dokument mit ihrem neuesten Format, das Siegel ist der Hash des Dokuments", async () => {
-    const arten = await sql<{ table_name: string; format: number }[]>`select table_name, max(format) as format from seal_formats group by 1 order by 1`;
+    // Sortiert wie sort() darunter: Je nach Sortierung der Datenbank stünde invoice_withdrawals sonst vor oder nach invoices
+    const arten = await sql<
+      { table_name: string; format: number }[]
+    >`select table_name, max(format) as format from seal_formats group by 1 order by table_name collate "C"`;
     expect(Object.keys(ids).sort()).toEqual(arten.map((a) => a.table_name));
     // Format 1 seit 0480; invoices Format 3 mit EU-Anzahlungen (0505, #2862), Format 4 mit Kostenstellen (0531, #2521),
     // Format 5 mit Abtretungsangaben (0542, #1966), Format 6 mit Textzeilen (0571, #1210),
@@ -119,6 +122,7 @@ describe.skipIf(!testDatabaseUrl).each<Kontenrahmen>(["SKR03", "SKR04"])("Siegel
     "bank_statement_cancellations",
     "trips",
     "trip_log_postings",
+    "invoice_withdrawals",
   ])("baut %s aus dem Dokument wieder auf", async (art) => aufbauen(art));
 
   /**

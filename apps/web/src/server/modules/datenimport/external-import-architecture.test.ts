@@ -12,8 +12,14 @@ describe.skipIf(!testDatabaseUrl)("Gemeinsamer Import: globale Belegregeln (Post
   });
 
   it("behält die globalen eindeutigen Belegnummern unabhängig vom Importweg", async () => {
-    const rows = await sql`select conname from pg_constraint where conname in ('invoices_number_unique','quotes_number_unique') order by conname`;
-    expect(rows.map((r) => r.conname)).toEqual(["invoices_number_unique", "quotes_number_unique"]);
+    const rows = await sql`select indexname, indexdef from pg_indexes
+      where indexname in ('invoices_number_unique','quotes_number_unique') order by indexname`;
+    expect(rows.map((r) => r.indexname)).toEqual(["invoices_number_unique", "quotes_number_unique"]);
+    for (const { indexdef } of rows) {
+      expect(indexdef).toMatch(/^CREATE UNIQUE INDEX .* USING btree \(number[,)]/);
+      // Ohne Bedingung: Der Index gilt für jede Zeile, nicht nur für einen Importweg
+      expect(indexdef).not.toContain(" WHERE ");
+    }
   });
 
   it("macht die Gültigkeit neuer nativer Angebote nicht optional", async () => {

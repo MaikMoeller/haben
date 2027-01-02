@@ -19,7 +19,7 @@ import {
   type TaxShare,
   inCents,
 } from "@haben/core";
-import { and, asc, eq, isNull } from "drizzle-orm";
+import { and, asc, eq, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
 import { withActor } from "../../db/actor.ts";
 import { openBooks, post, reverseLinesIn } from "../buchhaltung/index.ts";
@@ -35,6 +35,7 @@ import {
   ausbuchungKost1,
   unbilledAdvanceRequest,
   zeilenZurRechnung,
+  cancelledIds,
 } from "../rechnungen/index.ts";
 import { belegTotals, freigabeNachziehen } from "../umsatzsteuer/index.ts";
 import { belegSkontoPosting } from "./skonto-vorsteuer.ts";
@@ -155,7 +156,7 @@ async function rechnungAusbuchen(
   const [storno] = await tx
     .select({ id: schema.invoices.id })
     .from(schema.invoices)
-    .where(and(eq(schema.invoices.correctsId, invoice.id), eq(schema.invoices.kind, "storno"), eq(schema.invoices.status, "final")));
+    .where(and(eq(schema.invoices.id, invoice.id), sql`${schema.invoices.id} in (${cancelledIds})`));
   if (storno) throw new BankError(`Rechnung ${invoice.number} ist storniert.`);
   if (input.kind === "forderungsausfall" && (await unbilledAdvanceRequest(invoice, input.date, tx))) {
     throw new BankError(

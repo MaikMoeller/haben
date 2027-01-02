@@ -4,6 +4,7 @@ import { cancellationMismatch, hebtGanzAuf } from "./fremdstorno-pruefung.ts";
 import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 import { db, schema, type Db, type Tx } from "../../db/index.ts";
+import { invoiceNotWithdrawn } from "../../db/invoice-withdrawn.ts";
 import { isUniqueViolation } from "../../errors.ts";
 import { openBooks } from "../buchhaltung/index.ts";
 import { prepareCostCenterCodes } from "../kostenstellen/index.ts";
@@ -60,6 +61,7 @@ export async function cancelledForeignInvoice(preceding: readonly Bezug[] | unde
         nummerGleich(schema.invoices.externalId, numbers),
         eq(schema.invoices.kind, "rechnung"),
         eq(schema.invoices.status, "final"),
+        invoiceNotWithdrawn(schema.invoices.id),
       ),
     );
   // Vor #4418 konnten 2026-007 und dieselbe Nummer mit unsichtbarem Zeichen nebeneinander entstehen: Dann gilt je Bezug, was genau in der Datei steht

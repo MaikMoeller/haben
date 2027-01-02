@@ -72,6 +72,10 @@ export const steuerfreieNachLeistung = async (period: VatPeriod, q: Db | Tx): Pr
   ...(await ausbuchungenNachLeistung(period, STEUERFREI_NACH_LEISTUNG, beiIstZaehlt, q)),
 ];
 
+/** Was davon in dieser Transaktion zurückgenommene Rechnungen bisher beitrugen */
+export const steuerfreieZurueckgenommen = (period: VatPeriod, q: Db | Tx) =>
+  rechnungenNachLeistung(period, STEUERFREI_NACH_LEISTUNG, beiIstZaehlt, q, "jetzt zurückgenommen");
+
 /**
  * Gehaltene Minderungen: bei Ist alle. Bei Soll die Voranmeldung nur die der abgezogenen Anzahlungen, den Rest bucht das
  * Journal; der Bericht je KOST1 auch dort alle aus dem Bestand und zieht dafür die Journalzeilen je Gruppe ab (#484)

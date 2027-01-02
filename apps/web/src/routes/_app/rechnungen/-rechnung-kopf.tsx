@@ -7,6 +7,7 @@ import { InvoiceStatus } from "../../../components/InvoiceStatus.tsx";
 import { TeilenKnopf } from "../../../components/Teilen.tsx";
 import { rechnungsdateien } from "../../../lib/teilen.ts";
 import { type Detail, titleOf } from "./-rechnung-daten.ts";
+import { UebernahmeZurueckgenommen } from "./-uebernahme-zuruecknehmen.tsx";
 
 /** Kopf einer festgeschriebenen Rechnung: Titel mit Status, Downloads, Kopieren und die Hinweise zu Storno und Leistungsmonat */
 export function RechnungKopf({
@@ -64,6 +65,7 @@ export function RechnungKopf({
           </span>
         </div>
       )}
+      <UebernahmeZurueckgenommen data={data} inhaber={inhaber} />
       {inhaber && cancelled && invoice.kind === "rechnung" && invoice.variant === null && !data.replacedBy && (
         <div className="actions">
           <InvoiceCopyButton invoice={invoice} action={action} replacement />

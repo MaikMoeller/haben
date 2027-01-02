@@ -10,12 +10,12 @@ import {
   kontaktMitEmpfaenger,
   kaeuferAnzeige,
 } from "@haben/core";
-import { and, eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { z } from "zod";
 import { withActor } from "../../db/actor.ts";
 import { schema, type Tx } from "../../db/index.ts";
 import { openBooks, post } from "../buchhaltung/index.ts";
-import { invoicePaymentPostingMode, invoiceTotalsById, lockInvoice, paymentProcedure, zeilenZurRechnung } from "../rechnungen/index.ts";
+import { invoicePaymentPostingMode, invoiceTotalsById, lockInvoice, paymentProcedure, zeilenZurRechnung, cancelledIds } from "../rechnungen/index.ts";
 import { angezeigterRest, assertAngezeigterRest } from "./allocation.ts";
 import { openItems } from "./offene-posten.ts";
 import { ausfallNachErstattung, zahlungMitAusbuchung } from "./ausbuchung-anteile.ts";
@@ -77,7 +77,7 @@ async function lockCashInvoice(tx: Tx, input: z.output<typeof cashInvoiceInputSc
   const [storno] = await tx
     .select({ id: schema.invoices.id })
     .from(schema.invoices)
-    .where(and(eq(schema.invoices.correctsId, invoice.id), eq(schema.invoices.kind, "storno"), eq(schema.invoices.status, "final")));
+    .where(and(eq(schema.invoices.id, invoice.id), sql`${schema.invoices.id} in (${cancelledIds})`));
   if (storno) throw new CashError(`Rechnung ${invoice.number} ist storniert.`);
   const open = invoiceOpen({ ...invoice, paid: await settledOn(tx, "invoice_id", invoice.id), cancelled: false });
   if (open <= 0) throw new CashError(`Rechnung ${invoice.number} ist nicht mehr offen.`);

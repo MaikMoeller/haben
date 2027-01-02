@@ -1,7 +1,8 @@
 import { belegartWorte, cancellationProblem, correctionBalance, formatEuro, KORREKTUR_MIT_KAUTION, type TaxBreakdown, type TaxShare } from "@haben/core";
-import { and, eq, gt, inArray, ne } from "drizzle-orm";
+import { and, eq, gt, inArray, ne, sql } from "drizzle-orm";
 import { formatDate } from "../../../lib/format.ts";
 import { db, schema, type Db, type Tx } from "../../db/index.ts";
+import { cancelledIds } from "./cancelled-invoices.ts";
 import { today } from "../../today.ts";
 import { deductedElsewhere } from "./advance-deductions.ts";
 import { correctionBasis, invoiceTotalsById } from "./invoice-taxes.ts";
@@ -32,7 +33,7 @@ export async function originalProblem(original: Invoice, q: Db | Tx = db, of?: I
   const [storno] = await q
     .select({ id: schema.invoices.id })
     .from(schema.invoices)
-    .where(and(eq(schema.invoices.correctsId, original.id), eq(schema.invoices.kind, "storno"), eq(schema.invoices.status, "final")))
+    .where(and(eq(schema.invoices.id, original.id), sql`${schema.invoices.id} in (${cancelledIds})`))
     .limit(1);
   const deductedIn = (await deductedElsewhere([original.id], null, q)).get(original.id) ?? null;
   // Das Storno einer Korrektur entsteht nur zusammen mit dem Storno ihrer Rechnung (cancelInvoice)

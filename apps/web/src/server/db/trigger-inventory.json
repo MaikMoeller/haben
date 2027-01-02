@@ -2619,6 +2619,41 @@
       "function": "public.haben_reject_truncate()"
     },
     {
+      "table": "public.invoice_withdrawals",
+      "name": "invoice_withdrawals_append_only",
+      "enabled": "O",
+      "definition": "CREATE TRIGGER invoice_withdrawals_append_only BEFORE DELETE OR UPDATE ON public.invoice_withdrawals FOR EACH ROW EXECUTE FUNCTION public.haben_append_only()",
+      "function": "public.haben_append_only()"
+    },
+    {
+      "table": "public.invoice_withdrawals",
+      "name": "invoice_withdrawals_audit",
+      "enabled": "O",
+      "definition": "CREATE TRIGGER invoice_withdrawals_audit AFTER INSERT ON public.invoice_withdrawals FOR EACH ROW EXECUTE FUNCTION public.haben_audit()",
+      "function": "public.haben_audit()"
+    },
+    {
+      "table": "public.invoice_withdrawals",
+      "name": "invoice_withdrawals_check",
+      "enabled": "O",
+      "definition": "CREATE TRIGGER invoice_withdrawals_check BEFORE INSERT ON public.invoice_withdrawals FOR EACH ROW EXECUTE FUNCTION public.haben_check_invoice_withdrawal()",
+      "function": "public.haben_check_invoice_withdrawal()"
+    },
+    {
+      "table": "public.invoice_withdrawals",
+      "name": "invoice_withdrawals_no_truncate",
+      "enabled": "O",
+      "definition": "CREATE TRIGGER invoice_withdrawals_no_truncate BEFORE TRUNCATE ON public.invoice_withdrawals FOR EACH STATEMENT EXECUTE FUNCTION public.haben_reject_truncate()",
+      "function": "public.haben_reject_truncate()"
+    },
+    {
+      "table": "public.invoice_withdrawals",
+      "name": "invoice_withdrawals_seal",
+      "enabled": "O",
+      "definition": "CREATE TRIGGER invoice_withdrawals_seal AFTER INSERT ON public.invoice_withdrawals FOR EACH ROW EXECUTE FUNCTION public.haben_seal('invoice_withdrawals')",
+      "function": "public.haben_seal()"
+    },
+    {
       "table": "public.invoices",
       "name": "invoices_advance_rechtsform",
       "enabled": "O",
@@ -2680,6 +2715,20 @@
       "enabled": "O",
       "definition": "CREATE TRIGGER invoices_reduction_rule_insert BEFORE INSERT ON public.invoices FOR EACH ROW WHEN (((new.locked_at IS NOT NULL) AND (new.kind = ANY (ARRAY['storno'::public.invoice_kind, 'korrektur'::public.invoice_kind])))) EXECUTE FUNCTION public.haben_check_reduction_rule()",
       "function": "public.haben_check_reduction_rule()"
+    },
+    {
+      "table": "public.invoices",
+      "name": "invoices_reused_number",
+      "enabled": "O",
+      "definition": "CREATE TRIGGER invoices_reused_number BEFORE UPDATE OF number, external_source, external_sequence ON public.invoices FOR EACH ROW WHEN (((new.external_source = 'fremdsystem'::text) AND (new.external_sequence <> 0) AND (new.number IS NOT NULL) AND (old.locked_at IS NULL))) EXECUTE FUNCTION public.haben_check_reused_invoice_number()",
+      "function": "public.haben_check_reused_invoice_number()"
+    },
+    {
+      "table": "public.invoices",
+      "name": "invoices_reused_number_insert",
+      "enabled": "O",
+      "definition": "CREATE TRIGGER invoices_reused_number_insert BEFORE INSERT ON public.invoices FOR EACH ROW WHEN (((new.external_source = 'fremdsystem'::text) AND (new.external_sequence <> 0) AND (new.number IS NOT NULL))) EXECUTE FUNCTION public.haben_check_reused_invoice_number()",
+      "function": "public.haben_check_reused_invoice_number()"
     },
     {
       "table": "public.invoices",
@@ -5732,6 +5781,14 @@
       "definitionHash": "1fe3996d6a93e9381714d6d329fe9c0c8cc14fe3bee990d74a92725e9143a4e7"
     },
     {
+      "name": "public.haben_check_invoice_withdrawal()",
+      "config": ["search_path=public, pg_temp"],
+      "language": "plpgsql",
+      "securityDefiner": false,
+      "sourceHash": "49f94b7b7661c651eb1cb5ac3214bfe93af5fa040f5829edcf9fd078f197aa0d",
+      "definitionHash": "6465274927ac23f013d1c08593a8cc0b290ea07863225d926498c529c88de88d"
+    },
+    {
       "name": "public.haben_check_journal_balance()",
       "config": ["search_path=public, pg_temp"],
       "language": "plpgsql",
@@ -5794,6 +5851,14 @@
       "securityDefiner": false,
       "sourceHash": "cf0de834d0b3194cfcd02d7d574114efa2f85f60c2d992bee71b2c2b37425309",
       "definitionHash": "592700be4b3941035cbbb945c37e4ac23f0684cb98cec6c479441959ede0c87d"
+    },
+    {
+      "name": "public.haben_check_reused_invoice_number()",
+      "config": ["search_path=public, pg_temp"],
+      "language": "plpgsql",
+      "securityDefiner": false,
+      "sourceHash": "826e6c9a6b86281de5cedd523743d746dd41e16031265bd7f461ff0e0793ac0a",
+      "definitionHash": "6ca3ee2207c736ee178557ae79fcf35cea12a4aa8fa9abdf31a8b840c7502882"
     },
     {
       "name": "public.haben_check_split_parent_id()",
@@ -6098,6 +6163,14 @@
       "securityDefiner": false,
       "sourceHash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "definitionHash": "a7631980dfe1e6e861fa60e47fdb4a6fe6845faa13f2355add222d634584df03"
+    },
+    {
+      "name": "public.haben_doc_invoice_withdrawals_1(rid uuid)",
+      "config": [],
+      "language": "sql",
+      "securityDefiner": false,
+      "sourceHash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "definitionHash": "291fc69326542989ca8de64a3a81c3da50595b5ab985b88a934a0b540ac97d0f"
     },
     {
       "name": "public.haben_doc_invoices_0(rid uuid)",
@@ -6592,8 +6665,8 @@
       "config": ["search_path=public, pg_temp"],
       "language": "sql",
       "securityDefiner": false,
-      "sourceHash": "f3920f3f4200b78a9e5268e22bf308336cf3af148bfaf79d7b3778330114428d",
-      "definitionHash": "d0b6d33cb71eeb57c476629ef9192d578a574d1fa5ed67f068ae1c9b7cb5d8a8"
+      "sourceHash": "cfc1ce43949c004c73b3b8cae67e0137747db149f142ceff5c0c7b30446c5411",
+      "definitionHash": "a6a68e9b90fe9b145ae97beea86eb3e87f1d57e11fce5d559f60b9c95447d929"
     },
     {
       "name": "public.haben_reject_billed_document_recharge()",
@@ -6921,7 +6994,7 @@
       "language": "sql",
       "securityDefiner": false,
       "sourceHash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-      "definitionHash": "345d9b14fc317d3aaab423cb0ef4d8ab6df7f9baef8a97970cde7dcf65943a60"
+      "definitionHash": "d44d489c36733d5a1160984354cc75558a2700e13a9a3fd0591c5218704ca6c6"
     },
     {
       "name": "public.haben_seal_uncovered(doc jsonb, cols jsonb, teile jsonb, standard jsonb, unauswertbar text[])",
@@ -7029,6 +7102,7 @@
     "public.invoice_attachments",
     "public.invoice_lines",
     "public.invoice_taxes",
+    "public.invoice_withdrawals",
     "public.invoices",
     "public.journal_entries",
     "public.journal_lines",
@@ -7108,6 +7182,9 @@
     { "table": "public.invoice_lines", "column": "id", "expression": "gen_random_uuid()" },
     { "table": "public.invoice_lines", "column": "item_number", "expression": "''::text" },
     { "table": "public.invoice_lines", "column": "subtotal_after", "expression": "false" },
+    { "table": "public.invoice_withdrawals", "column": "created_at", "expression": "now()" },
+    { "table": "public.invoice_withdrawals", "column": "id", "expression": "gen_random_uuid()" },
+    { "table": "public.invoice_withdrawals", "column": "reason", "expression": "''::text" },
     { "table": "public.invoices", "column": "attachments_in_einvoice", "expression": "false" },
     { "table": "public.invoices", "column": "buyer_order_reference", "expression": "''::text" },
     { "table": "public.invoices", "column": "created_at", "expression": "now()" },

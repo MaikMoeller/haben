@@ -1,7 +1,7 @@
 import { invoiceOpen } from "@haben/core";
-import { and, eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { db, schema, type Db, type Tx } from "../../db/index.ts";
-import { offeneKorrekturen } from "../rechnungen/index.ts";
+import { offeneKorrekturen, cancelledIds } from "../rechnungen/index.ts";
 import { settledOn } from "./settled-amounts.ts";
 
 /**
@@ -19,7 +19,7 @@ export async function ausbuchbarerRest(
   const [storno] = await q
     .select({ id: schema.invoices.id })
     .from(schema.invoices)
-    .where(and(eq(schema.invoices.correctsId, invoiceId), eq(schema.invoices.kind, "storno"), eq(schema.invoices.status, "final")));
+    .where(and(eq(schema.invoices.id, invoiceId), sql`${schema.invoices.id} in (${cancelledIds})`));
   const offen = invoiceOpen({ ...invoice, paid: await settledOn(q, "invoice_id", invoiceId), cancelled: storno !== undefined });
   if (offen <= 0) return { offen, korrekturen: [], rest: offen };
   const korrekturen = await offeneKorrekturen(invoiceId, q);

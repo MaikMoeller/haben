@@ -137,7 +137,7 @@ export function VersandKarte({
           onDone={onDone}
           onCancel={isOpen(scheduledMail) ? onCancel : undefined}
         />
-      ) : isOpen(scheduledMail) ? null : (
+      ) : isOpen(scheduledMail) || data.uebernahme?.zurueckgenommen ? null : (
         <SendenKnopf data={data} primaer={primaer} onSend={onSend} onNotice={onNotice} />
       )}
     </section>

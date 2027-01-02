@@ -115,7 +115,19 @@ export async function bestandJeArt(sql: postgres.Sql, kontenrahmen: Kontenrahmen
     ...auszug,
     ...(await fahrt(sql)),
     ...(await gebuchterPrivatanteil(sql, buchung)),
+    ...(await ruecknahme(sql, kontakt!.id as string)),
   };
+}
+
+/** Zurückgenommene Übernahme aus einem Fremdsystem (#3969, ab der Migration fremdrechnung_ruecknahme_trigger) */
+async function ruecknahme(sql: postgres.Sql, kontakt: string): Promise<Record<string, string>> {
+  const [tabelle] = await sql<{ da: boolean }[]>`select to_regclass('invoice_withdrawals') is not null as da`;
+  if (!tabelle!.da) return {};
+  const [rechnung] = await sql`insert into invoices (contact_id, issue_date, due_date, net, tax, gross, external_source, external_id)
+    values (${kontakt}, '2026-03-01', '2026-03-15', 10000, 1900, 11900, 'fremdsystem', 'EX-1') returning id`;
+  await sql`update invoices set status = 'final', number = 'EX-1', locked_at = now() where id = ${rechnung!.id}`;
+  const [zeile] = await sql`insert into invoice_withdrawals (invoice_id, reason) values (${rechnung!.id}, 'falscher Kunde') returning id`;
+  return { invoice_withdrawals: zeile!.id as string };
 }
 
 /** Betriebliche Fahrt im Fahrtenbuch (#1092, ab der Migration fahrtenbuch_trigger) */

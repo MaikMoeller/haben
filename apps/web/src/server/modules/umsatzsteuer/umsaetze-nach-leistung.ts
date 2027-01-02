@@ -15,7 +15,7 @@ import { leistungstagDerKette, nachLeistungBisZurRueckzahlung } from "../rechnun
 import { kleinunternehmerStand, lastDayOfMonth } from "../stammdaten/index.ts";
 import { entnahmeQuellenImJahr } from "./entnahme-quellen.ts";
 import { ausbuchungenNachLeistung, gehalteneMinderungen, rechnungenNachLeistung, type Rechnung, summe, type Taxes, type Zaehlt } from "./leistung-belege.ts";
-import { steuerfreieNachLeistung, steuerfreiNachLeistung } from "./steuerfrei-nach-leistung.ts";
+import { steuerfreieNachLeistung, steuerfreieZurueckgenommen, steuerfreiNachLeistung } from "./steuerfrei-nach-leistung.ts";
 import type { RevenueSource } from "./vat-figures.ts";
 import { kennzahlenAusDemJournal, steuerJeKost1ImJahr } from "./vat-journal.ts";
 
@@ -71,11 +71,8 @@ function kleinunternehmerZaehlt(
   };
 }
 
-/** Die Umsätze als Kleinunternehmer im Zeitraum: Rechnungen, Ausbuchungen, gehaltene Minderungen, Bareinnahmen und Direktbuchungen */
-async function kleinunternehmerUmsaetze(period: VatPeriod, revenue: readonly RevenueSource[], q: Db | Tx): Promise<RevenueSource[]> {
-  if (periodRange(period).start < STEUERFREI_AB) return [];
-  // Ohne Rechnung, dazu entnommene Anlagen, die beim Kauf zum Vorsteuerabzug berechtigt haben (#1970)
-  const ohneRechnung = revenue.filter((r) => (r.type === "kasse" || r.type === "direkt" || r.type === "entnahme") && r.treatment === "kleinunternehmer");
+/** Die Regel aus kleinunternehmerZaehlt für einen Zeitraum */
+async function zaehltAlsKleinunternehmer(period: VatPeriod, q: Db | Tx) {
   // Stand am Ende des Zeitraums, wie die Voranmeldung ihn liest (vat-figures.ts)
   const stand = await kleinunternehmerStand(q);
   const am = (tag: string) => kleinunternehmerAm(stand, tag);
@@ -89,7 +86,15 @@ async function kleinunternehmerUmsaetze(period: VatPeriod, revenue: readonly Rev
     const letzter = lastMonthOfPeriod(isQuarter(period) ? { ...monat, month: quarterOfMonth(monat.month) } : monat);
     return lastDayOfMonth(letzter.year, letzter.month);
   };
-  const zaehlt = kleinunternehmerZaehlt(abWechseltag, !am(lastDayOfMonth(year, month)), (leistungstag) => am(ende(leistungstag)));
+  return kleinunternehmerZaehlt(abWechseltag, !am(lastDayOfMonth(year, month)), (leistungstag) => am(ende(leistungstag)));
+}
+
+/** Die Umsätze als Kleinunternehmer im Zeitraum: Rechnungen, Ausbuchungen, gehaltene Minderungen, Bareinnahmen und Direktbuchungen */
+async function kleinunternehmerUmsaetze(period: VatPeriod, revenue: readonly RevenueSource[], q: Db | Tx): Promise<RevenueSource[]> {
+  if (periodRange(period).start < STEUERFREI_AB) return [];
+  // Ohne Rechnung, dazu entnommene Anlagen, die beim Kauf zum Vorsteuerabzug berechtigt haben (#1970)
+  const ohneRechnung = revenue.filter((r) => (r.type === "kasse" || r.type === "direkt" || r.type === "entnahme") && r.treatment === "kleinunternehmer");
+  const zaehlt = await zaehltAlsKleinunternehmer(period, q);
   return [
     ...ohneRechnung,
     ...(await rechnungenNachLeistung(period, ["kleinunternehmer"], zaehlt.rechnung, q)),
@@ -106,6 +111,15 @@ export interface NeuNachLeistung {
   direkt: readonly { tag: string; betrag: Cents }[];
 }
 
+/** Was in dieser Transaktion zurückgenommene Übernahmen (#3969) bisher zu Kz 43 und 48 beitrugen; `rechnungenNachLeistung` lässt sie schon aus */
+async function zurueckgenommen(period: VatPeriod, q: Db | Tx): Promise<Cents> {
+  const kleinunternehmer =
+    periodRange(period).start < STEUERFREI_AB
+      ? []
+      : await rechnungenNachLeistung(period, ["kleinunternehmer"], (await zaehltAlsKleinunternehmer(period, q)).rechnung, q, "jetzt zurückgenommen");
+  return summe([...(await steuerfreieZurueckgenommen(period, q)), ...kleinunternehmer]);
+}
+
 /** Was `neu` nach dem Leistungstag zu Kz 43 und 48 des Zeitraums beiträgt, neben dem Journal (voranmeldung-frage.ts) */
 export async function nachLeistungstag(period: VatPeriod, { rechnungen, ausgebucht, direkt }: NeuNachLeistung, q: Db | Tx): Promise<Cents> {
   const { start, end } = periodRange(period);
@@ -113,7 +127,8 @@ export async function nachLeistungstag(period: VatPeriod, { rechnungen, ausgebuc
   const quellen =
     rechnungen.size + ausgebucht.size === 0 ? [] : [...(await steuerfreieNachLeistung(period, q)), ...(await kleinunternehmerUmsaetze(period, [], q))];
   const neu = quellen.filter((r) => (r.type === "ausbuchung" ? ausgebucht : rechnungen).has(r.invoiceId));
-  return summe(neu) + einnahmen.reduce((s, { betrag }) => s + betrag, 0);
+  const weg = rechnungen.size === 0 ? 0 : await zurueckgenommen(period, q);
+  return summe(neu) - weg + einnahmen.reduce((s, { betrag }) => s + betrag, 0);
 }
 
 /** Entnahmen in Kz 81: Die Kennzahl gehört zur Behandlung „regulaer“ (Zuordnung je Behandlung wie in der Voranmeldung, #2557) */

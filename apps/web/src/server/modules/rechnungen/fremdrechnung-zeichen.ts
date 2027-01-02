@@ -1,11 +1,12 @@
 import { type Belegart, belegartWorte, ohneUnsichtbares } from "@haben/core";
 import { codepunkte, type IncomingInvoice, readEInvoice, RenderProcessError, unprintableCharacter, zeichenName } from "@haben/dokumente";
-import { eq, inArray, sql } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import { type Db, db, schema, type Tx } from "../../db/index.ts";
 import { LEERRAUM, ohneUnsichtbaresSql } from "../../db/unsichtbar-sql.ts";
 import { listFonts } from "../stammdaten/index.ts";
 import type { ForeignInvoiceProposal } from "./fremdrechnung.ts";
+import { invoiceNotWithdrawn } from "../../db/invoice-withdrawn.ts";
 import { isCancellation } from "./fremdstorno-pruefung.ts";
 import { InvoiceError } from "./invoice-error.ts";
 
@@ -23,11 +24,15 @@ export const sichtbareNummer = (nummer: string) => ohneUnsichtbares(nummer).trim
 export const nummerGleich = (spalte: AnyPgColumn, nummern: readonly string[]) =>
   inArray(sql`btrim(${ohneUnsichtbaresSql(spalte)}, ${LEERRAUM})`, nummern.map(sichtbareNummer));
 
-export async function nummerVergeben(q: Db | Tx, nummer: string): Promise<boolean> {
+/**
+ * Nach einer zurückgenommenen Übernahme (#3969) ist die Nummer für eine neue aus dem Fremdsystem wieder frei, nach einem Storno
+ * nicht. Im Umzug bleibt sie vergeben (`imUmzug`): Der Index der Nummer zählt nur Rechnungen aus dem Fremdsystem weiter.
+ */
+export async function nummerVergeben(q: Db | Tx, nummer: string, imUmzug = false): Promise<boolean> {
   const [rechnung] = await q
     .select({ id: schema.invoices.id })
     .from(schema.invoices)
-    .where(nummerGleich(schema.invoices.number, [nummer]))
+    .where(and(nummerGleich(schema.invoices.number, [nummer]), imUmzug ? undefined : invoiceNotWithdrawn(schema.invoices.id)))
     .limit(1);
   return rechnung !== undefined;
 }

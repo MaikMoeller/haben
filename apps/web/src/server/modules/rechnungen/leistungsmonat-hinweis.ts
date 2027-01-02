@@ -3,6 +3,7 @@ import { db, schema, type Db, type Tx } from "../../db/index.ts";
 import { anzahlungsAbzuege } from "./advance-deductions.ts";
 import { loadAdvanceVatPlan } from "./advance-vat-plan.ts";
 import { invoiceTaxReader, invoiceVatDate, leistungstag } from "./invoice-tax.ts";
+import { ruecknahmeVon } from "./fremdrechnung-ruecknahme.ts";
 import { leistungsmonatHinweis } from "./leistungsmonat.ts";
 
 /**
@@ -10,7 +11,7 @@ import { leistungsmonatHinweis } from "./leistungsmonat.ts";
  * Festschreiben gesendet wurde oder von Hand überschriebene Werte enthält.
  */
 export async function leistungsmonatHinweisFuer(invoice: typeof schema.invoices.$inferSelect, q: Db | Tx = db): Promise<string | null> {
-  if (invoice.status !== "final" || invoice.kind !== "rechnung") return null;
+  if (invoice.status !== "final" || invoice.kind !== "rechnung" || (await ruecknahmeVon(invoice.id, q))) return null;
   const tag = await meldetag(invoice, q);
   if (tag === invoice.issueDate) return null;
   if (invoice.igDeliveryReportDate && !(await invoiceTaxReader(q).invoicePostingAllowed(invoice))) return null;

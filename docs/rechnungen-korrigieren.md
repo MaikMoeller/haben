@@ -8,6 +8,8 @@ description: >-
 
 Eine festgeschriebene [Rechnung](rechnungen.md) änderst du nicht, du stellst auf ihrer Detailseite einen neuen Beleg aus.
 
+Hast du eine Rechnung aus einem anderen Programm nur [falsch übernommen](rechnungen-fremdsystem.md#falsch-übernommen), nimmst du die Übernahme zurück.
+
 Bekommst du einen Rest nicht mehr, [buchst du ihn aus](rechnungen-ausbuchen.md). Eine offene Korrektur kannst du [ohne Zahlung verrechnen](rechnungen-verrechnen.md).
 
 ## Storno und Rechnungskorrektur

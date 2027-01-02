@@ -16,10 +16,11 @@ import {
   type Kontenrahmen,
   type TaxShare,
 } from "@haben/core";
-import { and, asc, eq, inArray, isNull } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import type { openBooks } from "../buchhaltung/index.ts";
 import { schema, type Tx } from "../../db/index.ts";
+import { withdrawnIds } from "../../db/invoice-withdrawn.ts";
 import { bankOpenAmountSql as openAmountSql } from "../../db/bank-open.ts";
 import {
   type Ausfall,
@@ -30,6 +31,7 @@ import {
   paperCancellationIds,
   paymentProcedure,
   zeilenZurRechnung,
+  cancelledIds,
 } from "../rechnungen/index.ts";
 import { setContactIbanIfEmpty } from "../stammdaten/index.ts";
 import { belegTotals } from "../umsatzsteuer/index.ts";
@@ -238,9 +240,11 @@ export async function invoiceBooking(
     open = invoiceOpen({ ...invoice, paid: await paidOn(invoice.id), paidOnOriginal: await paidOn(invoice.correctsId), cancelled: false });
   } else {
     const [storno] = await tx
-      .select({ id: schema.invoices.id })
+      .select({ zurueckgenommen: sql<boolean>`${schema.invoices.id} in (${withdrawnIds})` })
       .from(schema.invoices)
-      .where(and(eq(schema.invoices.correctsId, invoice.id), eq(schema.invoices.kind, "storno"), eq(schema.invoices.status, "final")));
+      .where(and(eq(schema.invoices.id, invoice.id), sql`${schema.invoices.id} in (${cancelledIds})`));
+    if (storno?.zurueckgenommen)
+      throw new BankError(`Die Übernahme der Rechnung ${invoice.number} ist zurückgenommen; ordne die Zahlung der neu übernommenen zu.`);
     if (storno) throw new BankError(`Rechnung ${invoice.number} ist storniert; eine Erstattung gehört zur Stornorechnung.`);
     open = invoiceOpen({ ...invoice, paid: await paidOn(invoice.id), cancelled: false });
   }

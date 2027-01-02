@@ -5041,6 +5041,20 @@
       "when": 1798824798023,
       "tag": "0719_buchungsregeln_lernhistorie",
       "breakpoints": true
+    },
+    {
+      "idx": 720,
+      "version": "7",
+      "when": 1798841600710,
+      "tag": "0720_fremdrechnung_ruecknahme",
+      "breakpoints": true
+    },
+    {
+      "idx": 721,
+      "version": "7",
+      "when": 1798841612701,
+      "tag": "0721_fremdrechnung_ruecknahme_trigger",
+      "breakpoints": true
     }
   ]
 }

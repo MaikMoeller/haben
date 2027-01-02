@@ -243,6 +243,11 @@ describe("Belegseite einer Vorlagegrundlage (#3298)", () => {
     const nurLesen = renderToStaticMarkup(createElement(VorlageHinweise, { data: daten(true), inhaber: false, busy: false, onRueckgaengig: () => {} }));
     expect(nurLesen).toContain(`Die ${wort} ist inzwischen storniert.`);
     expect(nurLesen).not.toMatch(/rückgängig/i);
+
+    const zurueckgenommen = hinweise({ ...daten(true), rechnungZurueckgenommen: true } as HinweisDaten);
+    expect(zurueckgenommen).toContain(`Die Übernahme der ${wort} ist inzwischen zurückgenommen.`);
+    expect(zurueckgenommen).not.toContain("storniert");
+    expect(zurueckgenommen).toContain("Rückgängig");
   });
 
   it.each(["gutschrift", "ausgangsrechnung"])("nennt beim Grund %s die Übernahme statt der Positionen (#3543)", (abgelegtGrund) => {

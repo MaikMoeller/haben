@@ -20,6 +20,7 @@ import {
   inCents,
 } from "@haben/core";
 import { eq, type SQL, sql } from "drizzle-orm";
+import { invoiceNotWithdrawn } from "../../db/invoice-withdrawn.ts";
 import { z } from "zod";
 import { withActor } from "../../db/actor.ts";
 import { db, schema } from "../../db/index.ts";
@@ -87,6 +88,7 @@ async function spaetFaellig(stichtag: string): Promise<SpaetFaellig> {
          from invoices i cross join lateral (select i.gross - ${erledigt("invoice_id", sql.raw("i.id"))} as offen) o
         where i.status = 'final' and i.kind in ('rechnung', 'korrektur') and i.issue_date <= ${stichtag} and i.due_date > ${grenze}
           ${gesondert.length ? sql`and i.id not in ${gesondert}` : sql``}
+          and ${invoiceNotWithdrawn(sql`i.id`)}
           and not exists (select 1 from invoices s where s.corrects_id = i.id and s.kind = 'storno' and s.status = 'final' and s.issue_date <= ${stichtag})
       ) as forderungen,
       (select coalesce(sum(greatest(d.gross + ${erledigt("document_id", sql.raw("d.id"))}, 0)), 0)

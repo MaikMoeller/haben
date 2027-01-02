@@ -97,7 +97,7 @@ interface Grundlage {
 /** Was Rangliste und Rechnungen hinter einer Zahl gemeinsam haben: Die Liste ergibt dadurch genau die Zahl */
 async function grundlage(zeitraum: Zeitraum, heute: string, q: Db | Tx): Promise<Grundlage> {
   const vorjahr = vorjahreszeitraum(zeitraum);
-  const festgeschrieben = (await listInvoices(heute, undefined, q)).filter((i) => i.status === "final");
+  const festgeschrieben = (await listInvoices(heute, undefined, q)).filter((i) => i.status === "final" && !i.withdrawn);
   const imZeitraum = (z: Zeitraum) => festgeschrieben.filter((i) => i.issueDate >= z.von && i.issueDate <= z.bis);
   const aktuell = imZeitraum(zeitraum);
   const rechnungsIds = aktuell.filter((i) => i.kind === "rechnung").map((i) => i.id);

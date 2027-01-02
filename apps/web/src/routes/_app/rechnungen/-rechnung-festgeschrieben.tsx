@@ -23,6 +23,7 @@ import { VersandKarte } from "./-rechnung-versand.tsx";
 import { RechnungWeiteres } from "./-rechnung-weiteres.tsx";
 import { Mahnverlauf } from "./-rechnung-mahnungen.tsx";
 import { Ratenzahlung } from "./-rechnung-raten.tsx";
+import { UebernahmeZuruecknehmen } from "./-uebernahme-zuruecknehmen.tsx";
 
 const route = getRouteApi("/_app/rechnungen/$id");
 
@@ -36,7 +37,7 @@ export function FinalInvoice({ data }: { data: Detail }) {
   // Ohne Kasse im Menü auch kein Weg zur Barzahlung; gebuchte Barzahlungen bleiben in der Liste
   const kasse = useBereichAktiv("/kasse");
   const router = useRouter();
-  const { busy, notice, run } = useAction();
+  const { busy, notice, setNotice, run } = useAction();
   const ausbuchen = useAusbuchen();
   /** Was gerade per E-Mail versendet wird: die Rechnung, eine Mahnung oder die Vereinbarung über Raten */
   const [mailing, setMailing] = useState<{ kind: Versandart; id: string } | null>(null);
@@ -53,7 +54,7 @@ export function FinalInvoice({ data }: { data: Detail }) {
   };
   const cancelled = correctedBy.find((c) => c.kind === "storno" && c.status === "final");
   // Aufgehoben (#4612): Storno und Korrektur gehen nicht mehr, bis die Verrechnung aufgehoben ist
-  const canAmend = inhaber && invoice.kind === "rechnung" && !cancelled && data.listStatus !== "aufgehoben";
+  const canAmend = inhaber && invoice.kind === "rechnung" && !cancelled && data.listStatus !== "aufgehoben" && !data.uebernahme?.zurueckgenommen;
   // Die Steuerberatung hat keinen nächsten Schritt: Sie sendet und mahnt nicht
   const schritt = inhaber
     ? naechsterSchritt({ listStatus: data.listStatus, beimKunden: beimKunden(data), mahnwesen: mahnwesen && !invoice.factoring && !data.dunningHold })
@@ -129,7 +130,7 @@ export function FinalInvoice({ data }: { data: Detail }) {
 
           {correctedBy.length > 0 && <Korrekturen correctedBy={correctedBy} />}
 
-          {canAmend && <Korrigieren data={data} action={{ busy, run }} />}
+          {canAmend && <Korrigieren data={data} action={{ busy, run, setNotice }} />}
         </div>
       </div>
     </>
@@ -137,7 +138,7 @@ export function FinalInvoice({ data }: { data: Detail }) {
 }
 
 /** Storno oder Rechnungskorrektur; das Storno erst nach der Rückfrage mit Nummer, Kunde und Betrag. Danach geht es zum neuen Beleg */
-function Korrigieren({ data, action }: { data: Detail; action: Pick<ReturnType<typeof useAction>, "busy" | "run"> }) {
+function Korrigieren({ data, action }: { data: Detail; action: Pick<ReturnType<typeof useAction>, "busy" | "run" | "setNotice"> }) {
   const { invoice, correctedBy } = data;
   const { wort, mehrzahl } = belegartWorte(invoice.documentType);
   const router = useRouter();
@@ -200,6 +201,11 @@ function Korrigieren({ data, action }: { data: Detail; action: Pick<ReturnType<t
         onCancel={() => setConfirming(true)}
         onCorrect={onCorrect}
       />
+      {data.uebernahme && (
+        <div className="actions">
+          <UebernahmeZuruecknehmen data={data} action={action} />
+        </div>
+      )}
     </section>
   );
 }

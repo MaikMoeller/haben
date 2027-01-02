@@ -85,7 +85,7 @@ Die OpenAPI-3.1-Beschreibung unter `/api/v1/openapi.json` entsteht beim ersten A
 
 Die externe Referenz eines Entwurfs (`invoices.external_source`, `external_id`) macht das Anlegen idempotent: `createDraftForReference` liefert eine vorhandene Rechnung mit derselben Referenz, und kommen zwei Anfragen gleichzeitig, fängt der eindeutige Index `invoices_external_ref` die zweite ab, die dann die erste liefert.
 
-Eine stornierte Rechnung behält ihre Referenz. Der Index geht deshalb auch über den Zähler `external_sequence`: Die erste Rechnung hat 0, eine neue mit derselben Referenz bekommt den nächsten, aber nur, wenn die vorige storniert ist (`external-sequence.ts`). Der Zähler bleibt intern; wer nach der Referenz sucht, bekommt die Rechnung mit dem höchsten.
+Eine stornierte Rechnung behält ihre Referenz. Der Index geht deshalb auch über den Zähler `external_sequence`: Die erste Rechnung hat 0, eine neue mit derselben Referenz bekommt den nächsten, aber nur, wenn die vorige storniert ist (`external-sequence.ts`). Ebenso zählt er bei Rechnungen aus dem Fremdsystem, sobald die [Übernahme zurückgenommen](rechnungen-fremdsystem.md#falsch-übernommen) ist: Dort geht auch der eindeutige Index der Nummer über ihn, damit dieselbe Nummer noch einmal möglich ist. Der Zähler bleibt intern; wer nach der Referenz sucht, bekommt die Rechnung mit dem höchsten.
 
 Die drei Spalten sind gewöhnliche Spalten der versiegelten Tabelle: Das Siegel einer ab jetzt festgeschriebenen Rechnung schließt sie ein (den Zähler seit Format 8), ältere Siegel behalten ihre Spaltenliste und bleiben gültig; an ihren Zeilen erwartet die Prüfung den Zähler 0.
 

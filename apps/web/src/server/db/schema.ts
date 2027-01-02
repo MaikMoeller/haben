@@ -2372,7 +2372,7 @@ export const invoices = pgTable(
     status: invoiceStatusEnum("status").notNull().default("draft"),
     dateOnFinalize: boolean("date_on_finalize"),
     /** Erst beim Festschreiben vergeben */
-    number: text("number").unique(),
+    number: text("number"),
     /** Vorbelegung neuer Rechnungspositionen. Die Buchung liest die tatsächliche Zuordnung an der Position. */
     defaultKost1Id: uuid("default_kost1_id").references(() => costCenters.id),
     defaultKost2Id: uuid("default_kost2_id").references(() => costCenters.id),
@@ -2566,6 +2566,12 @@ export const invoices = pgTable(
     // Externe Referenz nur vollständig: Plattform und Bestellnummer zusammen
     check("invoices_external_ref_pair", sql`(${t.externalSource} is null) = (${t.externalId} is null)`),
     uniqueIndex("invoices_external_ref").on(t.externalSource, t.externalId, t.externalSequence),
+    // Eine Nummer gibt es einmal. Erst wenn eine Übernahme aus dem Fremdsystem zurückgenommen ist (#3969), trägt die erneute
+    // Übernahme dieselbe Nummer mit dem nächsten Zähler; das prüft der Trigger invoices_reused_number
+    uniqueIndex("invoices_number_unique").on(
+      t.number,
+      sql`(case when ${t.externalSource} = ${sql.raw(`'${FREMDSYSTEM}'`)} then ${t.externalSequence} else 0 end)`,
+    ),
     check("invoices_final_has_number", sql`${t.status} = 'draft' or (${t.number} is not null and ${t.lockedAt} is not null)`),
     check("invoices_variant_kind", sql`${t.variant} is null or ${t.kind} = 'rechnung'`),
     check("invoices_document_type", sql`${t.documentType} is null or (${t.documentType} = 'gutschrift' and ${t.kind} = 'rechnung' and ${t.variant} is null)`),
@@ -2620,6 +2626,22 @@ export const invoices = pgTable(
     foreignKey({ name: "invoices_lexoffice_voucher_fk", columns: [t.lexofficeVoucherId], foreignColumns: [lexofficeVouchers.id] }),
   ],
 );
+
+/**
+ * Zurückgenommene Übernahme aus einem Fremdsystem (#3969): Sie war ein Erfassungsfehler, etwa der falsche Kunde. Die Rechnung
+ * bleibt gesperrt und versiegelt, gilt aber nicht mehr; ihre Buchungen sind am selben Tag zurückgebucht (reverses_id im
+ * Journal). Keine Stornorechnung: Die Rechnung selbst ist richtig und wird mit derselben Nummer neu übernommen.
+ * Nur anhängen, mit Siegel; je Rechnung höchstens eine.
+ */
+export const invoiceWithdrawals = pgTable("invoice_withdrawals", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  invoiceId: uuid("invoice_id")
+    .notNull()
+    .unique()
+    .references(() => invoices.id),
+  reason: text("reason").notNull().default(""),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
 
 /** Arbeitsanteil (#3620) an Rechnungs- und Angebotsposition und am Artikel: Prozent oder Betrag, nur mit Kennzeichen */
 const arbeitsanteilChecks = (tabelle: string, t: { arbeitskosten: AnyPgColumn; arbeitsanteilProzent: AnyPgColumn; arbeitsanteilBetrag: AnyPgColumn }) => [

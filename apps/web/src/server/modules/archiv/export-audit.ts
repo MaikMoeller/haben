@@ -32,7 +32,8 @@ const FUER_STEUERBERATUNG = new Set([
   ...["bank_neutralizations", "bank_opening_balances", "bank_statement_cancellations", "bank_statement_transactions", "bank_statements"],
   ...["bank_transactions", "betriebe", "cash_entries", "cash_entry_files", "company", "contact_notes", "contact_versions", "contacts", "cost_centers"],
   ...["datev_bookings", "datev_personenkonten", "document_amounts", "document_cancellations", "document_settlements", "document_splits", "documents"],
-  ...["dunnings", "exchange_rates", "input_tax_adjustments", "invoice_post_attachments", "invoice_settlements", "invoices", "journal_entries"],
+  ...["dunnings", "exchange_rates", "input_tax_adjustments", "invoice_post_attachments", "invoice_settlements", "invoice_withdrawals", "invoices"],
+  ...["journal_entries"],
   ...["journal_umstellung", "kleinunternehmer_changes", "own_accounts", "pauschalen", "reserved_ledger_accounts", "seal_formats", "seals"],
   ...["vat_extensions", "vat_frequencies", "vat_items_since", "vat_return_filings", "vat_returns", "write_offs", "year_closings", "zm_filings"],
 ]);

@@ -13,6 +13,7 @@ import {
 } from "@haben/core";
 import { and, desc, eq } from "drizzle-orm";
 import { db, schema } from "../../db/index.ts";
+import { invoiceNotWithdrawn } from "../../db/invoice-withdrawn.ts";
 import { invoiceDocumentTotals, nummerGleich } from "../rechnungen/index.ts";
 import { loadCompany } from "../stammdaten/index.ts";
 import { ownCompanyOf } from "./own-invoice-facts.ts";
@@ -33,7 +34,7 @@ export async function knownInvoiceNumber(invoiceNumber: string, gross: Cents, cu
   const [invoice] = await db
     .select({ id: schema.invoices.id, number: schema.invoices.number, currency: schema.invoices.currency })
     .from(schema.invoices)
-    .where(and(nummerGleich(schema.invoices.number, [number]), eq(schema.invoices.status, "final")))
+    .where(and(nummerGleich(schema.invoices.number, [number]), eq(schema.invoices.status, "final"), invoiceNotWithdrawn(schema.invoices.id)))
     .orderBy(desc(eq(schema.invoices.number, number)))
     .limit(1);
   if (!invoice || invoice.currency !== currency.trim().toUpperCase()) return null;

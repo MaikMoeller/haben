@@ -2,6 +2,7 @@ import { abweichenderEmpfaenger, bekannteIbans, compactIban, documentOpen, invoi
 import type { Buyer } from "@haben/dokumente";
 import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import { type Db, db, schema, type Tx } from "../../db/index.ts";
+import { invoiceNotWithdrawn } from "../../db/invoice-withdrawn.ts";
 import { documentNotCancelled } from "../../db/document-cancelled.ts";
 import { invoicePayments, invoiceTotalsById, paidByTarget, paperCancellationIds } from "../rechnungen/index.ts";
 import { listBankverbindungen, loadCompany } from "../stammdaten/index.ts";
@@ -70,7 +71,7 @@ async function finalInvoiceRows(q: Db | Tx) {
     })
     .from(schema.invoices)
     .leftJoin(schema.contacts, eq(schema.contacts.id, schema.invoices.contactId))
-    .where(and(eq(schema.invoices.status, "final"), inArray(schema.invoices.kind, ["rechnung", "korrektur"])))
+    .where(and(eq(schema.invoices.status, "final"), inArray(schema.invoices.kind, ["rechnung", "korrektur"]), invoiceNotWithdrawn(schema.invoices.id)))
     .orderBy(asc(schema.invoices.number));
   const stornos = await q
     .select({

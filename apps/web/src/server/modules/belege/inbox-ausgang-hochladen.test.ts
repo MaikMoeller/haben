@@ -85,6 +85,27 @@ describe.skipIf(!testDatabaseUrl)("Mehrere Ausgangsrechnungen hochladen (Postgre
     expect([await anzahl("invoices"), await anzahl("journal_entries"), await anzahl("documents")]).toEqual([0, 0, 0]);
   });
 
+  it("nach zurückgenommener Übernahme lässt sich dieselbe Datei wieder übernehmen, auch aus der Warteliste (#3969)", async () => {
+    const { withdrawForeignInvoice } = await import("../rechnungen/fremdrechnung-ruecknahme.ts");
+    const direkt = await eRechnung("SHOP-7");
+    await uebernommen("SHOP-7", direkt.bytes);
+    expect(await hochladen(direkt)).toMatchObject([{ stand: "vorhanden", nummerVergeben: true }]);
+    const [a] = await sql`select id from invoices`;
+    await withdrawForeignInvoice(actor, a!.id);
+    expect(await hochladen(direkt)).toMatchObject([{ stand: "neu", nummerVergeben: false }]);
+    const [wartend] = await belege.listOutgoing();
+    const [k] = await sql`select id from contacts`;
+    const b = await foreign.adoptForeignInvoice(
+      actor,
+      { number: "SHOP-7", issueDate: "2026-03-02", dueDate: "2026-03-16", contactId: k!.id, taxes: [{ rate: 1900, net: 10_000, tax: 1_900 }] },
+      direkt.bytes,
+      kleinunternehmerStand,
+    );
+    await belege.markOutgoingAdopted(actor, wartend!.id, b.id);
+    await withdrawForeignInvoice(actor, b.id);
+    expect((await belege.listOutgoing()).map((r) => r.id)).toEqual([wartend!.id]);
+  });
+
   it("eine abgelehnte Datei hält die anderen nicht auf, der Grund steht dabei", async () => {
     const png = { bytes: Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0]), filename: "foto.png" };
     const leer = { bytes: new Uint8Array(), filename: "leer.pdf" };

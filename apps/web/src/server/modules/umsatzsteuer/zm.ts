@@ -23,6 +23,7 @@ import {
 import { buildZmXml, type ElsterClient, type ElsterResult } from "@haben/elster";
 import { and, asc, desc, eq, inArray, isNull, ne, sql } from "drizzle-orm";
 import { db, schema, type Db, type Tx } from "../../db/index.ts";
+import { invoiceNotWithdrawn } from "../../db/invoice-withdrawn.ts";
 import { type Abgabeart, PRODUKT_VERSION, protokollSpalten, SPERRE, uebermitteln, type ElsterVorgang } from "../elster/index.ts";
 import { loadCompany, loadFrequencies } from "../stammdaten/index.ts";
 import { today } from "../../today.ts";
@@ -208,7 +209,7 @@ export async function zmSubmissions(period: VatPeriod) {
     .orderBy(desc(schema.zmSubmissions.createdAt));
 }
 
-const zmZeilen = (quellen: readonly ZmQuelle[]) => aggregateZm(quellen.map((r) => ({ ustId: r.ustId, art: r.art, base: r.base })));
+export const zmZeilen = (quellen: readonly ZmQuelle[]) => aggregateZm(quellen.map((r) => ({ ustId: r.ustId, art: r.art, base: r.base })));
 
 /** Quartal oder Kalenderjahr, je nach Einstellung; für den anderen Zeitraum nur noch Berichtigungen */
 export function zmZeitraumProblem(settings: readonly VatFrequencySetting[], period: VatPeriod): ZmIssue | null {
@@ -294,7 +295,7 @@ export async function zmZeitraeume(q: Db | Tx = db): Promise<(VatPeriod & { sent
         igDeliveryReportDate: schema.invoices.igDeliveryReportDate,
       })
       .from(schema.invoices)
-      .where(and(rc, eq(schema.invoices.status, "final"))),
+      .where(and(rc, eq(schema.invoices.status, "final"), invoiceNotWithdrawn(schema.invoices.id))),
     q
       .selectDistinct({ date: schema.writeOffs.date })
       .from(schema.writeOffs)

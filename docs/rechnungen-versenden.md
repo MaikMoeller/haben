@@ -116,7 +116,7 @@ Unter **Versand** (beim Angebot **Per E-Mail**) steht dann „Geplant für 12.05
 
 ### Wenn sie nicht hinausgeht
 
-- **Entfällt:** Stornierst oder korrigierst du die Rechnung vorher oder sendest sie von Hand, geht die geplante E-Mail nicht mehr hinaus. Der Grund steht am Beleg. Geht die Rechnung mit einer [Übersicht offener Rechnungen](rechnungen-raten.md#offene-rechnungen-senden) mit, bleibt der Termin.
+- **Entfällt:** Stornierst oder korrigierst du die Rechnung vorher, nimmst du ihre [Übernahme zurück](rechnungen-fremdsystem.md#falsch-übernommen) oder sendest sie von Hand, geht die geplante E-Mail nicht mehr hinaus. Der Grund steht am Beleg. Geht die Rechnung mit einer [Übersicht offener Rechnungen](rechnungen-raten.md#offene-rechnungen-senden) mit, bleibt der Termin.
 - **Haben lief zum Termin nicht:** Die E-Mail geht nach dem nächsten Start hinaus, wenn der Termin höchstens einen Tag her ist. Sonst bleibt sie liegen.
 - **Nicht gesendet:** Eine gescheiterte oder liegen gebliebene E-Mail steht auf der Übersicht unter **Zu erledigen**. Haben versucht es nicht von selbst noch einmal.
 - **Ungeklärt:** Endete Haben mitten im Senden oder antwortete der Mailserver nicht mehr, kann die E-Mail schon hinausgegangen sein. Auch das steht unter **Zu erledigen**; frag beim Kunden nach, bevor du sie noch einmal sendest.
@@ -135,7 +135,7 @@ Der Hinweis verschwindet, sobald
 
 - dieselbe E-Mail erneut hinausgeht, bei Mahnungen dieselbe Stufe,
 - du auf **Abhaken** klickst,
-- die Rechnung storniert oder das Angebot ersetzt oder beantwortet ist,
+- die Rechnung storniert, ihre Übernahme zurückgenommen oder das Angebot ersetzt oder beantwortet ist,
 - bei der Auftragsbestätigung auf Abruf die Annahme zurückgenommen ist oder eine festgeschriebene hinausging.
 
 Im Verlauf bleibt die E-Mail „Gesendet“. [Ohne Hinweis heißt nicht „angekommen“](einrichtung-email.md#unzustellbare-e-mails).

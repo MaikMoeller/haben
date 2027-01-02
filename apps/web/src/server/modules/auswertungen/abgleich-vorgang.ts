@@ -303,7 +303,7 @@ async function erledigteIstRechnungen(year: number, q: Db | Tx): Promise<Vorgang
         isNull(i.advanceAccounting),
         isNull(i.correctsId),
         isNull(i.lexofficeVoucherId),
-        sql`not exists (select 1 from invoices k where k.corrects_id = ${i.id})`,
+        sql`not exists (select 1 from invoices k where k.corrects_id = ${i.id}) and ${i.id} not in (select invoice_id from invoice_withdrawals)`,
         sql`not exists (select 1 from invoice_settlements s where s.invoice_id = ${i.id} or s.counter_invoice_id = ${i.id})`,
       ),
     );

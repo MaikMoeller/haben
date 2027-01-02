@@ -1,6 +1,7 @@
 import { kost1Zuwachs, nachKost1, periodRange, type AdvanceVatChange, type Kost1Betrag, type TaxTreatment, type VatPeriod, kaeuferAnzeige } from "@haben/core";
 import { and, eq, gte, inArray, isNull, lt, or, sql } from "drizzle-orm";
 import { schema, type Db, type Tx } from "../../db/index.ts";
+import { invoiceNotWithdrawn, withdrawnNowIds } from "../../db/invoice-withdrawn.ts";
 import { advancePayments, anzahlungenImStorno, anzahlungsAbzuege, invoiceTaxReader, invoiceTotalsById, rechnungKost1Gewichte } from "../rechnungen/index.ts";
 import type { RevenueSource } from "./vat-figures.ts";
 
@@ -28,8 +29,17 @@ async function entgeltJeBeleg(ids: string[], q: Db | Tx): Promise<Map<string, nu
   return new Map(ids.map((id) => [id, (totals.get(id)?.net ?? 0) - (abzuege.get(id) ?? 0)]));
 }
 
+/** Welche Rechnungen eine Abfrage meint: die geltenden oder die in dieser Transaktion zurückgenommenen (#3969, voranmeldung-frage.ts) */
+export type Rechnungsstand = "gilt" | "jetzt zurückgenommen";
+
 /** Rechnungen, Stornos und Korrekturen der Behandlungen mit Leistung im Zeitraum, je Beleg mit dem Entgelt der Leistung */
-export async function rechnungenNachLeistung(period: VatPeriod, behandlungen: readonly TaxTreatment[], zaehlt: Zaehlt, q: Db | Tx): Promise<RevenueSource[]> {
+export async function rechnungenNachLeistung(
+  period: VatPeriod,
+  behandlungen: readonly TaxTreatment[],
+  zaehlt: Zaehlt,
+  q: Db | Tx,
+  stand: Rechnungsstand = "gilt",
+): Promise<RevenueSource[]> {
   const { start, end } = periodRange(period);
   const i = schema.invoices;
   const imZeitraum = (spalte: typeof i.issueDate | typeof i.serviceDate) => and(gte(spalte, start), lt(spalte, end));
@@ -39,6 +49,7 @@ export async function rechnungenNachLeistung(period: VatPeriod, behandlungen: re
     .where(
       and(
         eq(i.status, "final"),
+        stand === "gilt" ? invoiceNotWithdrawn(i.id) : sql`${i.id} in (${withdrawnNowIds})`,
         inArray(i.taxTreatment, [...behandlungen]),
         // aus Lexoffice übernommen: dort schon gemeldet
         isNull(i.lexofficeVoucherId),

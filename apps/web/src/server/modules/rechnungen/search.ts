@@ -32,7 +32,7 @@ function rechnungsTreffer(
   fundstelle: ReturnType<typeof fundstelleAus> | undefined,
 ) {
   const { id, number, gross, issueDate, status, kind, documentType, listStatus, dueDate, raten } = row;
-  const { paid, open, settledOn, cancelledBy, aufgehobenDurch, correctsNumber } = row;
+  const { paid, open, settledOn, cancelledBy, withdrawn, aufgehobenDurch, correctsNumber } = row;
   const [dunning] = geltendeMahnungen(
     { dueDate, raten },
     dunnings.filter((entry) => entry.invoiceId === id),
@@ -53,6 +53,7 @@ function rechnungsTreffer(
     open,
     settledOn,
     cancelledBy,
+    withdrawn,
     aufgehobenDurch,
     correctsNumber,
     dunning: dunning ? { level: dunning.level, dueDate: dunning.dueDate } : null,

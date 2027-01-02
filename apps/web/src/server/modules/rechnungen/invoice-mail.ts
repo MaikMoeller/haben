@@ -15,6 +15,7 @@ import { type BelegVersand, belegVersand, mailChoices, markenAbsender } from "./
 import { documentGross, dunningValues, invoiceValues, quoteValues } from "./mail-werte.ts";
 import { quoteReminderProblemOf } from "./quote-reminder.ts";
 import { replacedByNumber } from "./quote-revision.ts";
+import { ruecknahmeVon, UEBERNAHME_ZURUECKGENOMMEN } from "./fremdrechnung-ruecknahme.ts";
 import { gemahnteFaelligkeit } from "./ratenzahlung.ts";
 import { type MailDocument, type SeenMail, sendByHand } from "./scheduled-mail.ts";
 import { quoteFilename } from "./quotes.ts";
@@ -105,6 +106,7 @@ export async function loadInvoice(id: string) {
   const [invoice] = await db.select().from(schema.invoices).where(eq(schema.invoices.id, id));
   if (!invoice) throw new MailError("Rechnung nicht gefunden.");
   if (invoice.status !== "final" || !invoice.number) throw new MailError("Nur festgeschriebene Rechnungen lassen sich versenden.");
+  if (await ruecknahmeVon(id)) throw new MailError(UEBERNAHME_ZURUECKGENOMMEN);
   return { ...invoice, number: invoice.number };
 }
 

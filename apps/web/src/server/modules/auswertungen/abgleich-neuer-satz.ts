@@ -11,6 +11,7 @@ import {
 } from "@haben/core";
 import { and, eq, inArray, sql, type SQL } from "drizzle-orm";
 import { schema, type Db, type Tx } from "../../db/index.ts";
+import { invoiceNotWithdrawn } from "../../db/invoice-withdrawn.ts";
 import { invoicePaymentGroups, invoiceTaxReader, invoiceTotalsById, mixeNachVerrechnungen, verrechnungsZeilen } from "../rechnungen/index.ts";
 import { nachgebuchtHinweis, type VerrechnungsZeile } from "./abgleich-steuerumbuchung.ts";
 
@@ -97,7 +98,7 @@ export async function rechnungenMitStaenden(auswahl: SQL, q: Db | Tx) {
   const rechnungen = await q
     .select()
     .from(i)
-    .where(and(eq(i.status, "final"), auswahl));
+    .where(and(eq(i.status, "final"), invoiceNotWithdrawn(i.id), auswahl));
   if (rechnungen.length === 0) return [];
   const ids = rechnungen.map((r) => r.id);
   const gruppen = await invoicePaymentGroups(ids, q);

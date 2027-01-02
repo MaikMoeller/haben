@@ -218,6 +218,26 @@ describe.skipIf(!testDatabaseUrl)("Korrektur, die den Rest aufhebt (Postgres, #4
     await expect(uebernehmen(await gutschrift("SHOP-G-0079", "2026-10-13", [artikel("Artikel A", 100)]))).rejects.toThrow(/unter 0/);
   }, 60_000);
 
+  it("Übernahme zurückgenommen (#3969): die Korrekturen heben die neu übernommene Rechnung auf, und die lässt sich nicht mehr zurücknehmen", async () => {
+    const { withdrawForeignInvoice } = await import("./fremdrechnung-ruecknahme.ts");
+    const falsch = await rechnung("SKR03", "soll");
+    await withdrawForeignInvoice(actor, falsch);
+    const pdf = (await buildEInvoice(sampleDocument({ number: "SHOP-1042", lines: standard }))).pdf;
+    const [kunde] = await sql`select id from contacts`;
+    const proposal = await foreign.foreignInvoiceProposal(datei(pdf));
+    const { id } = await foreign.adoptForeignInvoiceFile(actor, { ...proposal, contactId: kunde!.id }, datei(pdf), kleinunternehmerStand);
+    const pdfErste = await erste();
+    const { number, issueDate } = await foreign.foreignInvoiceProposal(datei(pdfErste));
+    await expect(korrektur.adoptForeignCorrectionFile(actor, { invoiceId: falsch, number, issueDate }, datei(pdfErste))).rejects.toThrow(/storniert/);
+    await uebernehmen(pdfErste);
+    await uebernehmen(await zweite());
+
+    expect((await invoices.listInvoices("2026-12-01", falsch))[0]).toMatchObject({ open: 0, listStatus: "storniert", withdrawn: true, aufgehobenDurch: null });
+    expect((await invoices.listInvoices("2026-12-01", id))[0]).toMatchObject({ open: 0, listStatus: "aufgehoben", aufgehobenDurch: "SHOP-G-0078" });
+    expect(await salden()).toEqual([]);
+    await expect(withdrawForeignInvoice(actor, id)).rejects.toThrow(/Storno, eine Korrektur/);
+  }, 60_000);
+
   /** Zahlungseingang am Bankkonto, der Rechnung zugeordnet; negativ eine Erstattung auf eine Korrektur */
   async function zahlen(invoiceId: string, betrag: number) {
     const [konto] = await sql`insert into bank_accounts (name, iban, purpose) values ('Geschäftskonto', 'DE89370400440532013000', 'geschaeft') returning id`;

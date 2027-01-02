@@ -51,6 +51,7 @@ export { ladeZahllast, offeneUmsatzsteuer, type OffeneUmsatzsteuer } from "./zah
 export { belegBuchungstag, belegBuchungstagIn, ohneKreditor, type BelegTagAngaben } from "./buchungstag-beleg.ts";
 export { mitVoranmeldungFrage, mitVoranmeldungPruefung } from "./voranmeldung-frage.ts";
 export { gesendeteAbweichungen, gesendetText, type GesendetAbweichung } from "./gesendet-pruefen.ts";
+export { ruecknahmeFolgen, zmBerichtigungOffen, type RuecknahmeFolgen } from "./ruecknahme-folgen.ts";
 export { quartalVon, ZM_POSTEN, zmAbweichungen, zmAbweichungenImJahr, type ZmAbweichung } from "./zm-pruefen.ts";
 export { bestaetigeZmNummern, zuBestaetigendeNummern } from "./zm-bestaetigung.ts";
 export { runDueUstIdPruefung, ungueltigeUstIdNrn, type UngueltigeUstId } from "./ustid-pruefung.ts";

@@ -57,7 +57,7 @@ function AbgelegtText({ data, rueckgaengig }: { data: Detail; rueckgaengig: bool
   return (
     <>
       {data.rechnungStorniert
-        ? `Die ${wort} ist inzwischen storniert.${rueckgaengig ? " Ist der Beleg doch eine Ausgabe, mach das Ablegen rückgängig." : ""}`
+        ? `${data.rechnungZurueckgenommen ? `Die Übernahme der ${wort} ist inzwischen zurückgenommen` : `Die ${wort} ist inzwischen storniert`}.${rueckgaengig ? " Ist der Beleg doch eine Ausgabe, mach das Ablegen rückgängig." : ""}`
         : data.rechnungId
           ? "Der Beleg bleibt als Original erhalten; gebucht ist die übernommene Ausgangsrechnung."
           : "Der Beleg bleibt im Archiv und als Anlage erhalten."}

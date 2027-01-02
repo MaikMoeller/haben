@@ -629,6 +629,55 @@ test("Über die API gemeldeter Versand: Nach dem Übernehmen ist die Rechnung al
   await expect(bereich.getByRole("button", { name: "Erneut senden" })).toBeVisible();
 });
 
+test("Beim falschen Kunden übernommen: Übernahme zurücknehmen, die Datei wartet wieder, dieselbe Nummer geht noch einmal (#3969)", async () => {
+  await kontaktAnlegen(page, CUSTOMERS[1]!);
+  const sql = testClient(databaseUrlFuer("fremdrechnung-eingang"), { max: 1, onnotice: () => {} });
+  try {
+    await imPostfachAblegen(sql, "RN-1");
+  } finally {
+    await sql.end();
+  }
+  const ausDerKarteUebernehmen = async (kunde: string) => {
+    await gehe(page, "/rechnungen");
+    await page.getByRole("region", { name: "Zu übernehmen" }).getByRole("button", { name: "Übernehmen RN-1" }).click();
+    await expect(page.getByRole("form", { name: "Angaben zur Rechnung" })).toBeVisible();
+    await angabenEintragen("RN-1");
+    await kundeWaehlen(page, kunde);
+    await uebernehmen(page);
+    await page.waitForURL(/rechnungen\/[0-9a-f-]{36}$/);
+    await expect(page.getByRole("heading", { name: "Rechnung RN-1" })).toBeVisible();
+  };
+  await ausDerKarteUebernehmen(KUNDE);
+
+  const knopf = page.getByRole("button", { name: "Übernahme zurücknehmen" });
+  await expect(knopf).toHaveAccessibleDescription(/falsch übernommen/);
+  await knopf.click();
+  const dialog = page.getByRole("dialog", { name: "Übernahme zurücknehmen?" });
+  for (const text of ["RN-1", CUSTOMERS[0]!.name, "4.760,00 €"]) await expect(dialog.locator("dl")).toContainText(text);
+  await expect(dialog).toContainText("brauchst du ein Storno oder eine Korrektur");
+  expect(await axeVerstoesse(page)).toEqual([]);
+  await dialog.getByRole("button", { name: "Abbrechen" }).click();
+  await expect(knopf).toBeFocused();
+  await knopf.click();
+  await dialog.getByLabel("Grund (optional)").fill("falscher Kunde");
+  await dialog.getByRole("button", { name: "Zurücknehmen", exact: true }).click();
+  await expect(page.getByText(/Übernahme zurückgenommen am .*\(falscher Kunde\)/)).toBeVisible();
+  await expect(dialog).toBeHidden();
+  await expect(page.getByText("Übernahme zurückgenommen.", { exact: true })).toBeFocused();
+  await expect(knopf).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Stornieren" })).toHaveCount(0);
+  expect(await axeVerstoesse(page)).toEqual([]);
+
+  await ausDerKarteUebernehmen(`${CUSTOMERS[1]!.name} · ${CUSTOMERS[1]!.city}`);
+  await gehe(page, "/rechnungen");
+  const zeilen = page.locator("a.table-row").filter({ hasText: "RN-1" });
+  await expect(zeilen).toHaveCount(2);
+  await expect(zeilen.filter({ hasText: CUSTOMERS[0]!.name })).toContainText("Zurückgenommen");
+  await expect(zeilen.filter({ hasText: CUSTOMERS[1]!.name })).not.toContainText("Zurückgenommen");
+  await zeilen.filter({ hasText: CUSTOMERS[0]!.name }).click();
+  await expect(page.getByRole("link", { name: "Rechnung RN-1" })).toBeVisible();
+});
+
 test("Keine Seitenfehler im ganzen Durchlauf", () => {
   expect(pageErrors).toEqual([]);
 });

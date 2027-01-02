@@ -31,7 +31,7 @@ Beim Festschreiben bekommen ein Siegel:
 - jede Voranmeldung, jedes Angebot und jede Lohnabrechnung,
 - jede gebuchte Anlage und jeder festgeschriebene Kontoauszug.
 
-Schon beim Anlegen bekommen es Zeilen in Kassenbuch, Fahrtenbuch samt Privatanteil, Zuordnungen, Pauschalen und AfA. Ebenso gebuchte Privatnutzung gemieteter oder geleaster Fahrzeuge und Stornos von Kontoauszügen.
+Schon beim Anlegen bekommen es Zeilen in Kassenbuch, Fahrtenbuch samt Privatanteil, Zuordnungen, Pauschalen und AfA. Ebenso gebuchte Privatnutzung gemieteter oder geleaster Fahrzeuge, Stornos von Kontoauszügen und zurückgenommene [Übernahmen von Rechnungen](rechnungen-fremdsystem.md#falsch-übernommen).
 
 Siegel aus Versionen vor dem Dokument behalten ihren Hash. Das Update legte zu jedem den Text ab, über den er ging, und vermerkte das im Protokoll.
 

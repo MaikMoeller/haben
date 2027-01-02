@@ -102,7 +102,7 @@ Eine beim Vermerk angenommene Rundung steht dort als Differenz bei Kz 83; die Be
 
 ### Buchen in einen abgegebenen Zeitraum
 
-Festgeschrieben wird die Anmeldung, nicht der Monat: Buchungen im Monat sind danach weiter möglich. Ändert eine Buchung die Kennzahlen einer abgegebenen oder vermerkten Voranmeldung, fragt Haben vorher nach und nennt Zeitraum und Wirkung. Das gilt, wenn du einen Beleg buchst, im Bankabgleich zuordnest oder Vorschläge bestätigst, eine Zahlung von Hand einträgst und wenn du Rechnungen festschreibst. Mehrere Buchungen auf einmal ergeben eine Frage.
+Festgeschrieben wird die Anmeldung, nicht der Monat: Buchungen im Monat sind danach weiter möglich. Ändert eine Buchung die Kennzahlen einer abgegebenen oder vermerkten Voranmeldung, fragt Haben vorher nach und nennt Zeitraum und Wirkung. Das gilt, wenn du einen Beleg buchst, im Bankabgleich zuordnest oder Vorschläge bestätigst, eine Zahlung von Hand einträgst, Rechnungen festschreibst oder eine [falsch übernommene Rechnung zurücknimmst](rechnungen-fremdsystem.md#falsch-übernommen). Mehrere Buchungen auf einmal ergeben eine Frage.
 
 | Mit der Buchung | Was daraus folgt |
 | --- | --- |

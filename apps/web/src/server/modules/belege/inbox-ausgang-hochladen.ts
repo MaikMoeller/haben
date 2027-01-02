@@ -1,7 +1,8 @@
 import { gekuerzterDateiname } from "@haben/core";
-import { eq } from "drizzle-orm";
+import { eq, and } from "drizzle-orm";
 import { HOECHSTENS_AUSGANGSRECHNUNGEN } from "../../../lib/ausgang-hochladen.ts";
 import { db, schema } from "../../db/index.ts";
+import { invoiceNotWithdrawn } from "../../db/invoice-withdrawn.ts";
 import { originalSha256 } from "../../db/invoice-original.ts";
 import { UserError } from "../../errors.ts";
 import { sha256Of, sniff } from "../../storage.ts";
@@ -43,7 +44,10 @@ const abgelehnt = (filename: string, grund: string): Hochgeladen => ({ ...LEER, 
 
 /** Legt die Datei ab, falls sie noch nicht wartet und noch keine Rechnung aus ihr entstanden ist */
 async function ablegen(actor: string, file: { bytes: Uint8Array; filename: string }, sha256: string): Promise<Pick<Hochgeladen, "stand" | "rechnung">> {
-  const [rechnung] = await db.select({ number: schema.invoices.number }).from(schema.invoices).where(eq(originalSha256, sha256));
+  const [rechnung] = await db
+    .select({ number: schema.invoices.number })
+    .from(schema.invoices)
+    .where(and(eq(originalSha256, sha256), invoiceNotWithdrawn(schema.invoices.id)));
   if (rechnung) return { stand: "vorhanden", rechnung: rechnung.number };
   const eintrag = await outgoingBySha256(sha256);
   if (!eintrag) return { stand: (await hochladenAblegen(actor, file)).duplicate ? "wartet" : "neu", rechnung: null };

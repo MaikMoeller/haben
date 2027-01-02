@@ -1,5 +1,6 @@
-import { and, eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { schema, type Tx } from "../../db/index.ts";
+import { cancelledIds } from "./cancelled-invoices.ts";
 import { DeliveryNoteError, DeliveryNoteLockedError } from "./delivery-note-error.ts";
 import { getDeliveryNote } from "./delivery-notes-read.ts";
 import { finalizeDeliveryNote } from "./delivery-notes.ts";
@@ -31,7 +32,7 @@ async function assertNichtStorniert(tx: Tx, invoiceId: string) {
   const [storno] = await tx
     .select({ id: inv.id })
     .from(inv)
-    .where(and(eq(inv.correctsId, invoiceId), eq(inv.kind, "storno"), eq(inv.status, "final")))
+    .where(and(eq(inv.id, invoiceId), sql`${inv.id} in (${cancelledIds})`))
     .limit(1);
   if (storno) throw new DeliveryNoteError("Die Rechnung ist storniert. Den Lieferschein dazu schreibst du nur in Haben fest.");
 }

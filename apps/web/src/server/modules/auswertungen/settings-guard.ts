@@ -16,6 +16,7 @@ import { bankverbindungNachIban, loadBankverbindung, loadCompany, offeneFragenEr
 import { wartendeVorsteuer } from "../umsatzsteuer/index.ts";
 import { withActor } from "../../db/actor.ts";
 import { db, schema, type Db, type Tx } from "../../db/index.ts";
+import { invoiceNotWithdrawn } from "../../db/invoice-withdrawn.ts";
 import { UserError } from "../../errors.ts";
 import { inVorlageSql } from "../../db/vorlagegrundlage.ts";
 import { regelbesteuerungAbProblem } from "./regelbesteuerung-ab.ts";
@@ -88,7 +89,7 @@ export async function settingsLocks(today: string, q: Db | Tx = db, { uebernahme
   const [advance] = await q
     .select({ id: schema.invoices.id })
     .from(schema.invoices)
-    .where(and(eq(schema.invoices.status, "final"), eq(schema.invoices.advanceAccounting, "deferred")))
+    .where(and(eq(schema.invoices.status, "final"), eq(schema.invoices.advanceAccounting, "deferred"), invoiceNotWithdrawn(schema.invoices.id)))
     .limit(1);
   const [firma] = await q
     .select({
