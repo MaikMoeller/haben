@@ -17,7 +17,7 @@ Eine Integration, die die Auslieferung führt, legt je Paket einen [Lieferschein
 - `deliveryAddress` wie bei [Rechnungsentwürfen](api-rechnungen.md#referenznummern); fehlt das Feld, gilt die der Bestätigung, `null` heißt wie Rechnungsanschrift.
 - `externalSource` und `externalId`: Ein zweiter Aufruf mit derselben Kombination liefert den vorhandenen Lieferschein mit `200`, auch festgeschrieben.
 
-Mehr als offen ist erlaubt: Die Antwort kommt mit `201` und nennt die Position unter `warnings` mit der Restmenge. Eine unbekannte Auftragsbestätigung, eine unbekannte oder doppelte Position und ein `detail`, mit dem der Text der Position länger als 2000 Zeichen würde, ergeben `422`; `issues` nennt das Feld.
+Mehr als offen ist erlaubt: Die Antwort kommt mit `201` und nennt die Position unter `warnings` mit der Restmenge. Eine unbekannte oder stornierte Auftragsbestätigung, eine unbekannte oder doppelte Position und ein `detail`, mit dem der Text der Position länger als 2000 Zeichen würde, ergeben `422`; `issues` nennt das Feld.
 
 `PATCH` ändert nur die genannten Felder eines Entwurfs, `lines` ersetzt alle Positionen; `DELETE` löscht ihn. Auch wenn gleichzeitig jemand denselben Entwurf ändert, gilt dasselbe wie bei [Rechnungen](api-beispiele.md#beispiele). Ein festgeschriebener Lieferschein bleibt, wie er ist: `PATCH` und `DELETE` geben `409`. `GET /lieferscheine` filtert nach `orderConfirmationId`, `status` (`draft`, `final`) und externer Referenz. Jeder Lieferschein nennt unter `url` seine Seite in Haben.
 

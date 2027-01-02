@@ -16,6 +16,7 @@ export function OrderConfirmationsCard({ confirmations }: { confirmations: Detai
             </Link>
             <span className="small muted" style={{ display: "block" }}>
               {formatDate(confirmation.issueDate)}
+              {confirmation.cancelledOn && ` · Storno am ${formatDate(confirmation.cancelledOn)}`}
             </span>
           </span>
         </div>

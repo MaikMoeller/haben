@@ -127,8 +127,8 @@ describe.skipIf(!testDatabaseUrl)("Rechnung zur Auftragsbestätigung: Korrekture
     const entwurf = await rechnungen.confirmationToInvoice(actor, confirmation.id, heute, { quantities: [{ position: 1, quantity: 5_000 }] });
     await rechnungen.confirmationToInvoice(actor, confirmation.id, heute, { quantities: [{ position: 1, quantity: 1_000 }] });
     expect(await rechnungen.confirmationFrame(entwurf.id)).toEqual([
-      { position: 1, unit: "Stk.", confirmed: 10_000, others: 8_000 },
-      { position: 2, unit: "Stk.", confirmed: 4_000, others: 0 },
+      { position: 1, unit: "Stk.", confirmed: 10_000, others: 8_000, cancelled: false },
+      { position: 2, unit: "Stk.", confirmed: 4_000, others: 0, cancelled: false },
     ]);
     expect(await rechnungen.confirmationFrame((await rechnungen.createDraft(actor, { ...(await leererEntwurf(erste.id)), quoteId: null })).id)).toEqual([]);
   });

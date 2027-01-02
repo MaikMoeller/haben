@@ -3557,6 +3557,27 @@
       "function": "public.haben_reject_truncate()"
     },
     {
+      "table": "public.order_confirmation_cancellations",
+      "name": "order_confirmation_cancellations_append_only",
+      "enabled": "O",
+      "definition": "CREATE TRIGGER order_confirmation_cancellations_append_only BEFORE DELETE OR UPDATE ON public.order_confirmation_cancellations FOR EACH ROW EXECUTE FUNCTION public.haben_append_only()",
+      "function": "public.haben_append_only()"
+    },
+    {
+      "table": "public.order_confirmation_cancellations",
+      "name": "order_confirmation_cancellations_audit",
+      "enabled": "O",
+      "definition": "CREATE TRIGGER order_confirmation_cancellations_audit AFTER INSERT ON public.order_confirmation_cancellations FOR EACH ROW EXECUTE FUNCTION public.haben_audit()",
+      "function": "public.haben_audit()"
+    },
+    {
+      "table": "public.order_confirmation_cancellations",
+      "name": "order_confirmation_cancellations_no_truncate",
+      "enabled": "O",
+      "definition": "CREATE TRIGGER order_confirmation_cancellations_no_truncate BEFORE TRUNCATE ON public.order_confirmation_cancellations FOR EACH STATEMENT EXECUTE FUNCTION public.haben_reject_truncate()",
+      "function": "public.haben_reject_truncate()"
+    },
+    {
       "table": "public.order_confirmation_number_counters",
       "name": "order_confirmation_number_counters_audit",
       "enabled": "O",
@@ -5481,8 +5502,8 @@
       "config": [],
       "language": "sql",
       "securityDefiner": false,
-      "sourceHash": "e7885fed7596e7f95eb279862d461c341df6d25bdc06a5cd1690ac789ef70db1",
-      "definitionHash": "519caf9cd42dcd6f7d8673209d7067d3e15f24b781b53d2f03f162cfea64c2a5"
+      "sourceHash": "6a3e30511968e7e3d191422aa7ddd0fe93d4c1125be1ca1e8a45cd146cd04c27",
+      "definitionHash": "9f018650e192e41cc52ab9f4a89fed35a74b6d345c91703350a528e92c7c2e31"
     },
     {
       "name": "public.haben_bank_duplicate(umsatz_id uuid)",

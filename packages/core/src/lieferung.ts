@@ -12,13 +12,13 @@ export function deliveryRemainder(ordered: Millis, delivered: Millis): Millis {
   return Math.max(0, ordered - delivered);
 }
 
-/** Lieferstand einer Auftragsbestätigung: nichts, ein Teil oder alles geliefert */
-export type DeliveryStatus = "none" | "partial" | "complete";
+/** Lieferstand einer Auftragsbestätigung: nichts, ein Teil oder alles geliefert; nach ihrem Storno (#4707) ganz oder nur der Rest storniert */
+export type DeliveryStatus = "none" | "partial" | "complete" | "cancelled" | "restCancelled";
 
 /** Vollständig ist sie, wenn keine Position mehr offen ist; Übermenge an einer gleicht keine andere aus */
-export function deliveryStatus(lines: readonly { ordered: Millis; delivered: Millis }[]): DeliveryStatus {
-  if (!lines.some((line) => line.delivered > 0)) return "none";
-  return lines.every((line) => deliveryRemainder(line.ordered, line.delivered) === 0) ? "complete" : "partial";
+export function deliveryStatus(lines: readonly { ordered: Millis; delivered: Millis }[], cancelled = false): DeliveryStatus {
+  if (!lines.some((line) => line.delivered > 0)) return cancelled ? "cancelled" : "none";
+  return lines.every((line) => deliveryRemainder(line.ordered, line.delivered) === 0) ? "complete" : cancelled ? "restCancelled" : "partial";
 }
 
 /** Positionen, die mehr liefern als noch offen ist, mit ihrer Restmenge */

@@ -4,6 +4,8 @@ import { referenzWerte } from "../../lib/referenzen.ts";
 import { authMiddleware } from "../middleware.ts";
 import { notFound } from "@tanstack/react-router";
 import {
+  cancelConfirmationSchema,
+  cancelOrderConfirmation,
   confirmationDeliveryState,
   confirmationQuotePreview,
   confirmationToInvoice,
@@ -83,7 +85,17 @@ export const getOrderConfirmationDetail = createServerFn({ method: "GET" })
     if (!confirmation || !state) throw notFound();
     // Wird das Angebot schon am Angebot oder über eine andere Bestätigung abgerechnet, steht der Grund statt des Knopfs (#2828)
     const blocked = await quoteBilledProblem(confirmation.quoteId, undefined, confirmation.id);
-    return { confirmation, references: referenzWerte(state.texts), deliveryNotes, lines: state.lines, invoices: state.invoices, blocked, mails, undelivered };
+    return {
+      confirmation,
+      references: referenzWerte(state.texts),
+      deliveryNotes,
+      lines: state.lines,
+      cancelled: state.cancelled,
+      invoices: state.invoices,
+      blocked,
+      mails,
+      undelivered,
+    };
   });
 
 /** Rechnungsentwurf zur Bestätigung (#2828): alles noch nicht Berechnete oder nur das Gelieferte */
@@ -94,3 +106,9 @@ export const invoiceFromConfirmation = createServerFn({ method: "POST" })
     const invoice = await confirmationToInvoice(context.user.id, data.id, today(), { scope: data.scope, dateOnFinalize: true });
     return { id: invoice.id };
   });
+
+/** Storno einer festgeschriebenen Auftragsbestätigung (#4707): was noch nicht geliefert ist, kommt nicht mehr */
+export const cancelOrderConfirmationFn = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator(cancelConfirmationSchema)
+  .handler(({ data, context }) => cancelOrderConfirmation(context.user.id, data, today()));

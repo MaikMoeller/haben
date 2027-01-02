@@ -65,7 +65,8 @@ export function selectionState(quote: Quote, quantities: string[]) {
 }
 
 /** Schlüssel des Formulars: Der Router zeigt erst den alten Stand, mit neuem Stand beginnt der Vorschlag neu */
-export const formKey = (quote: Quote) => [quote.id, quote.selection.join(","), ...quote.existing.map((confirmation) => confirmation.id)].join(" ");
+export const formKey = (quote: Quote) =>
+  [quote.id, quote.selection.join(","), ...quote.existing.map((confirmation) => `${confirmation.id}${confirmation.cancelledOn ?? ""}`)].join(" ");
 
 /** Eingaben und was aus ihnen folgt; ohne Angebot leer */
 export function useQuoteSelection(quote: NewConfirmation["quote"]) {

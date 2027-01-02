@@ -65,10 +65,13 @@ export const getDeliveryNoteDetail = createServerFn({ method: "GET" })
     const { version, result: note } = await withDraftVersion("lieferschein", data, () => getDeliveryNote(data));
     if (!note) throw notFound();
     // Im Entwurf stehen die gespeicherten Lieferanschriften des Kunden zur Wahl (#913)
-    const contactId = note.status !== "draft" ? null : note.confirmation ? (await getOrderConfirmation(note.confirmation.id))?.contactId : note.contactId;
+    const confirmation = note.confirmation ? await getOrderConfirmation(note.confirmation.id) : null;
+    const contactId = note.status !== "draft" ? null : note.confirmation ? confirmation?.contactId : note.contactId;
     const contact = contactId ? await getContact(contactId) : null;
     return {
       ...note,
+      /** Auftragsbestätigung storniert (#4707): Nach dem Storno des Lieferscheins gibt es keinen neuen zu ihr */
+      confirmationCancelled: Boolean(confirmation?.cancelledOn),
       /** Stand des Entwurfs fürs Festschreiben (draft-version.ts) */
       version: note.status === "draft" ? version : null,
       lieferanschriften: contact?.contact.lieferanschriften ?? [],

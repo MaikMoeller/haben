@@ -12,7 +12,7 @@ Mit einer Auftragsbestätigung hältst du fest, was dein Kunde bestellt hat. [Li
 
 Eine **festgeschriebene Auftragsbestätigung** hat eine eigene Nummer, ab Werk `AB-2026-001` ([Nummernformat](einrichtung-nummern.md#nummernformat)), und ein gespeichertes PDF, das ihre Seite zeigt.
 
-Sie bucht nichts und erzeugt keine Rechnung. Eine festgeschriebene Auftragsbestätigung lässt sich weder ändern noch löschen.
+Sie bucht nichts und erzeugt keine Rechnung. Eine festgeschriebene Auftragsbestätigung lässt sich weder ändern noch löschen, aber [stornieren](#stornieren).
 
 Du legst sie an:
 
@@ -65,6 +65,19 @@ Lieferschein und Rechnung zur Bestätigung rechnen mit ihren Mengen.
 
 Ersetzt eine neue eine frühere, etwa 8 statt 5 Lizenzen, rechne nur die neue ab: Haben erkennt das nicht, solange beide zusammen im Angebot bleiben.
 
+## Stornieren
+
+Bestellt der Kunde ab oder kommt der Rest nicht mehr, wählst du auf der Seite der Bestätigung **Stornieren**, nach einer Teillieferung **Rest stornieren**, auf Wunsch mit einem Grund. Storniert ist dann alles, was noch nicht geliefert ist. In der Liste und im Seitenkopf steht **Storniert** oder **Rest storniert**. Zurücknehmen lässt sich das nicht.
+
+- Beleg und PDF bleiben unverändert, und der Kunde bekommt von Haben keine Nachricht.
+- Neue Lieferscheine gibt es nicht mehr. Bestehende gelten weiter und lassen sich korrigieren und stornieren.
+- Einen Lieferscheinentwurf zur Bestätigung schreibst du vorher fest oder löschst ihn.
+- Eine neue Rechnung übernimmt nur noch, was geliefert und noch auf keiner Rechnung ist; trägst du im Entwurf mehr ein, weist Haben darauf hin. Bestehende Rechnungen bleiben, auch ihre Ersatzrechnung geht weiter; steht darauf mehr als geliefert, weist die Bestätigung darauf hin.
+- Das Angebot bleibt angenommen. Die stornierte Menge gilt dort als nicht bestätigt, du kannst sie neu bestätigen, soweit sie nicht schon berechnet ist. Bei festem Rabattbetrag geht das nur mit der [ganzen Menge](#positionen-und-teilmengen-bestätigen).
+
+> [!IMPORTANT]
+> Schreibe vor dem Storno die Rechnung, wenn du ohne Lieferschein geleistet hast: Danach zählt nur, was auf Lieferscheinen steht.
+
 ## Rechnungen zur Auftragsbestätigung
 
 Unter **Rechnungen** an der festgeschriebenen Auftragsbestätigung legt **Rechnung erstellen** einen Rechnungsentwurf über alles an, was noch auf keiner Rechnung steht; **Nur Geliefertes berechnen** im Menü daneben nimmt je Position nur, was festgeschriebene Lieferscheine geliefert haben.
@@ -81,7 +94,7 @@ Eine Integration legt solche Entwürfe über die [REST-API](api-angebote.md#rech
 
     Bei einer Bestätigung ohne Angebot kommen auch fehlende Bestellung und Vertrag vom Kunden.
 - Mit Überschrift und Zwischensumme einer Position, die nicht auf den Entwurf kommt, verfährt Haben wie bei [Teilmengen](#positionen-und-teilmengen-bestätigen). Die Mengen änderst du im Entwurf.
-- Bei **Nur Geliefertes berechnen** ist der Leistungszeitraum das erste bis letzte Lieferdatum der Lieferungen, die noch auf keiner Rechnung stehen.
+- Bei **Nur Geliefertes berechnen** und nach dem [Storno der Bestätigung](#stornieren) ist der Leistungszeitraum das erste bis letzte Lieferdatum der Lieferungen, die noch auf keiner Rechnung stehen.
 
     Bei [Soll-Versteuerung](umsatzsteuer-kennzahlen.md#leistungstag-bei-soll-versteuerung) zählt die ganze Rechnung im Monat des letzten Tags: Reichen die Lieferungen über mehrere Monate, kürze im Entwurf Mengen und Zeitraum auf einen Monat und wähle die Funktion für den Rest noch einmal.
 - Prüfe den Zeitraum im Entwurf, wenn eine andere Rechnung storniert oder über eine Menge korrigiert ist oder vor ihrem Lieferschein entstand: Welche Lieferung zu welcher Rechnung gehört, schließt Haben aus Datum, Menge und Reihenfolge.
@@ -108,7 +121,7 @@ Eine Integration legt solche Entwürfe über die [REST-API](api-angebote.md#rech
     Jeder andere Betrag ist eine Preiskorrektur und nimmt keine Menge zurück. Nimmst du eine Position zurück und legst sie in derselben Korrektur mit gleicher Bezeichnung und Einheit neu an, zählt nur die nicht neu berechnete Menge als zurückgenommen.
 
     Korrigierst du eine Teilmenge, passe auch einen festen Rabattbetrag an. Korrekturen, die mit einer älteren Version von Haben angelegt wurden, zählen nicht.
-- Beim Anlegen nimmt Haben eine Position mit festem Rabattbetrag nur mit der ganzen Menge, eine Bestätigung mit festem Gesamtrabatt nur auf einmal über alles. Änderst du danach im Entwurf die Menge, passe den Rabatt mit an.
+- Einen festen Rabattbetrag teilt Haben auf mehrere Rechnungen auf: an der Position nach der Menge, beim Gesamtrabatt nach dem Betrag der Positionen. Ist alles berechnet, ergeben die Teile zusammen den vereinbarten Betrag, bis auf einen Rundungscent, wenn eine Rechnung dazwischen storniert oder gelöscht ist. Mit einem festen Gesamtrabatt und Positionen mit negativem Betrag geht nur alles auf einer Rechnung. Änderst du im Entwurf die Menge, passe den Rabatt mit an.
 - Ist das Angebot der Bestätigung schon am Angebot abgerechnet (Rechnung aus dem Angebot, Abschlag oder Schlussrechnung), fehlt der Knopf, und die Karte nennt den Grund.
 
     Umgekehrt fehlen am Angebot die Knöpfe zur Rechnung, sobald es eine Rechnung zur Bestätigung oder aus ihren Lieferscheinen gibt.

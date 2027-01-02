@@ -26,7 +26,7 @@ const DATUM: SpaltenTyp = { art: "datum" };
  */
 const TYPEN: { pfad: RegExp; zahlen: string[]; daten: string[] }[] = [
   { pfad: /^rechnungen\/rechnungen\.csv$/, zahlen: ["Netto", "USt", "Brutto"], daten: ["Datum", "Fällig", "Leistung von", "Leistung bis"] },
-  { pfad: /^auftragsbestaetigungen\/auftragsbestaetigungen\.csv$/, zahlen: ["Netto", "USt", "Brutto"], daten: ["Datum"] },
+  { pfad: /^auftragsbestaetigungen\/auftragsbestaetigungen\.csv$/, zahlen: ["Netto", "USt", "Brutto"], daten: ["Datum", "Storniert"] },
   { pfad: /^lieferscheine\/lieferscheine\.csv$/, zahlen: [], daten: ["Datum", "Lieferdatum", "Storniert"] },
   { pfad: /^papierkram\/auftraege\.csv$/, zahlen: ["Netto", "Steuer", "Brutto"], daten: ["Datum"] },
   {

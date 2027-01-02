@@ -253,7 +253,7 @@ describe.skipIf(!testDatabaseUrl)("Rechnung zur Auftragsbestätigung (Postgres)"
     expect(await berechnet(confirmation.id)).toEqual({ final: {}, drafts: {} });
   });
 
-  it("Positionen, Text je Position und feste Rabatte werden geprüft", async () => {
+  it("Positionen und Text je Position werden geprüft", async () => {
     const confirmation = await bestaetigung();
     await expect(rechnungen.confirmationToInvoice(actor, confirmation.id, heute, { quantities: [{ position: 3, quantity: 1_000 }] })).rejects.toThrow(
       "Position 3 gehört nicht zur Auftragsbestätigung.",
@@ -269,12 +269,27 @@ describe.skipIf(!testDatabaseUrl)("Rechnung zur Auftragsbestätigung (Postgres)"
       lineDetails: [{ position: 1, detail: "SN 1" }],
     });
     expect((await sql`select detail from invoice_lines where invoice_id = ${mitText.id}`)[0]!.detail).toBe("SN 1");
+  });
 
-    const fest = await bestaetigung({ discount: { kind: "betrag", value: 1_000 } });
-    await expect(rechnungen.confirmationToInvoice(actor, fest.id, heute, { quantities: [{ position: 1, quantity: 1_000 }] })).rejects.toThrow(
-      /festen Gesamtrabatt/,
-    );
-    expect((await rechnungen.confirmationToInvoice(actor, fest.id, heute)).discountAmount).toBe(1_000);
+  it("teilt einen festen Gesamtrabatt auf die Rechnungen auf, zusammen der vereinbarte Betrag (#4707)", async () => {
+    const ganz = await bestaetigung({ discount: { kind: "betrag", value: 1_000 } });
+    expect((await rechnungen.confirmationToInvoice(actor, ganz.id, heute)).discountAmount).toBe(1_000);
+    const geteilt = await bestaetigung({ discount: { kind: "betrag", value: 1_000 } });
+    const teil = await rechnungen.confirmationToInvoice(actor, geteilt.id, heute, { quantities: [{ position: 1, quantity: 1_000 }] });
+    const rest = await rechnungen.confirmationToInvoice(actor, geteilt.id, heute);
+    expect(teil.discountAmount).toBeGreaterThan(0);
+    expect(rest.discountAmount).toBeGreaterThan(0);
+    expect(teil.discountAmount! + rest.discountAmount!).toBe(1_000);
+  });
+
+  it("teilt einen festen Gesamtrabatt nicht auf, wenn Positionen verschiedene Vorzeichen haben (#4707)", async () => {
+    const lines = [
+      { description: "Anlage", quantity: 1_000, unit: "Stk.", unitPrice: 100_000, taxRate: 1900 },
+      { description: "Rücknahme Altgerät", quantity: 1_000, unit: "Stk.", unitPrice: -80_000, taxRate: 1900 },
+    ];
+    const { id } = await bestaetigung({ lines, discount: { kind: "betrag", value: 10_000 } });
+    await expect(rechnungen.confirmationToInvoice(actor, id, heute, { quantities: [{ position: 1, quantity: 1_000 }] })).rejects.toThrow(/festen Gesamtrabatt/);
+    expect((await rechnungen.confirmationToInvoice(actor, id, heute)).discountAmount).toBe(10_000);
   });
 
   it("Ersatzrechnung nach Storno zählt weiter als berechnet, sonst rechnet die Bestätigung doppelt", async () => {

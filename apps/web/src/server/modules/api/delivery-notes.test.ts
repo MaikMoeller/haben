@@ -531,6 +531,18 @@ describe.skipIf(!testDatabaseUrl)("REST-API für Lieferscheine (Postgres)", () =
     expect(await lesen(ersetzt)).toEqual({ ...gueltig, replacedById: korrektur });
   });
 
+  it("storniert: cancelledOn und open 0 an der Bestätigung, ein neuer Lieferschein wird abgelehnt (#4707)", async () => {
+    const { id } = await bestaetigung();
+    expect(await stand(id)).toMatchObject({ cancelledOn: null });
+    await rechnungen.cancelOrderConfirmation(actor, { id }, "2026-10-06");
+    const storniert = await stand(id);
+    expect(storniert).toMatchObject({ cancelledOn: "2026-10-06" });
+    expect(storniert.lines.map((line: { open: number }) => line.open)).toEqual([0, 0]);
+    const abgelehnt = await call("POST", "/lieferscheine", { orderConfirmationId: id });
+    expect(abgelehnt.status).toBe(422);
+    expect(JSON.stringify(await abgelehnt.json())).toContain("storniert");
+  });
+
   it("Liste blättert von den Entwürfen in die festgeschriebenen, ohne einen auszulassen oder doppelt zu nennen", async () => {
     const ab = await bestaetigung();
     const ids: string[] = [];

@@ -1,7 +1,9 @@
 import { alternativeMain, formatEuro, lineAmount, type QuoteLineKind } from "@haben/core";
 import { asc, eq } from "drizzle-orm";
 import { db, schema, type Db, type Tx } from "../../db/index.ts";
+import { confirmationCancellations, effectiveQuantity } from "./confirmation-cancelled.ts";
 import { invoicedByPosition } from "./confirmation-invoiced.ts";
+import { deliveredByConfirmation } from "./delivery-notes.ts";
 import { orderLines } from "./quote-calculation.ts";
 import type { Quote, QuoteLine } from "./quote-draft-schema.ts";
 
@@ -34,7 +36,7 @@ export function selectionProblem(order: QuoteLine[], selection: SelectedQuantity
     if (!line) return `Position ${position} gehört nicht zum angenommenen Angebot.`;
     if (seen.has(position)) return `Position ${position} steht zweimal in der Bestätigung.`;
     seen.add(position);
-    // Ein fester Rabatt gilt für die ganze Menge; wie bei der Rechnung zur Bestätigung (#2828)
+    // Ein fester Rabatt gilt für die ganze Menge
     if (line.discountAmount !== null && quantity !== line.quantity) {
       return `Position ${position} hat einen festen Rabatt; sie lässt sich nur mit der ganzen Menge bestätigen.`;
     }
@@ -102,28 +104,54 @@ function quotePositions(lines: ConfirmedLine[], quoted: QuotedLine[]): { positio
   return { positions, ambiguous };
 }
 
-/** Positionen des Angebots und, je Bestätigung dazu, die bestätigten Mengen je Position */
+/** Positionen des Angebots und, je Bestätigung dazu, die bestätigten Mengen je Position, nach ihrem Storno (#4707) nur die gelieferten */
 export async function confirmedByQuote(quoteId: string, q: Db | Tx = db) {
   const lines = schema.quoteLines;
   const table = schema.orderConfirmations;
   const quoted = await q.select().from(lines).where(eq(lines.quoteId, quoteId)).orderBy(asc(lines.position));
   const rows = await q.select({ id: table.id, document: table.document }).from(table).where(eq(table.quoteId, quoteId));
+  const cancelled = await confirmationCancellations(
+    q,
+    rows.map((row) => row.id),
+  );
+  const delivered = await deliveredByConfirmation(q, [...cancelled.keys()]);
   const confirmations = rows.map(({ id, document }) => {
     const { positions, ambiguous } = quotePositions(document.lines, quoted);
     const confirmed = document.lines.flatMap((line, i) =>
-      positions[i] === undefined ? [] : [{ position: positions[i], documentPosition: line.position, quantity: line.quantity }],
+      positions[i] === undefined
+        ? []
+        : [
+            {
+              position: positions[i],
+              documentPosition: line.position,
+              quantity: effectiveQuantity(line.quantity, delivered.get(`${id}:${line.position}`) ?? 0, cancelled.has(id)),
+            },
+          ],
     );
     // Eine Zeile ohne sichere Zuordnung könnte jede Position sein
-    return { id, lines: confirmed, unassigned: ambiguous || confirmed.length < document.lines.length };
+    return { id, lines: confirmed, cancelled: cancelled.has(id), unassigned: ambiguous || confirmed.length < document.lines.length };
   });
   return { quoted, confirmations };
 }
 
+/**
+ * Bestätigte Zeilen über alle Bestätigungen des Angebots. Was eine stornierte ohne Lieferschein berechnet hat, zählt weiter: Neu
+ * bestätigt ließe es sich nicht noch einmal abrechnen (`overlappingConfirmations`).
+ */
+async function confirmedLines(quoteId: string, q: Db | Tx) {
+  const { quoted, confirmations } = await confirmedByQuote(quoteId, q);
+  const confirmed: SelectedQuantity[] = [];
+  for (const { id, lines, cancelled } of confirmations) {
+    const billed = cancelled ? await billedQuantities(q, id, { finalOnly: false }) : () => 0;
+    confirmed.push(...lines.map(({ position, documentPosition, quantity }) => ({ position, quantity: Math.max(quantity, billed(documentPosition)) })));
+  }
+  return { quoted, confirmed: confirmed.filter((line) => line.quantity > 0) };
+}
+
 /** Bestätigte Menge je Position des Angebots über alle seine Bestätigungen */
 export async function confirmedQuantities(quoteId: string, q: Db | Tx = db): Promise<Map<number, number>> {
-  const { confirmations } = await confirmedByQuote(quoteId, q);
   const sums = new Map<number, number>();
-  for (const { position, quantity } of confirmations.flatMap((c) => c.lines)) sums.set(position, (sums.get(position) ?? 0) + quantity);
+  for (const { position, quantity } of (await confirmedLines(quoteId, q)).confirmed) sums.set(position, (sums.get(position) ?? 0) + quantity);
   return sums;
 }
 
@@ -133,9 +161,8 @@ const groupOf = (quoted: QuotedLine[], position: number) =>
 
 /** Positionen, zu denen schon eine andere Variante bestätigt ist: die Hauptposition oder eine andere Alternative */
 export async function positionsWithOtherVariant(quoteId: string, q: Db | Tx = db): Promise<(position: number) => boolean> {
-  const { quoted, confirmations } = await confirmedByQuote(quoteId, q);
-  const confirmed = confirmations.flatMap((c) => c.lines.map((line) => line.position));
-  return (position) => confirmed.some((other) => other !== position && groupOf(quoted, other) === groupOf(quoted, position));
+  const { quoted, confirmed } = await confirmedLines(quoteId, q);
+  return (position) => confirmed.some(({ position: other }) => other !== position && groupOf(quoted, other) === groupOf(quoted, position));
 }
 
 /** Welche Rechnungen neben den bestätigten Mengen zählen: festgeschrieben oder auch Entwürfe, `invoiceId` wird gerade festgeschrieben */
@@ -180,7 +207,8 @@ export async function overlappingConfirmations(
           group: groupOf(quoted, line.position),
           share: Math.max(line.quantity, billed(line.documentPosition)) / (quoted.find((l) => l.position === line.position)?.quantity ?? line.quantity),
         }));
-        return [id, list] as const;
+        // Anteil 0: an dieser Position ganz storniert (#4707)
+        return [id, list.filter((s) => s.share > 0)] as const;
       }),
     ),
   );

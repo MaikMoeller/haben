@@ -2,6 +2,7 @@ import { type DeliveryStatus, deliveryStatus, kalenderjahrZeitraum } from "@habe
 import { and, between, count, desc, eq, inArray, or, sql, type SQL } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { db, schema, type Db, type Tx } from "../../db/index.ts";
+import { confirmationCancellations } from "./confirmation-cancelled.ts";
 import { deliveredByConfirmation } from "./delivery-notes.ts";
 
 /*
@@ -162,14 +163,18 @@ export async function listFinalDeliveryNotes(filter: { year?: number; search?: s
 /** Lieferstand je Auftragsbestätigung für ihre Liste (#2712), gezählt wie beim Entwurf eines Lieferscheins */
 export async function deliveryStatusByConfirmation(ids: string[]): Promise<Map<string, DeliveryStatus>> {
   if (ids.length === 0) return new Map();
-  const [rows, delivered] = await Promise.all([
+  const [rows, delivered, cancelled] = await Promise.all([
     db.select({ id: confirmations.id, document: confirmations.document }).from(confirmations).where(inArray(confirmations.id, ids)),
     deliveredByConfirmation(db, ids),
+    confirmationCancellations(db, ids),
   ]);
   return new Map(
     rows.map(({ id, document }) => [
       id,
-      deliveryStatus(document.lines.map((line) => ({ ordered: line.quantity, delivered: delivered.get(`${id}:${line.position}`) ?? 0 }))),
+      deliveryStatus(
+        document.lines.map((line) => ({ ordered: line.quantity, delivered: delivered.get(`${id}:${line.position}`) ?? 0 })),
+        cancelled.has(id),
+      ),
     ]),
   );
 }

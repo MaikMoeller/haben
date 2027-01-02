@@ -81,8 +81,8 @@ function ConfirmationForm({ data }: { data: NewConfirmation }) {
         {quote && quote.existing.length > 0 && (
           <div className="banner banner-warn" role="status">
             Zu diesem Angebot gibt es schon die Auftragsbestätigung{quote.existing.length > 1 ? "en" : ""}{" "}
-            {quote.existing.map((confirmation) => confirmation.number).join(", ")}. Festschreiben legt eine weitere an. Ersetzt sie eine frühere, rechne nur
-            eine von beiden ab.
+            {quote.existing.map((confirmation) => `${confirmation.number}${confirmation.cancelledOn ? " (storniert)" : ""}`).join(", ")}. Festschreiben legt
+            eine weitere an. Ersetzt sie eine frühere, rechne nur eine von beiden ab.
           </div>
         )}
         <p>Haben vergibt eine Bestätigungsnummer und speichert das PDF dauerhaft.</p>

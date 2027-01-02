@@ -8,6 +8,7 @@ import { uebernommeneBankverbindung } from "./beleg-bankverbindung.ts";
 import { mitVorlage } from "./beleg-platzhalter.ts";
 import { folgerechnungTexte, uebernommenesMarkenprofil } from "./beleg-markenprofil.ts";
 import { cancelledIds } from "./cancelled-invoices.ts";
+import { discountsForPart, splitProblem } from "./confirmation-discount.ts";
 import { invoicedByPosition } from "./confirmation-invoiced.ts";
 import { billsConfirmation, lockConfirmationBilling } from "./delivery-note-billed.ts";
 import { deliveriesOfConfirmation, orderState, withDetail } from "./delivery-notes.ts";
@@ -22,7 +23,7 @@ import { LineDetailError } from "./quote-line-details.ts";
 
 /*
  * Rechnung zur Auftragsbestätigung (#2828): ein Entwurf mit den Positionen der Bestätigung und der Menge, die noch nicht
- * berechnet ist, wahlweise nur der gelieferten. Einzelpreis, Rabatt und Steuersatz bleiben, der Betrag folgt der Menge.
+ * berechnet ist, wahlweise nur der gelieferten. Einzelpreis, Rabatt und Steuersatz bleiben, der Betrag folgt der Menge, ein fester Rabattbetrag anteilig.
  * Mehrere Rechnungen je Bestätigung sind möglich; je Zeile hält invoice_lines.confirmation_position die Position fest.
  * Berechnet ist, was auf Rechnungen zur Bestätigung oder zu ihren Lieferscheinen (#3546) steht, die nicht festgeschrieben
  * storniert sind, abzüglich der Mengen, die ihre festgeschriebenen Korrekturen zurücknehmen (#3845). Mehr als bestätigt ist ein Hinweis, keine Sperre, wie beim
@@ -52,11 +53,16 @@ export async function confirmationFrame(invoiceId: string) {
   const inv = schema.invoices;
   const [invoice] = await db.select({ confirmationId: inv.orderConfirmationId, kind: inv.kind, status: inv.status }).from(inv).where(eq(inv.id, invoiceId));
   if (!invoice?.confirmationId || invoice.kind !== "rechnung" || invoice.status !== "draft") return [];
-  const [{ order }, { final, drafts }] = await Promise.all([orderState(db, invoice.confirmationId), invoicedByPosition(db, invoice.confirmationId, invoiceId)]);
+  const [{ order, cancelled }, { final, drafts }] = await Promise.all([
+    orderState(db, invoice.confirmationId),
+    invoicedByPosition(db, invoice.confirmationId, invoiceId),
+  ]);
   return order.map((line) => ({
     position: line.position,
     unit: line.unit,
-    confirmed: line.quantity,
+    confirmed: line.effective,
+    /** Nach dem Storno der Bestätigung gilt nur noch das Gelieferte (#4707) */
+    cancelled: cancelled !== null,
     others: (final.get(line.position) ?? 0) + (drafts.get(line.position) ?? 0),
   }));
 }
@@ -80,29 +86,37 @@ export interface ConfirmationInvoiceOptions {
 
 type Order = Awaited<ReturnType<typeof orderState>>["order"];
 
-/** Menge je Position für die neue Rechnung; nur Positionen über 0. Mit `deliveries` höchstens, was sie geliefert haben */
+/**
+ * Menge je Position für die neue Rechnung; nur Positionen über 0. Mit `deliveries` höchstens, was sie geliefert haben. Nach dem
+ * Storno der Bestätigung (#4707) gilt das auch für genannte Mengen: Mehr als das Gelieferte ist nicht mehr zu berechnen.
+ */
 function chosenQuantities(
   order: Order,
   invoiced: Awaited<ReturnType<typeof invoicedByPosition>>,
   options: ConfirmationInvoiceOptions,
   deliveries: Delivery[] | null,
+  cancelled: boolean,
 ) {
+  const notInvoiced = (position: number, upTo: number) => upTo - (invoiced.final.get(position) ?? 0) - (invoiced.drafts.get(position) ?? 0);
   if (options.quantities) {
-    const known = new Set(order.map((line) => line.position));
+    const known = new Map(order.map((line) => [line.position, line]));
     const seen = new Set<number>();
-    options.quantities.forEach(({ position }, i) => {
-      if (!known.has(position))
-        throw new LineDetailError(`Position ${position} gehört nicht zur Auftragsbestätigung.`, { felder: [`quantities.${i}.position`] });
+    options.quantities.forEach(({ position, quantity }, i) => {
+      const line = known.get(position);
+      if (!line) throw new LineDetailError(`Position ${position} gehört nicht zur Auftragsbestätigung.`, { felder: [`quantities.${i}.position`] });
       if (seen.has(position)) throw new LineDetailError(`Position ${position} steht zweimal in quantities.`, { felder: [`quantities.${i}.position`] });
       seen.add(position);
+      if (cancelled && quantity > Math.max(0, notInvoiced(position, line.effective)))
+        throw new LineDetailError(`Die Auftragsbestätigung ist storniert; von Position ${position} lässt sich nur noch Geliefertes berechnen.`, {
+          felder: [`quantities.${i}.quantity`],
+        });
     });
     return new Map(options.quantities.filter((q) => q.quantity > 0).map((q) => [q.position, q.quantity]));
   }
   return new Map(
     order.flatMap((line) => {
       const delivered = deliveries?.filter((d) => d.position === line.position).reduce((sum, d) => sum + d.quantity, 0);
-      const base = Math.min(delivered ?? line.quantity, line.quantity);
-      const open = base - (invoiced.final.get(line.position) ?? 0) - (invoiced.drafts.get(line.position) ?? 0);
+      const open = notInvoiced(line.position, Math.min(delivered ?? line.quantity, line.quantity));
       return open > 0 ? [[line.position, open] as const] : [];
     }),
   );
@@ -120,20 +134,6 @@ function servicePeriod(
 ) {
   const period = deliveries && deliveredPeriod(deliveries, invoiced.perInvoice, chosen);
   return period ? { serviceFrom: period.from, serviceTo: period.to } : { serviceFrom, serviceTo };
-}
-
-/**
- * Feste Rabattbeträge gelten für die ganze Menge. Bei einer Teilmenge stimmten sie nicht mehr: dann nur die ganze Position
- * bzw. die ganze Bestätigung in einer Rechnung, sonst den Rabatt im Entwurf von Hand anpassen.
- */
-function fixedDiscountProblem(order: Order, chosen: Map<number, number>, document: { discount?: { kind: string } }, firstInvoice: boolean): string | null {
-  const partial = order.find((line) => line.discount?.kind === "betrag" && chosen.has(line.position) && chosen.get(line.position) !== line.quantity);
-  if (partial) return `Position ${partial.position} hat einen festen Rabatt; sie lässt sich nur mit der ganzen Menge berechnen.`;
-  const whole = firstInvoice && order.every((line) => chosen.get(line.position) === line.quantity);
-  if (document.discount?.kind === "betrag" && !whole) {
-    return "Die Auftragsbestätigung hat einen festen Gesamtrabatt; sie lässt sich nur auf einmal über alles berechnen.";
-  }
-  return null;
 }
 
 /** Hängt den Text je Position an; nur an Positionen dieser Rechnung */
@@ -190,22 +190,21 @@ export async function confirmationToInvoice(actor: string, confirmationId: strin
   return withActor(actor, async (tx) => {
     // ponytail: eine Sperre für alle Bestätigungen, Rechnungen dazu entstehen selten gleichzeitig
     await lockConfirmationBilling(tx);
-    const { confirmation, order } = await orderState(tx, confirmationId);
+    const { confirmation, order, cancelled } = await orderState(tx, confirmationId);
     const quote = await lockedQuote(tx, confirmation.quoteId, confirmationId);
     const invoiced = await invoicedByPosition(tx, confirmationId);
     // Menge und Zeitraum aus denselben Zeilen, sonst passten sie nach einem gleichzeitigen Storno nicht zusammen
-    const deliveries = options.scope === "geliefert" && !options.quantities ? await deliveriesOfConfirmation(tx, confirmationId) : null;
-    const chosen = chosenQuantities(order, invoiced, options, deliveries);
+    const onlyDelivered = options.scope === "geliefert" || cancelled !== null;
+    const deliveries = onlyDelivered && !options.quantities ? await deliveriesOfConfirmation(tx, confirmationId) : null;
+    const chosen = chosenQuantities(order, invoiced, options, deliveries, cancelled !== null);
     if (chosen.size === 0) {
-      throw new ConfirmationInvoiceError(
-        options.scope === "geliefert" ? "Es ist nichts geliefert, das noch nicht berechnet ist." : "Alle Positionen sind schon berechnet.",
-      );
+      throw new ConfirmationInvoiceError(onlyDelivered ? "Es ist nichts geliefert, das noch nicht berechnet ist." : "Alle Positionen sind schon berechnet.");
     }
     const doc = confirmation.document;
-    // Eine ganz zurückgenommene Rechnung steht mit Menge 0 da
-    const firstInvoice = [...invoiced.final.values(), ...invoiced.drafts.values()].every((quantity) => quantity === 0);
-    const discountProblem = fixedDiscountProblem(order, chosen, doc, firstInvoice);
-    if (discountProblem) throw new ConfirmationInvoiceError(discountProblem);
+    const billed = (position: number) => (invoiced.final.get(position) ?? 0) + (invoiced.drafts.get(position) ?? 0);
+    const problem = splitProblem(order, doc.discount, billed, chosen);
+    if (problem) throw new ConfirmationInvoiceError(problem);
+    const discounts = discountsForPart(order, doc.discount, billed, chosen);
 
     const company = await loadCompany(tx);
     const [contact] = confirmation.contactId ? await tx.select().from(schema.contacts).where(eq(schema.contacts.id, confirmation.contactId)) : [];
@@ -247,7 +246,7 @@ export async function confirmationToInvoice(actor: string, confirmationId: strin
       deliveryAddress: options.deliveryAddress === undefined ? (doc.deliveryAddress ?? null) : options.deliveryAddress,
       language: doc.language ?? "de",
       currency: doc.currency ?? "EUR",
-      discount: doc.discount ?? null,
+      discount: discounts.document,
       ...options.payment,
       lines: lines.map((line) => ({
         description: line.description,
@@ -257,7 +256,7 @@ export async function confirmationToInvoice(actor: string, confirmationId: strin
         unit: line.unit as UnitLabel,
         unitPrice: line.unitPrice,
         taxRate: line.taxRate as 1900 | 700 | 0,
-        discount: line.discount ?? null,
+        discount: discounts.lines.get(line.position) ?? null,
         arbeitskosten: line.arbeitskosten ?? false,
         arbeitsanteil: line.arbeitsanteil ?? null,
         heading: line.heading ?? "",

@@ -30,6 +30,7 @@ const data = {
   contactId: "00000000-0000-4000-8000-000000000002",
   customer: "Bodenseewerft Bregenz GmbH",
   customerLand: "AT",
+  confirmationCancelled: false,
   customerContactId: "00000000-0000-4000-8000-000000000002",
   textBlocks: [],
   lieferanschriften: [lager],

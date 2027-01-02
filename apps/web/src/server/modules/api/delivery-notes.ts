@@ -344,7 +344,7 @@ export const DELIVERY_NOTE_ROUTES: ApiRoute[] = [
       200: { schema: "DeliveryNote", description: "Lieferschein zur externen Referenz vorhanden, unverändert" },
     },
     errors: {
-      422: "Die Auftragsbestätigung, die Rechnung oder der Kontakt fehlt oder ist unbekannt (eine Rechnung muss festgeschrieben sein), eine Position gehört nicht zur Bestätigung, steht doppelt, ihr Text würde zu lang, ihre Einheit ist unbekannt oder Felder beider Arten sind gemischt (issues nennt das Feld)",
+      422: "Die Auftragsbestätigung, die Rechnung oder der Kontakt fehlt oder ist unbekannt (eine Rechnung muss festgeschrieben sein), die Auftragsbestätigung ist storniert, eine Position gehört nicht zur Bestätigung, steht doppelt, ihr Text würde zu lang, ihre Einheit ist unbekannt oder Felder beider Arten sind gemischt (issues nennt das Feld)",
     },
     handler: create,
   },

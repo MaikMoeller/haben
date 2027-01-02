@@ -1,4 +1,4 @@
-import { formatQuantityWithUnit } from "@haben/core";
+import { deliveryRemainder, formatQuantityWithUnit } from "@haben/core";
 
 interface Line {
   position: number;
@@ -10,7 +10,9 @@ interface Line {
 }
 
 /** Je Position der Auftragsbestätigung, was geliefert und was offen ist (#2712); am Handy je Position gestapelt */
-export function DeliveryStateCard({ lines }: { lines: Line[] }) {
+export function DeliveryStateCard({ lines, cancelled = false }: { lines: Line[]; cancelled?: boolean }) {
+  // Nach dem Storno (#4707) ist nichts mehr offen; was fehlt, ist storniert
+  const rest = cancelled ? "Storniert" : "Offen";
   return (
     <section className="card" aria-labelledby="delivery-state-heading">
       <h2 id="delivery-state-heading">Lieferstand</h2>
@@ -25,7 +27,7 @@ export function DeliveryStateCard({ lines }: { lines: Line[] }) {
               Geliefert
             </th>
             <th scope="col" className="num">
-              Offen
+              {rest}
             </th>
           </tr>
         </thead>
@@ -42,8 +44,8 @@ export function DeliveryStateCard({ lines }: { lines: Line[] }) {
               <td className="num" data-label="Geliefert">
                 {formatQuantityWithUnit(line.delivered, line.unit)}
               </td>
-              <td className="num" data-label="Offen">
-                {formatQuantityWithUnit(line.open, line.unit)}
+              <td className="num" data-label={rest}>
+                {formatQuantityWithUnit(cancelled ? deliveryRemainder(line.confirmed, line.delivered) : line.open, line.unit)}
               </td>
             </tr>
           ))}

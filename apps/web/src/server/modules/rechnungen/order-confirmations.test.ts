@@ -104,7 +104,7 @@ describe.skipIf(!testDatabaseUrl)("Auftragsbestätigungen festschreiben (Postgre
     expect((await rechnungen.confirmationQuotePreview(quote.id)).existing).toEqual([]);
     const first = await festschreiben({ quoteId: quote.id, issueDate: "2033-01-11" });
     const second = await festschreiben({ quoteId: quote.id, issueDate: "2033-01-12" });
-    const expected = [first, second].map(({ confirmation: { id, number, issueDate } }) => ({ id, number, issueDate }));
+    const expected = [first, second].map(({ confirmation: { id, number, issueDate } }) => ({ id, number, issueDate, cancelledOn: null }));
     expect(await rechnungen.orderConfirmationsForQuote(quote.id)).toEqual(expected);
     // Die Bestätigung nimmt die aktuelle Anschrift des Kunden, nicht die im Angebot gespeicherte
     await sql`update contacts set name = 'Belegtest Gamma' where id = ${contactId}`;

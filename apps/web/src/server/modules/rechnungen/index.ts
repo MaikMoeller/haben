@@ -215,6 +215,8 @@ export { contactNumbering, numbering, setNextNumber } from "./invoice-numbering.
 export { getInvoice, invoiceSummary, listInvoices, type Invoice, type InvoiceLine, type InvoiceListStatus } from "./invoices.ts";
 export { confirmationPdf, OrderDocumentError } from "./order-documents.ts";
 export { DeliveryNoteError, DeliveryNoteLockedError } from "./delivery-note-error.ts";
+export { cancelConfirmationSchema, cancelOrderConfirmation } from "./confirmation-cancellation.ts";
+export { confirmationCancellations } from "./confirmation-cancelled.ts";
 export { cancelDeliveryNote, correctDeliveryNote } from "./delivery-note-changes.ts";
 export {
   createDeliveryNoteDraft,
@@ -226,8 +228,8 @@ export {
   updateFreeDeliveryNoteDraft,
   type NewDeliveryNote,
 } from "./delivery-notes.ts";
+export { confirmationDeliveryState } from "./confirmation-delivery-state.ts";
 export {
-  confirmationDeliveryState,
   deliveryNoteFile,
   getDeliveryNote,
   getDeliveryNotes,

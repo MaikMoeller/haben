@@ -54,13 +54,25 @@ export function confirmationOverrun(editor: InvoiceEditorModel, line: LineState)
   const frame = editor.confirmationFrame.find((f) => f.position === line.confirmationPosition);
   if (!frame) return null;
   const billed = editor.lines.reduce((sum, l, i) => (l.confirmationPosition === frame.position ? sum + editor.parsed[i]!.quantity : sum), frame.others);
-  return billed > frame.confirmed ? { billed, confirmed: frame.confirmed, unit: frame.unit } : null;
+  return billed > frame.confirmed ? { billed, confirmed: frame.confirmed, unit: frame.unit, cancelled: frame.cancelled } : null;
 }
 
-export function ConfirmationHint({ lineKey, billed, confirmed, unit }: { lineKey: number; billed: number; confirmed: number; unit: string }) {
+export function ConfirmationHint({
+  lineKey,
+  billed,
+  confirmed,
+  unit,
+  cancelled = false,
+}: {
+  lineKey: number;
+  billed: number;
+  confirmed: number;
+  unit: string;
+  cancelled?: boolean;
+}) {
   return (
     <p id={confirmationHintId(lineKey)} className="line-note small muted">
-      {`Mit den übrigen Rechnungen und Entwürfen wären ${formatQuantityWithUnit(billed, unit)} berechnet (bestätigt: ${formatQuantityWithUnit(confirmed, unit)}).`}
+      {`Mit den übrigen Rechnungen und Entwürfen wären ${formatQuantityWithUnit(billed, unit)} berechnet (${cancelled ? "nach dem Storno gilt noch" : "bestätigt"}: ${formatQuantityWithUnit(confirmed, unit)}).`}
     </p>
   );
 }

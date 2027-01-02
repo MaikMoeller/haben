@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { kalenderjahrZeitraum } from "@haben/core";
 import { asc, between, eq } from "drizzle-orm";
 import { db, schema } from "../../db/index.ts";
+import { confirmationCancellations } from "../rechnungen/index.ts";
 import { csv, type CsvValue, money } from "./csv.ts";
 import { safeName, uniquePath } from "./export-paths.ts";
 import type { ArchiveFile } from "./export-zip.ts";
@@ -16,6 +17,11 @@ export async function* orderConfirmationFiles(year: number, problems: string[]):
     .where(between(table.issueDate, kalenderjahrZeitraum(year).von, kalenderjahrZeitraum(year).bis))
     .orderBy(asc(table.issueDate), asc(table.createdAt));
   if (!confirmations.length) return;
+
+  const cancelled = await confirmationCancellations(
+    db,
+    confirmations.map((confirmation) => confirmation.id),
+  );
 
   const paths = new Set<string>();
   const rows: CsvValue[][] = [];
@@ -38,6 +44,8 @@ export async function* orderConfirmationFiles(year: number, problems: string[]):
       money(totals.tax),
       money(totals.gross),
       currency ?? "EUR",
+      cancelled.get(id)?.date ?? null,
+      cancelled.get(id)?.reason || null,
       pdf ? createHash("sha256").update(pdf).digest("hex") : (file?.sha256 ?? null),
       path.slice(folder.length + 1),
       id,
@@ -45,7 +53,10 @@ export async function* orderConfirmationFiles(year: number, problems: string[]):
   }
   yield {
     path: `${folder}/${folder}.csv`,
-    content: csv(["Nummer", "Datum", "Kunde", "Angebot", "Netto", "USt", "Brutto", "Währung", "SHA-256 PDF", "Datei PDF", "ID"], rows),
+    content: csv(
+      ["Nummer", "Datum", "Kunde", "Angebot", "Netto", "USt", "Brutto", "Währung", "Storniert", "Stornogrund", "SHA-256 PDF", "Datei PDF", "ID"],
+      rows,
+    ),
     compress: true,
   };
 }

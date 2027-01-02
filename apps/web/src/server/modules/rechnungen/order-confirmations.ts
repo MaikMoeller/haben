@@ -20,7 +20,7 @@ import { z } from "zod";
 import { formatDate } from "../../../lib/format.ts";
 import { datumImBereich } from "../../../lib/jahre.ts";
 import { withActor } from "../../db/actor.ts";
-import { db, schema, type Tx } from "../../db/index.ts";
+import { db, schema, type Db, type Tx } from "../../db/index.ts";
 import { UserError } from "../../errors.ts";
 import { today as germanToday } from "../../today.ts";
 import {
@@ -40,6 +40,7 @@ import { invoiceDraftLineSchema } from "./draft-line.ts";
 import { effectivePriceMode } from "./draft-schema.ts";
 import type { ExternalReference } from "./external-reference.ts";
 import { buyerFrom, draftSeller, enteredLines } from "./invoice-document.ts";
+import { confirmationCancellations } from "./confirmation-cancelled.ts";
 import { confirmedQuantities, positionsWithOtherVariant, selectionProblem, type SelectedQuantity } from "./confirmation-selection.ts";
 import { orderLines } from "./quote-calculation.ts";
 import { acceptedQuote, confirmationQuoteDocument } from "./order-documents.ts";
@@ -208,6 +209,15 @@ const summaryColumns = {
   gross: sql<number>`(${table.document} #>> '{totals,gross}')::bigint`.mapWith(Number),
 };
 
+/** Dazu der Tag des Stornos (#4707), null ohne */
+async function withCancelledOn<R extends { id: string }>(q: Db | Tx, rows: R[]) {
+  const cancelled = await confirmationCancellations(
+    q,
+    rows.map((row) => row.id),
+  );
+  return rows.map((row) => ({ ...row, cancelledOn: cancelled.get(row.id)?.date ?? null }));
+}
+
 /** Alle Referenznummern (BT-11 bis BT-19) für die Suche, je Zeile eine; das Kennungsschema ist keine Nummer */
 const referenceTexts = sql`(select string_agg(value, chr(10)) from jsonb_each_text(${table.document} -> 'references') where key <> 'invoicedObjectScheme')`;
 
@@ -239,7 +249,7 @@ export async function createOrderConfirmationInTransaction(
   await tx.execute(sql`select pg_advisory_xact_lock(hashtext('haben.auftragsbestaetigungen'))`);
   const match = "reference" in key ? byReference(key.reference) : eq(table.id, key.id);
   const [existing] = await tx.select(summaryColumns).from(table).where(match);
-  if (existing) return { confirmation: existing, created: false };
+  if (existing) return { confirmation: (await withCancelledOn(tx, [existing]))[0]!, created: false };
 
   const issueDate = input.issueDate ?? today;
   const quoteId = "quoteId" in input ? input.quoteId : null;
@@ -287,21 +297,22 @@ export async function createOrderConfirmationInTransaction(
     })
     .returning(summaryColumns);
   await melden(tx, "auftragsbestaetigung.festgeschrieben", confirmation!.id);
-  return { confirmation: confirmation!, created: true };
+  return { confirmation: { ...confirmation!, cancelledOn: null }, created: true };
 }
 
 export async function getOrderConfirmation(id: string) {
-  const [row] = await db.select(summaryColumns).from(table).where(eq(table.id, id));
+  const [row] = await withCancelledOn(db, await db.select(summaryColumns).from(table).where(eq(table.id, id)));
   return row ?? null;
 }
 
 /** Festgeschriebene Auftragsbestätigungen zu einem Angebot; mehrere sind erlaubt, auch über Teilmengen (#3182) */
 export async function orderConfirmationsForQuote(quoteId: string) {
-  return db
+  const rows = await db
     .select({ id: table.id, number: table.number, issueDate: table.issueDate })
     .from(table)
     .where(eq(table.quoteId, quoteId))
     .orderBy(asc(table.issueDate), asc(table.createdAt));
+  return withCancelledOn(db, rows);
 }
 
 /** Was das Formular zum Angebot zeigt; Kunde und Positionen aus derselben Quelle wie das PDF (aktuelle Anschrift) */
@@ -356,7 +367,7 @@ export async function listOrderConfirmations(query: { limit: number; offset: num
     db.select(summaryColumns).from(table).where(filter).orderBy(desc(table.issueDate), desc(table.createdAt)).limit(query.limit).offset(query.offset),
     db.select({ count: count() }).from(table).where(filter),
   ]);
-  return { data: rows, total: total!.count, limit: query.limit, offset: query.offset };
+  return { data: await withCancelledOn(db, rows), total: total!.count, limit: query.limit, offset: query.offset };
 }
 
 /** Alle Bestätigungen ohne Suche: Die Liste entscheidet damit zwischen Leerzustand und „Kein Treffer“ */

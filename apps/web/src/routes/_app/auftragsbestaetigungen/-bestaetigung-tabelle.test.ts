@@ -39,6 +39,12 @@ it("nennt den Lieferstand jeder Bestätigung", () => {
   expect(ganz).toMatch(/ Geliefert/);
 });
 
+it("nennt ein Storno des ganzen Auftrags und des Rests (#4707)", () => {
+  const [, ganz, rest] = liste(zeile("AB-1", "cancelled"), zeile("AB-2", "restCancelled"));
+  expect(ganz).toContain("Storniert");
+  expect(rest).toContain("Rest storniert");
+});
+
 it("zeigt ihn bei ausgeblendeten Lieferscheinen nur, wo schon geliefert ist", () => {
   ausgeblendet.add("/lieferscheine");
   const [kopf, offen, teil] = liste(zeile("AB-1", "none"), zeile("AB-2", "partial"));

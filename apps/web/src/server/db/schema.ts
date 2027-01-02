@@ -2969,6 +2969,24 @@ export const orderConfirmations = pgTable(
 );
 
 /**
+ * Storno einer Auftragsbestätigung (#4707): Was noch nicht geliefert ist, kommt nicht mehr. Die Bestätigung und ihr PDF bleiben
+ * unverändert, deshalb eine eigene Zeile, höchstens eine je Bestätigung; nur anhängbar. Die stornierte Menge steht hier nicht, sie
+ * folgt aus den Lieferscheinen (confirmation-cancellation.ts).
+ */
+export const orderConfirmationCancellations = pgTable("order_confirmation_cancellations", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  orderConfirmationId: uuid("order_confirmation_id")
+    .notNull()
+    .unique()
+    .references(() => orderConfirmations.id),
+  /** Tag des Stornos */
+  date: date("date", { mode: "string" }).notNull(),
+  /** Grund, freiwillig; leer = keiner */
+  reason: text("reason").notNull().default(""),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+/**
  * Position eines Lieferscheinentwurfs. Zur Auftragsbestätigung: Menge einer ihrer Positionen, `position` wie in ihrem
  * gespeicherten Dokument (#2479). Ohne Bestätigung (#390): die Position selbst, `position` laufend ab 1.
  */

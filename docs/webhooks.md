@@ -24,6 +24,7 @@ In den Einstellungen legst du einen Webhook nur in den ersten fünf Minuten nach
 | `rechnung.storniert` | eine Rechnung ist storniert; `id` ist die stornierte Rechnung; eine [zurückgenommene Übernahme](rechnungen-fremdsystem.md#falsch-übernommen) meldet nichts | `rechnungen:lesen` |
 | `angebot.festgeschrieben`, `angebot.angenommen`, `angebot.abgelehnt` | ein Angebot ist festgeschrieben oder hat eine neue Antwort des Kunden; eine Rechnung oder wiederkehrende Rechnung aus dem Angebot zählt als angenommen | `angebote:lesen` |
 | `auftragsbestaetigung.festgeschrieben` | eine [Auftragsbestätigung](auftragsbestaetigungen.md) ist festgeschrieben, in Haben oder über die API, auch zu einem [importierten Angebot](angebote-abrechnen.md#importierte-angebote) | `auftragsbestaetigungen:lesen` |
+| `auftragsbestaetigung.storniert` | eine Auftragsbestätigung oder ihr offener Rest ist [storniert](auftragsbestaetigungen.md#stornieren) | `auftragsbestaetigungen:lesen` |
 | `lieferschein.festgeschrieben` | ein [Lieferschein](lieferscheine.md) ist festgeschrieben, auch eine Korrektur; `id` ist dann der neue, für den ersetzten kommt kein eigenes Ereignis (welcher es ist, nennt [`replacesId`](api-lieferscheine.md#storno-und-korrektur-erkennen)) | `lieferscheine:lesen` |
 | `lieferschein.storniert` | ein Lieferschein ist storniert | `lieferscheine:lesen` |
 | `beleg.hochgeladen` | ein Beleg ist hochgeladen, per E-Mail-Postfach oder über die API angekommen oder dupliziert; eine doppelte Datei und ein Beleg aus einem Dauerbeleg nicht | `belege:lesen` |

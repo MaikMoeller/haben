@@ -19,6 +19,12 @@ export const WEBHOOK_EREIGNISSE = {
     pfad: "auftragsbestaetigungen",
     recht: "auftragsbestaetigungen:lesen",
   },
+  "auftragsbestaetigung.storniert": {
+    label: "Auftragsbestätigung storniert",
+    gruppe: "Auftragsbestätigungen",
+    pfad: "auftragsbestaetigungen",
+    recht: "auftragsbestaetigungen:lesen",
+  },
   "lieferschein.festgeschrieben": { label: "Lieferschein festgeschrieben", gruppe: "Lieferscheine", pfad: "lieferscheine", recht: "lieferscheine:lesen" },
   "lieferschein.storniert": { label: "Lieferschein storniert", gruppe: "Lieferscheine", pfad: "lieferscheine", recht: "lieferscheine:lesen" },
   "beleg.hochgeladen": { label: "Beleg hochgeladen", gruppe: "Belege", pfad: "belege", recht: "belege:lesen" },

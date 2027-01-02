@@ -5062,6 +5062,20 @@
       "when": 1798904755568,
       "tag": "0722_mail_signatur_logo_position",
       "breakpoints": true
+    },
+    {
+      "idx": 723,
+      "version": "7",
+      "when": 1798919239216,
+      "tag": "0723_auftragsbestaetigung_storno",
+      "breakpoints": true
+    },
+    {
+      "idx": 724,
+      "version": "7",
+      "when": 1798919261556,
+      "tag": "0724_auftragsbestaetigung_storno_trigger",
+      "breakpoints": true
     }
   ]
 }
