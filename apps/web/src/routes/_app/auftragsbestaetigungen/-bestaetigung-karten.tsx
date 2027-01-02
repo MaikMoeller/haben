@@ -1,26 +1,19 @@
 import { useState } from "react";
 import { Link } from "@tanstack/react-router";
-import { Accordion, useAbschnitteHalten } from "../../../components/Accordion.tsx";
 import { ContactCombobox } from "../../../components/ContactCombobox.tsx";
 import { DatumFeld } from "../../../components/DatumFeld.tsx";
 import { EditorHeaderGrid } from "../../../components/EditorHeaderGrid.tsx";
 import { Field } from "../../../components/Field.tsx";
-import { EinklappAbschnitt } from "../../../components/firma/EinklappAbschnitt.tsx";
-import { bezugKurz } from "../../../components/invoice-editor-abschnitte.ts";
 import { LinesCard } from "../../../components/LinesCard.tsx";
+import { OrderReferenceFields } from "../../../components/OrderReferenceFields.tsx";
 import { BELEG_NAMEN, BESTAETIGUNG_PLATZHALTER } from "../../../components/beleg-platzhalter-werte.ts";
 import { LETZTES_DATUM } from "../../../lib/jahre.ts";
-import { referenzWerte } from "../../../lib/referenzen.ts";
 import type { ConfirmationFormState, NewConfirmation } from "./-bestaetigung-zustand.ts";
 
-// Karten der neuen Auftragsbestätigung wie im Rechnungseditor (DESIGN.md, Beleg-Editoren): Auftragsdaten, Positionen und das
-// Seltene eingeklappt. Aus einem Angebot stehen dessen Positionen fest da
+// Karten der neuen Auftragsbestätigung wie im Rechnungseditor (DESIGN.md, Beleg-Editoren): Auftragsdaten, Referenznummern
+// und Positionen. Aus einem Angebot stehen dessen Positionen fest da
 
 export const CONFIRMATION_FORM_ID = "confirmation-form";
-
-/** Anker-ID der Überschrift je eingeklapptem Abschnitt und die Felder darin (useAbschnitte) */
-export const CONFIRMATION_ABSCHNITT_ID = { bestellung: "bestaetigung-bestellung" } as const;
-export const CONFIRMATION_FELDER = { bestellung: /^buyerOrderReference$/ };
 
 /** Wer und wann: Kunde oder das Angebot, Belegdatum, bei der direkten Bestätigung die Leistung */
 export function ConfirmationDetails({ form }: { form: ConfirmationFormState }) {
@@ -45,7 +38,7 @@ export function ConfirmationDetails({ form }: { form: ConfirmationFormState }) {
                 rolle="kunde"
                 contacts={form.allContacts}
                 contactId={form.contactId}
-                onChoose={form.setContactId}
+                onChoose={(id) => form.chooseContact(id)}
                 onCreate={form.setNewName}
                 required
               />
@@ -104,23 +97,15 @@ export function ConfirmationLines({ form, direct }: { form: ConfirmationFormStat
   );
 }
 
-/** Was selten gebraucht wird, eingeklappt: die Bestellnummer des Kunden */
-export function ConfirmationAbschnitte({ form }: { form: ConfirmationFormState }) {
-  const { abschnitt, nachlauf } = useAbschnitteHalten(form.abschnitt, CONFIRMATION_ABSCHNITT_ID);
-  // Aus dem Angebot mit dessen Bestellnummer vorbelegt, je Bestätigung änderbar (#3182)
-  const [orderNumber, setOrderNumber] = form.quote ? [form.selection.orderNumber, form.selection.setOrderNumber] : [form.orderNumber, form.setOrderNumber];
+/**
+ * Referenznummern wie an Angebot und Rechnung (#4708), anders als dort offen: Rahmenvertrag, Abruf und Kommission gehören zum
+ * Auftrag und wären eingeklappt leicht zu übersehen
+ */
+export function ConfirmationReferences({ form }: { form: ConfirmationFormState }) {
   return (
-    <Accordion style={nachlauf ? { marginBottom: nachlauf } : undefined}>
-      <EinklappAbschnitt
-        titel="Bestellung"
-        kurz={bezugKurz({ ...referenzWerte({ buyerOrderReference: orderNumber }), delivery: false })}
-        ebene={2}
-        {...abschnitt("bestellung")}
-      >
-        <Field label="Bestellnummer (optional)">
-          {(control) => <input {...control} name="buyerOrderReference" value={orderNumber} onChange={(e) => setOrderNumber(e.target.value)} maxLength={100} />}
-        </Field>
-      </EinklappAbschnitt>
-    </Accordion>
+    <section className="card card-editor" aria-labelledby="referenzen">
+      <h2 id="referenzen">Referenznummern</h2>
+      <OrderReferenceFields value={form.references} onChange={form.setReferences} hideLabel />
+    </section>
   );
 }

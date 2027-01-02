@@ -1,4 +1,4 @@
-import { fixedRate, type OutgoingTaxDetails, type TaxTreatment, zahlungsVorgabe } from "@haben/core";
+import { type OutgoingTaxDetails, type TaxTreatment, zahlungsVorgabe } from "@haben/core";
 import { useMemo } from "react";
 import { flushSync } from "react-dom";
 import { POSITIONS_FELDER, positionsSchluessel } from "../lib/editor-lines.ts";
@@ -7,7 +7,7 @@ import { kostenNachWechsel, kostenstellenDesProfils } from "../lib/marken-kosten
 import { referenzenNachKundenwechsel } from "../lib/referenzen.ts";
 import { texteImProfil } from "../lib/standard-texte.ts";
 import { useSubmitCheck } from "../lib/use-submit-check.ts";
-import { steuerBeiKundenwechsel, vorgewaehlterAnsprechpartner } from "../lib/invoice.ts";
+import { saetzeNachWechsel, steuerBeiKundenwechsel, vorgewaehlterAnsprechpartner } from "../lib/invoice.ts";
 import type { ContactChoice } from "./ContactCombobox.tsx";
 import type { SavedContact } from "./ContactForm.tsx";
 import { steuerVorgabeHinweis } from "./ContactSteuerVorgabe.tsx";
@@ -174,7 +174,7 @@ function editorChoices(state: InvoiceEditorState, schluss: boolean, lastschrift:
   const { abschlaege, bankverbindungen, contactId, contactPersons, contacts, deducts, delivery, kind, mandates, quoteId, quotes, touch } = state;
   const { markenprofile } = state;
   const chooseMarkenprofil = markenprofilWahl(state);
-  const { aufklappen, kleinunternehmer, lines, steuerFest, taxDetails, taxTreatment } = state;
+  const { aufklappen, kleinunternehmer, steuerFest, taxDetails, taxTreatment } = state;
   const {
     setBankverbindungId,
     setContactId,
@@ -199,9 +199,7 @@ function editorChoices(state: InvoiceEditorState, schluss: boolean, lastschrift:
   function chooseTreatment(value: TaxTreatment) {
     setSteuerFest(true);
     touch(setTaxTreatment)(value);
-    // Ein fester Satz der Behandlung (ohne Steuerausweis 0 %) gilt für alle Positionen
-    const rate = fixedRate(value);
-    if (rate !== null) setLines((prev) => prev.map((line) => ({ ...line, taxRate: rate })));
+    setLines((prev) => saetzeNachWechsel(prev, taxTreatment, value, "vonHand"));
   }
 
   /**
@@ -220,7 +218,7 @@ function editorChoices(state: InvoiceEditorState, schluss: boolean, lastschrift:
 
   /** Umsatzsteuer des neuen Kunden (#2512), solange sie niemand selbst gewählt hat */
   function steuerNachKunde(chosen: ContactOption | SavedContact | undefined) {
-    const neu = steuerFest ? null : steuerBeiKundenwechsel(chosen, kleinunternehmer, taxTreatment, lines);
+    const neu = steuerFest ? null : steuerBeiKundenwechsel(chosen, kleinunternehmer, taxTreatment, []);
     // Fragt der neue Kunde nach Privatkunde und Leistung, soll man es im sonst zugeklappten Abschnitt sehen (#3656)
     const kunde = chosen && { land: chosen.land ?? "", plz: chosen.plz, vatTerritory: chosen.vatTerritory };
     const steuer = neu ?? { taxTreatment, taxDetails: ohneEuKunde(taxDetails) };

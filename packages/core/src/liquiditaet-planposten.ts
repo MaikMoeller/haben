@@ -79,3 +79,9 @@ export const NEUER_PLANPOSTEN = "neu";
 export function ohnePlanposten(posten: readonly LiquiditaetsPosten[], id: string): LiquiditaetsPosten[] {
   return posten.filter(({ quelle }) => quelle.art !== "planposten" || (id !== ALLE_PLANPOSTEN && quelle.id !== id));
 }
+
+/** „ohne Planposten „Laptop““, allgemein „ohne Planposten“ für alle oder einen ohne Treffer; Seite und Export */
+export function ohnePlanpostenText(planposten: readonly Pick<Planposten, "id" | "text">[], id: string): string {
+  const text = planposten.find((p) => p.id === id)?.text;
+  return text ? `ohne Planposten „${text}“` : "ohne Planposten";
+}

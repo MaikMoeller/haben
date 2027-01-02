@@ -45,6 +45,8 @@ export interface LiquiditaetsBericht {
    * Steuerberechnung ohne Angaben
    */
   hinweise: string[];
+  /** Welcher Planposten tatsächlich weggelassen wird (eine ID oder ALLE_PLANPOSTEN); undefined, wenn der Link einen gelöschten nennt */
+  ohnePlanposten: string | undefined;
   /** Schalter „Lohn in der Liquiditätsvorschau“ für die Karte unten auf der Seite */
   lohn: LohnSchalter;
   /** Schalter „Zahlungsverhalten einrechnen“ für die Karte unten auf der Seite */
@@ -94,6 +96,14 @@ export async function liquiditaetsvorschau(
   // Ein alter Link kann einen gelöschten Planposten nennen; dann fehlt nichts, und es gibt kein Szenario
   const weglassen = vonHand.planposten.some((p) => ohne === ALLE_PLANPOSTEN || p.id === ohne) ? ohne : undefined;
   const imSzenario = weglassen ? ohnePlanposten(verschoben, weglassen) : verschoben;
+  const hinweise = [
+    ...vorauszahlungen.hinweise,
+    ...darlehen.hinweise,
+    ...lohn.hinweise,
+    ...abschlaege.hinweise,
+    ...nachzahlungen.hinweise,
+    ...planwerte.hinweise,
+  ];
   return {
     vorschau,
     szenario: szenario || weglassen ? { vorschau: rechne(imSzenario), nachDemEnde: nachDemEnde(posten, verschoben, vorschau.bis) } : null,
@@ -101,7 +111,8 @@ export async function liquiditaetsvorschau(
     planposten: vonHand.planposten,
     konten,
     mindestbestand: k.mindestbestand,
-    hinweise: [...vorauszahlungen.hinweise, ...darlehen.hinweise, ...lohn.hinweise, ...abschlaege.hinweise, ...nachzahlungen.hinweise, ...planwerte.hinweise],
+    hinweise,
+    ohnePlanposten: weglassen,
     lohn: lohn.schalter,
     zahlungsverhalten: k.zahlungsverhalten,
   };

@@ -87,6 +87,23 @@ interface DraftContact<S, L> extends KontaktReferenzQuelle {
 }
 
 /**
+ * Auch 0 % kann eine bewusste Wahl sein (§ 12 Abs. 3 UStG). Nur beim Übergang zu einem festen Satz merken wir den
+ * bisherigen. Von Hand geht es zurück zu diesem Satz, ohne bekannten Satz und beim automatischen Kundenwechsel
+ * zum Regelsatz (§ 12 Abs. 1 UStG, #2512, #4588).
+ */
+export function saetzeNachWechsel<P extends { taxRate: number; regularTaxRate?: number | undefined }>(
+  lines: readonly P[],
+  bisher: TaxTreatment,
+  neu: TaxTreatment,
+  ausloeser: "vonHand" | "kunde",
+): P[] {
+  const fest = fixedRate(neu);
+  if (fest === fixedRate(bisher)) return [...lines];
+  if (fest !== null) return lines.map((line) => ({ ...line, regularTaxRate: line.taxRate, taxRate: fest }));
+  return lines.map((line) => ({ ...line, taxRate: ausloeser === "vonHand" ? (line.regularTaxRate ?? 1900) : 1900, regularTaxRate: undefined }));
+}
+
+/**
  * Kundenwechsel in einem neuen Entwurf, dessen Behandlung noch niemand selbst gewählt hat (#2512): die Vorgabe des neuen
  * Kunden, ohne passende die aus den Firmendaten (§ 19 bzw. regulär). Ein fester Satz gilt für alle Positionen; kommt der
  * Entwurf aus einem festen Satz (etwa 0 % bei § 13b) in eine Behandlung mit Wahl je Position, beginnt er wieder beim Regelsatz.
@@ -102,8 +119,7 @@ export function steuerBeiKundenwechsel<P extends { taxRate: number }>(
     taxDetails: null,
     exemptionReason: "",
   };
-  const ausFestemSatz = fixedRate(bisher) !== null && fixedRate(steuer.taxTreatment) === null;
-  return { ...steuer, lines: ausFestemSatz ? lines.map((line) => ({ ...line, taxRate: 1900 })) : mitFestemSatz(lines, steuer.taxTreatment) };
+  return { ...steuer, lines: saetzeNachWechsel(lines, bisher, steuer.taxTreatment, "kunde") };
 }
 
 /** Höchstzahl gespeicherter Lieferanschriften je Kontakt (#913): eine Grenze gegen versehentliche Massen, keine fachliche */

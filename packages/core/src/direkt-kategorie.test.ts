@@ -9,12 +9,11 @@ import {
   kategorieArt,
   kategorieFehler,
   kategoriePosting,
-  kategorieAnzeige,
-  kategorienMitKonto,
   kategorieText,
   kategorieVorschlag,
   type KategorieAngabe,
 } from "./direkt-kategorie.ts";
+import { kategorieAnzeige, kategorienMitKonto } from "./direkt-kategorie-anzeige.ts";
 
 /*
  * Direkt buchen mit Kategorie und Steuersatz (Roadmap Platz 1, #324): ein Bankumsatz ohne Beleg auf eine Einnahme- oder
@@ -312,12 +311,23 @@ describe("kategorieAnzeige (#1438)", () => {
   });
 });
 
-describe("kategorienMitKonto (#1438)", () => {
-  it("setzt die Nummer hinter die Ausgaben und lässt die Einnahmen, wie sie sind", () => {
+describe("kategorienMitKonto (#1438, #4566)", () => {
+  it("setzt die Nummer hinter jede Kategorie mit festem Konto, die Erlöse nennen es am Steuersatz", () => {
     const liste = kategorienMitKonto(direktKategorienFuer(), "SKR04");
     expect(liste.find((k) => k.value === "telefon")?.label).toBe("Telefon (6805)");
     expect(liste.find((k) => k.value === "erloese")?.label).toBe("Erlöse");
     expect(liste.map((k) => k.value)).toEqual(direktKategorienFuer().map((k) => k.value));
+  });
+
+  it.each(["SKR03", "SKR04"] as const)("%s: die Nummer einer Einnahme ist das Konto ihrer Buchung", (kontenrahmen) => {
+    const einnahmen = kategorienMitKonto(direktKategorienFuer(), kontenrahmen).filter((k) => k.art === "einnahme" && k.value !== "erloese");
+    expect(einnahmen.length).toBeGreaterThan(3);
+    for (const { value, label } of einnahmen) {
+      const steuersatz = value === "sonstigeErtraege" ? 1900 : 0;
+      const exemption = value === "steuerfrei" ? ({ number: "11", letter: null } as const) : null;
+      const [, erfolg] = kategoriePosting({ kategorie: value, steuersatz, ...(exemption ? { exemption, ancillary: false } : {}) }, 11_900, kontenrahmen);
+      expect(label).toMatch(new RegExp(` \\(${erfolg!.account}\\)$`));
+    }
   });
 });
 

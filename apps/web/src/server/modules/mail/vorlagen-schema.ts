@@ -54,6 +54,7 @@ export type MailTemplatesInput = z.input<typeof mailTemplatesSchema>;
 export const mailSignatureSchema = z.object({
   signature: mailSignaturSchema,
   signatureLogo: z.boolean(),
+  signatureLogoBelow: z.boolean().optional(),
   marken: z
     .array(z.object({ id: z.uuid(), signature: mailSignaturSchema }))
     .max(MAX_MARKENPROFILE)

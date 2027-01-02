@@ -49,10 +49,11 @@ Was du dort einträgst, nimm aus den **E-Mail-Vorlagen** heraus, sonst steht es 
 
 - **Logo in der Signatur zeigen** setzt das Logo aus der [Beleggestaltung](beleggestaltung-logo.md#logo) über den Text; ab Werk ist es aus.
 
-    Es steckt in der E-Mail selbst, wird also nicht aus dem Internet geladen. Fehlt das Logo, geht die E-Mail ohne Bild hinaus.
+    Mit **Logo unter dem Signaturtext anzeigen** steht es nach deinem Text und vor den automatisch ergänzten Pflichtangaben. Diese Einstellung gilt wie der Logo-Schalter für alle Markenprofile.
+    Das Logo steckt in der E-Mail selbst, wird also nicht aus dem Internet geladen. Fehlt das Logo, geht die E-Mail ohne Bild hinaus.
 - Mit mehreren [Markenprofilen](beleggestaltung-marken.md#markenprofile) wählst du unter **Markenprofil**, für welches der Text gilt; ein leerer Text übernimmt die Signatur für alle Marken.
 
-    Der Schalter für das Logo gilt für alle Marken, gezeigt wird das Logo aus dem Profil des Belegs, bei der Übersicht aus dem des Kunden.
+    In Belegmails erscheint das Logo aus dem Profil des Belegs, bei der Übersicht das aus dem Profil des Kunden.
 - Die [Pflichtangaben](rechnungen-festschreiben.md#pflichtangaben-einer-gmbh-oder-ug) von GmbH, UG und e.K. setzt Haben weiter selbst darunter.
 
 Das Versandformular zeigt vor dem Senden, was Haben anhängt, und die **Test-Mail** kommt mit der Signatur an, die aus der Zeile eines [Markenprofils](#absender-je-marke) mit dessen Signatur.

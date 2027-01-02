@@ -11,6 +11,7 @@ import { pickOption, pickOptionByKeyboard } from "./pick-option.ts";
 import { editorAbschnittOeffnen } from "./editor-abschnitte.ts";
 import { bezeichnungFeld } from "./positionen.ts";
 import { gehe, warteAufHydrierung, warteAufSeite } from "./warten.ts";
+import { mitKonto } from "./konto-name.ts";
 
 /** Name der Befreiungsvorschrift in der Auswahl, nach ihrem Schlüssel */
 const BEFREIUNG = { "14a": "Heilbehandlung", "21": "Unterricht und Bildung" } as const;
@@ -110,7 +111,7 @@ async function newDraft(editor: Editor) {
   await enterFreeText(bezeichnungFeld(page, 1), `Testleistung ${token}`);
   await page.getByLabel("Menge Position 1", { exact: true }).fill("1");
   await page.getByLabel(/Einzelpreis (?:netto |brutto )?Position 1/).fill("123,45");
-  await expect(page.getByLabel("Umsatzsteuer", { exact: true })).toHaveText(TAX_TREATMENTS.kleinunternehmer.kurz);
+  await expect(page.getByLabel("Umsatzsteuer", { exact: true })).toHaveText(mitKonto(TAX_TREATMENTS.kleinunternehmer.kurz));
   await expect(page.getByLabel("Umsatzsteuer", { exact: true })).toBeEnabled();
 }
 
@@ -145,7 +146,7 @@ for (const editor of editors) {
     await pickOption(page.getByLabel("Befreiungsvorschrift", { exact: true }), BEFREIUNG["14a"]);
     await expect(page.getByLabel("Hinweis zur Steuerbefreiung", { exact: true })).toHaveValue(`Steuerfreie Leistung nach ${note}.`);
     await saveAndReopen(editor);
-    await expect(page.getByLabel("Umsatzsteuer", { exact: true })).toHaveText(TAX_TREATMENTS.steuerfrei.kurz);
+    await expect(page.getByLabel("Umsatzsteuer", { exact: true })).toHaveText(mitKonto(TAX_TREATMENTS.steuerfrei.kurz));
     await expect(page.getByLabel("Befreiungsvorschrift", { exact: true })).toContainText(BEFREIUNG["14a"]);
     await expect(page.getByLabel("Hinweis zur Steuerbefreiung", { exact: true })).toHaveAttribute("readonly", "");
     await preview(editor, note);
@@ -189,7 +190,7 @@ test("EU-Ausland verlangt Leistungsort und ausdrückliche Bestätigung ohne ausl
       await taxActionRejected(editor);
       await pickOption(page.getByLabel("Ausländische Umsatzsteuer", { exact: true }), "Geprüft");
       await saveAndReopen(editor);
-      await expect(page.getByLabel("Umsatzsteuer", { exact: true })).toHaveText(TAX_TREATMENTS.eu_sonstige.kurz);
+      await expect(page.getByLabel("Umsatzsteuer", { exact: true })).toHaveText(mitKonto(TAX_TREATMENTS.eu_sonstige.kurz));
       await expect(page.getByLabel("Land des tatsächlichen Leistungsorts")).toHaveValue("AT");
       await expect(page.getByLabel("Ausländische Umsatzsteuer", { exact: true })).toContainText("Geprüft");
       await preview(editor, "Im Inland nicht steuerbare sonstige Leistung");

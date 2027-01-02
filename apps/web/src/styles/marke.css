@@ -1,6 +1,6 @@
 .produktname { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .produkt-symbol { flex: none; object-fit: contain; }
-.nav-schriftzug { height: 28px; max-width: 100%; object-fit: contain; object-position: left; }
+.nav-schriftzug { height: var(--nav-wordmark-height); max-width: 100%; object-fit: contain; object-position: left; }
 .zeichen-hell, .zeichen-dunkel { overflow-wrap: anywhere; min-width: 0; }
 .zeichen-hell img, .zeichen-dunkel img { display: block; height: 40px; max-width: 100%; object-fit: contain; object-position: left; }
 :root:not([data-mode="dark"]) .zeichen-dunkel, [data-mode="dark"] .zeichen-hell { display: none; }
@@ -15,7 +15,9 @@
   [data-nav="collapsed"] .brand-text { align-self: flex-start; }
 }
 @media (max-width: 860px) {
-  .nav-schriftzug { display: block; }
+  /* Höchstens 28px: Mit dem Firmennamen darunter wüchse die Kopfzeile sonst über --nav-height, und der klebende Seitenkopf
+     rutschte unter sie */
+  .nav-schriftzug { display: block; height: min(var(--nav-wordmark-height), 28px); }
   .nav-schriftzug + .produktname { display: none; }
   .produkt-symbol { width: 36px; height: 36px; }
 }

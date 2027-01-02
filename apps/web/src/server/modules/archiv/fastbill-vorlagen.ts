@@ -33,7 +33,7 @@ export async function importFastbillRecurring(
   const known = new Set((await db.select({ id: schema.fastbillRecurringTemplates.fastbillId }).from(schema.fastbillRecurringTemplates)).map((r) => r.id));
   const result = { imported: 0, known: 0 };
   progress.fastbillRecurring = result;
-  const paymentTermDays = (await loadCompany())?.paymentTermDays ?? 14;
+  const companyTermDays = (await loadCompany())?.paymentTermDays ?? 14;
   // Eigene Einheiten (#748) bleiben erhalten, wie beim CSV-Import
   const units = (await db.select({ label: schema.units.label }).from(schema.units).where(isNull(schema.units.archivedAt))).map((u) => u.label);
   try {
@@ -44,7 +44,7 @@ export async function importFastbillRecurring(
         continue;
       }
       try {
-        if (await importOne(actor, importId, raw, paymentTermDays, units)) result.imported += 1;
+        if (await importOne(actor, importId, raw, companyTermDays, units)) result.imported += 1;
         else result.known += 1;
       } catch (error) {
         if (fatal(error, signal)) throw error;
@@ -61,12 +61,15 @@ export async function importFastbillRecurring(
   }
 }
 
-async function importOne(actor: string, importId: string, raw: FbRecurring, paymentTermDays: number, units: readonly string[]): Promise<boolean> {
+async function importOne(actor: string, importId: string, raw: FbRecurring, companyTermDays: number, units: readonly string[]): Promise<boolean> {
   const mapped = mapFbRecurring(raw, units, today());
   if (!mapped.ok) throw new TemplateError(mapped.reason);
   return withActor(actor, async (tx) => {
     const [contact] = mapped.customerId
-      ? await tx.select({ id: schema.contacts.id }).from(schema.contacts).where(eq(schema.contacts.fastbillId, mapped.customerId))
+      ? await tx
+          .select({ id: schema.contacts.id, paymentTermDays: schema.contacts.paymentTermDays })
+          .from(schema.contacts)
+          .where(eq(schema.contacts.fastbillId, mapped.customerId))
       : [];
     if (!contact) throw new TemplateError("Der Kunde der Vorlage ist nicht übernommen.");
     // Zuerst der Nachweis: ein gleichzeitiger Lauf mit derselben Vorlage scheitert an der eindeutigen fastbill_id
@@ -76,7 +79,11 @@ async function importOne(actor: string, importId: string, raw: FbRecurring, paym
       .onConflictDoNothing({ target: schema.fastbillRecurringTemplates.fastbillId })
       .returning({ id: schema.fastbillRecurringTemplates.id });
     if (!link) return false;
-    const recurringId = await importRecurringPaused(tx, { ...mapped.template, paymentTermDays, contactId: contact.id });
+    const recurringId = await importRecurringPaused(tx, {
+      ...mapped.template,
+      paymentTermDays: contact.paymentTermDays ?? companyTermDays,
+      contactId: contact.id,
+    });
     await tx.update(schema.fastbillRecurringTemplates).set({ recurringId }).where(eq(schema.fastbillRecurringTemplates.id, link.id));
     return true;
   });

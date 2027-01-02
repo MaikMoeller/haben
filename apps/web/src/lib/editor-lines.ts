@@ -35,6 +35,8 @@ export interface LineState extends PositionsZuordnung {
   unit: string;
   unitPrice: string;
   taxRate: 1900 | 700 | 0;
+  /** Nur im offenen Editor, solange die Behandlung einen festen Satz vorgibt (#4588). */
+  regularTaxRate?: LineState["taxRate"] | undefined;
   /** Positionsrabatt wie eingegeben, „10 %“ oder „50,00“ */
   discount: string;
   /** Beim Einfügen übernommener Betrag je Einheit, bis der Rabatt von Hand geändert wird. */

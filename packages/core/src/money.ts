@@ -82,9 +82,9 @@ export function csvDecimal(cents: Cents | BasisPoints): string {
   return `${cents < 0 ? "-" : ""}${Math.floor(abs / 100)},${String(abs % 100).padStart(2, "0")}`;
 }
 
-/** Ein Textfeld für CSV: gequotet, wenn nötig; beginnt es mit = + - @, wird ein ' vorangestellt, damit Excel es nicht als Formel ausführt */
+/** Ein Textfeld für CSV: gequotet, wenn nötig; beginnt es mit = + - @, Tab oder einem Zeilenumbruch, wird ein ' vorangestellt, damit Excel es nicht als Formel ausführt */
 function csvText(value: string): string {
-  const safe = /^[=+\-@\t\r]/.test(value) ? `'${value}` : value;
+  const safe = /^[=+\-@\t\r\n]/.test(value) ? `'${value}` : value;
   return /[;"\r\n]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
 }
 

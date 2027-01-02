@@ -1,7 +1,9 @@
 /* Liquiditätsvorschau (#1381): Zeitraum mit dem Tiefpunkt auf weicher Warnfläche, negative Stände in der Farbe für Gefahr */
 .liq-wahl { align-items: end; flex-wrap: wrap; }
 /* Am Handy scrollt die Kopfzeile sonst seitlich und schneidet den Schalter ab: Horizont und Schalter brechen um */
-.page-head .actions.liq-wahl { flex-wrap: wrap; overflow: visible; }
+.page-head .actions.liq-wahl { flex-wrap: wrap; overflow: visible; align-items: end; }
+/* Am Handy teilen sich höchstens zwei Felder eine Zeile; CSV und PDF stehen zusammen darunter (#2539) */
+@media (max-width: 720px) { .page-head .actions.liq-wahl > .field { flex-basis: calc(50% - 4px); } }
 /* Auswahl des Szenarios über der Kurve (#2539): Kunde und Tage nebeneinander, auch am Handy */
 .liq-szenario-wahl { display: grid; grid-template-columns: minmax(0, 240px) 112px; gap: 12px; align-items: start; }
 /* Ohne das Feld „Tage später“ hält die Auswahl keinen Platz dafür frei */

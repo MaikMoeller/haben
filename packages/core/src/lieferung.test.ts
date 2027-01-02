@@ -35,6 +35,12 @@ describe("Lieferstand einer Auftragsbestätigung (#2712)", () => {
     expect(deliveryStatus([position(10_000, 14_000), position(4_000, 0)])).toBe("partial");
     expect(deliveryStatus([position(10_000, 12_000)])).toBe("complete");
   });
+
+  it("nach dem Storno der ganze Auftrag oder der Rest, ganz Geliefertes bleibt geliefert (#4707)", () => {
+    expect(deliveryStatus([position(10_000, 0), position(4_000, 0)], true)).toBe("cancelled");
+    expect(deliveryStatus([position(10_000, 6_000), position(4_000, 0)], true)).toBe("restCancelled");
+    expect(deliveryStatus([position(10_000, 10_000)], true)).toBe("complete");
+  });
 });
 
 describe("Lieferdatum gegen die Leistungsangabe der Rechnung (§ 14 Abs. 4 Nr. 6 UStG, § 31 Abs. 4 UStDV)", () => {

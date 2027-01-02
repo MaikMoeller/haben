@@ -9,7 +9,7 @@ import type { getOrderConfirmations } from "../../../server/functions/order-conf
 
 /** Zeilen der Liste mit Lieferstand (#2712) */
 export function ConfirmationTable({ rows }: { rows: Awaited<ReturnType<typeof getOrderConfirmations>>["data"] }) {
-  // Bei ausgeblendeten Lieferscheinen (Einstellungen › Bereiche) nur, wo schon geliefert ist
+  // Bei ausgeblendeten Lieferscheinen (Einstellungen › Bereiche) nur, wo schon geliefert oder storniert ist
   const lieferscheine = useBereichAktiv("/lieferscheine");
   const lieferstand = lieferscheine || rows.some((row) => row.delivery !== "none");
   return (

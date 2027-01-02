@@ -1,5 +1,5 @@
 import { Outlet, type ParsedLocation, createFileRoute, redirect, useRouter, useRouterState } from "@tanstack/react-router";
-import { type RefObject, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { type RefObject, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { Icon } from "../components/Icon.tsx";
 import { NavMarke } from "../components/NavMarke.tsx";
 import { NavTip, NavVarianten, symbolWechseln } from "../components/NavMenu.tsx";
@@ -18,6 +18,7 @@ import { readNavCollapsed, saveNavCollapsed, subscribeNavCollapsed } from "../li
 import { usePageHeadHeight, useScrolled } from "../lib/use-page-head.ts";
 import { ImAppLayout, SeitenLaden } from "../components/Fehlerseiten.tsx";
 import { navigationZustand } from "../lib/app-navigation.ts";
+import { KontenContext } from "../lib/use-konten.ts";
 import { VertriebContext } from "../lib/use-rolle.tsx";
 import { startseite, siehtSeite } from "../lib/rollen.ts";
 import { modeForRedirect } from "../lib/theme.ts";
@@ -197,7 +198,9 @@ function useSsoKonto(user: AppKontext["user"]) {
 }
 
 function AppLayout() {
-  const { user, rechtsform, bilanzAbJahr, bilanzEinstieg, eigeneSeiten, hatMitarbeiter, ausgeblendet, oidc } = Route.useRouteContext();
+  const { user, rechtsform, bilanzAbJahr, bilanzEinstieg, eigeneSeiten, hatMitarbeiter, ausgeblendet, oidc, kontenrahmen, wirtschaftsjahr } =
+    Route.useRouteContext();
+  const konten = useMemo(() => ({ kontenrahmen, rechtsform, wirtschaftsjahr }), [kontenrahmen, rechtsform, wirtschaftsjahr]);
   const { gesellschaft, bilanz, gbr } = navRechtsform({ rechtsform, bilanzAbJahr, bilanzEinstieg }, currentYear());
   const inhaber = user.role === "inhaber";
   // Die Suche liest über alles, was „lesen“ darf; „vertrieb“ hat sie nicht (#607)
@@ -283,7 +286,15 @@ function AppLayout() {
           <NurLeseHinweis />
           <SsoErneuerungStatus />
           <VoranmeldungFrage />
-          <ImAppLayout.Provider value>{wechseltSeite ? <SeitenLaden /> : <Outlet />}</ImAppLayout.Provider>
+          <ImAppLayout.Provider value>
+            {wechseltSeite ? (
+              <SeitenLaden />
+            ) : (
+              <KontenContext value={konten}>
+                <Outlet />
+              </KontenContext>
+            )}
+          </ImAppLayout.Provider>
         </main>
         {suche && (
           <CommandPalette

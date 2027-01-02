@@ -72,8 +72,8 @@ describe("Weitere Kontaktfelder aus sevDesk", () => {
     mapSevContactDetails,
   );
 
-  it("übernimmt eine Käuferreferenz ohne Form einer Leitweg-ID nicht und hält Bankverbindung und Zahlungsziel nur fürs Archiv", () => {
-    expect(plain).toMatchObject({ leitwegId: "", problems: { leitwegId: "Käuferreferenz „9“ ist keine Leitweg-ID, nur im Archiv" } });
+  it("übernimmt eine Käuferreferenz ohne Form einer Leitweg-ID nicht, liest das Zahlungsziel und hält die Bankverbindung fürs Archiv", () => {
+    expect(plain).toMatchObject({ leitwegId: "", zahlungsziel: 14, problems: { leitwegId: "Käuferreferenz „9“ ist keine Leitweg-ID, nur im Archiv" } });
     expect(plain!.archiveOnly).toEqual([
       { name: "Käuferreferenz", value: "9" },
       { name: "Zahlungsziel", value: "14 Tage" },
@@ -108,7 +108,7 @@ describe("Weitere Kontaktfelder aus sevDesk", () => {
   });
 
   it("hat ohne Angaben nichts zu übernehmen", () => {
-    expect(empty).toEqual({ sevdeskId: "7104", leitwegId: "", skonto: null, iban: "", problems: {}, archiveOnly: [] });
+    expect(empty).toEqual({ sevdeskId: "7104", leitwegId: "", zahlungsziel: null, skonto: null, iban: "", problems: {}, archiveOnly: [] });
   });
 });
 

@@ -60,15 +60,9 @@
 
 #v(3mm)
 #let n = d.spalten.len()
-// Nur die neue mehrzeilige Richtungsauskunft beginnt mit allen Zellen auf der ersten Textzeile; alles übrige bleibt bottom.
-#let richtungsspalte = d.spalten.position(s => s == "Zum Plan")
-#let mitRichtungsauskunft(y) = richtungsspalte != none and y > 0 and d.zeilen.at(y - 1).zellen.at(richtungsspalte).contains("\n")
 #table(
   columns: (1fr,) + (auto,) * (n - 1),
-  align: (x, y) => {
-    let vertikal = if mitRichtungsauskunft(y) { top } else { bottom }
-    if x == 0 { left + vertikal } else { right + vertikal }
-  },
+  align: (x, y) => if x == 0 { left + bottom } else { right + bottom },
   stroke: (x, y) => if y == 0 { (bottom: 0.6pt + ink) } else if y > 0 and d.zeilen.at(y - 1).art != "zeile" { (top: 0.6pt + ink, bottom: 0.4pt + rule) } else { (bottom: 0.4pt + rule) },
   inset: (x: 0.7em, y: 0.42em),
   table.header(..d.spalten.map(s => text(fill: muted, s))),

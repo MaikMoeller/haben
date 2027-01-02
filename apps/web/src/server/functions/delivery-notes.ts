@@ -38,9 +38,10 @@ import {
   listUnits,
 } from "../modules/stammdaten/index.ts";
 import { LIEFERSCHEINE_JE_RECHNUNG } from "../../lib/lieferscheine-abrechnen.ts";
+import { LIEFERSCHEINFILTER } from "../../lib/verkaufslisten.ts";
 import { db } from "../db/index.ts";
 import { today } from "../today.ts";
-import { detailId, draftVersionSchema } from "./schemas.ts";
+import { detailId, draftVersionSchema, verkaufslisteSchema } from "./schemas.ts";
 
 /** Lieferscheine zur Auftragsbestätigung (#2479) und frei ohne sie (#390) */
 
@@ -49,13 +50,13 @@ const PAGE_SIZE = 50;
 /** Alle Lieferscheine unter Verkauf (#2927), wie die Liste der Auftragsbestätigungen */
 export const getDeliveryNoteList = createServerFn({ method: "GET" })
   .middleware([authMiddleware])
-  .validator(z.object({ search: z.string().trim().max(100).optional(), page: z.int().min(1).max(10_000_000).optional() }))
-  .handler(async ({ data }) => {
+  .validator(verkaufslisteSchema.extend({ status: z.enum(LIEFERSCHEINFILTER).optional() }))
+  .handler(async ({ data: { page, ...filter } }) => {
     const [list, unfilteredTotal] = await Promise.all([
-      listAllDeliveryNotes({ search: data.search, limit: PAGE_SIZE, offset: ((data.page ?? 1) - 1) * PAGE_SIZE }),
-      data.search ? deliveryNoteCount() : null,
+      listAllDeliveryNotes({ ...filter, limit: PAGE_SIZE, offset: ((page ?? 1) - 1) * PAGE_SIZE }),
+      deliveryNoteCount(),
     ]);
-    return { ...list, unfilteredTotal: unfilteredTotal ?? list.total };
+    return { ...list, unfilteredTotal };
   });
 
 export const getDeliveryNoteDetail = createServerFn({ method: "GET" })
@@ -65,10 +66,13 @@ export const getDeliveryNoteDetail = createServerFn({ method: "GET" })
     const { version, result: note } = await withDraftVersion("lieferschein", data, () => getDeliveryNote(data));
     if (!note) throw notFound();
     // Im Entwurf stehen die gespeicherten Lieferanschriften des Kunden zur Wahl (#913)
-    const contactId = note.status !== "draft" ? null : note.confirmation ? (await getOrderConfirmation(note.confirmation.id))?.contactId : note.contactId;
+    const confirmation = note.confirmation ? await getOrderConfirmation(note.confirmation.id) : null;
+    const contactId = note.status !== "draft" ? null : note.confirmation ? confirmation?.contactId : note.contactId;
     const contact = contactId ? await getContact(contactId) : null;
     return {
       ...note,
+      /** Auftragsbestätigung storniert (#4707): Nach dem Storno des Lieferscheins gibt es keinen neuen zu ihr */
+      confirmationCancelled: Boolean(confirmation?.cancelledOn),
       /** Stand des Entwurfs fürs Festschreiben (draft-version.ts) */
       version: note.status === "draft" ? version : null,
       lieferanschriften: contact?.contact.lieferanschriften ?? [],

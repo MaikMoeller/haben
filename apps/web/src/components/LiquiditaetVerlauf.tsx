@@ -1,13 +1,13 @@
 import {
   HORIZONTE,
   LIQUIDITAET_QUELLEN,
-  MONTHS,
   SICHERHEITEN,
   formatEuro,
   formatPercent,
   quellePfad,
   unterschreitung,
   wirkung,
+  liquiditaetZeitraumText,
   type LiquiditaetsPosten,
   type Vorschau,
   type ZeitraumStand,
@@ -33,13 +33,6 @@ const kurz = (datum: string) => formatDate(datum).slice(0, 6);
 export function zahlungsverhaltenText(tage: number): string {
   const n = Math.abs(tage);
   return `${n} ${n === 1 ? "Tag" : "Tage"} ${tage > 0 ? "später" : "früher"}`;
-}
-
-/** „20.11.–22.11.“ je Woche, „Dezember 2026“ für einen ganzen Monat, angeschnitten „20.11.–30.11.2026“ */
-export function zeitraumText({ von, bis }: Pick<ZeitraumStand, "von" | "bis">, raster: "woche" | "monat"): string {
-  const monatsende = new Date(Date.UTC(kalenderjahr(bis), Number(bis.slice(5, 7)), 0)).getUTCDate() === Number(bis.slice(8));
-  if (raster === "monat" && von.endsWith("-01") && monatsende) return `${MONTHS[Number(von.slice(5, 7)) - 1]} ${kalenderjahr(von)}`;
-  return raster === "woche" ? `${kurz(von)}–${kurz(bis)}` : `${kurz(von)}–${formatDate(bis)}`;
 }
 
 /** Betrag, negativ in der Farbe für Gefahr */
@@ -104,7 +97,7 @@ function QuelleLink({ posten, rolle }: { posten: LiquiditaetsPosten; rolle: stri
 function PostenListe({ zeitraum, raster, rolle }: { zeitraum: ZeitraumStand; raster: "woche" | "monat"; rolle: string }) {
   return (
     <ScrollTable className="report-table liq-posten">
-      <caption className="visually-hidden">Posten {zeitraumText(zeitraum, raster)}</caption>
+      <caption className="visually-hidden">Posten {liquiditaetZeitraumText(zeitraum, raster)}</caption>
       <thead>
         <tr>
           <th scope="col">Datum</th>
@@ -184,7 +177,7 @@ interface ZeitraumProps {
 }
 
 function ZeitraumZeile({ z, endeOhne, raster, offen, tiefpunkt, unterMindestbestand }: ZeitraumProps) {
-  const text = zeitraumText(z, raster);
+  const text = liquiditaetZeitraumText(z, raster);
   return (
     <tr className={[tiefpunkt && "liq-tief", z.posten.length === 0 && "liq-ohne-posten"].filter(Boolean).join(" ") || undefined}>
       <th scope="row">

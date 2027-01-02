@@ -11,7 +11,7 @@
 .contact-topup-nummer { position: relative; overflow-wrap: anywhere; }
 /* Am Desktop steht „Rest“ im Spaltenkopf; der Link auf die Aufladung nennt das Wort trotzdem (Regeln wie .visually-hidden) */
 .contact-topup-rest { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-.table-row.selected { background: var(--accent-surface-subtle); font-weight: 600; }
+.table-row.selected { background: var(--surface-selected, var(--accent-surface-subtle)); font-weight: 600; }
 .table-row.total { font-weight: 600; }
 @media (max-width: 760px) {
   /* Jahr, Netto, Brutto; Anzahl und Altbestand stehen in der Liste darunter */
@@ -38,7 +38,7 @@
 }
 /* Säulen je Jahr über der Tabelle; Achsen, Balkenfarben und Tooltip aus styles/auswertungen.css */
 .year-bars .year { cursor: pointer; outline: none; }
-.year-bars .year.selected .hit { fill: var(--accent-surface-subtle); }
+.year-bars .year.selected .hit { fill: var(--surface-selected, var(--accent-surface-subtle)); }
 .year-bars .year.active .hit { fill: var(--background-color); }
 .year-bars .year:focus-visible .hit { stroke: var(--focus-ring-color); stroke-width: 2; }
 /* Bestätigung beim BZSt (#1385): Vergleich von Name und Anschrift, Angabe links, Ergebnis rechts */

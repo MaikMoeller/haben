@@ -1,7 +1,9 @@
 import { addDays } from "./holidays.ts";
 import { daysBetween } from "./matching.ts";
 import { formatEuro, type BasisPoints, type Cents } from "./money.ts";
+import { MONTHS, datumDeutsch } from "./period.ts";
 import { addMonthsAnchored } from "./recurring.ts";
+import { kalenderjahr } from "./wirtschaftsjahr.ts";
 
 /*
  * Liquiditätsvorschau (#1381): Aus dem Kontostand und einer Liste datierter Posten (Zahlungen, die kommen werden) entsteht
@@ -190,6 +192,15 @@ export interface ZeitraumStand {
   posten: LiquiditaetsPosten[];
 }
 
+const kurz = (datum: string) => datumDeutsch(datum).slice(0, 6);
+
+/** „20.11.–22.11.“ je Woche, „Dezember 2026“ für einen ganzen Monat, angeschnitten „20.11.–30.11.2026“; Seite und Export */
+export function liquiditaetZeitraumText({ von, bis }: Pick<ZeitraumStand, "von" | "bis">, raster: Raster): string {
+  const monatsende = new Date(Date.UTC(kalenderjahr(bis), Number(bis.slice(5, 7)), 0)).getUTCDate() === Number(bis.slice(8));
+  if (raster === "monat" && von.endsWith("-01") && monatsende) return `${MONTHS[Number(von.slice(5, 7)) - 1]} ${kalenderjahr(von)}`;
+  return raster === "woche" ? `${kurz(von)}–${kurz(bis)}` : `${kurz(von)}–${datumDeutsch(bis)}`;
+}
+
 export interface Vorschau {
   heute: string;
   bis: string;
@@ -307,12 +318,60 @@ export function unterschreitung(vorschau: Pick<Vorschau, "heute" | "start" | "ve
   return tag ? { datum: tag.datum, stand: tag.stand, mindestbestand, fehlt: mindestbestand - tag.stand } : null;
 }
 
-const tagDe = (iso: string) => `${iso.slice(8, 10)}.${iso.slice(5, 7)}.${iso.slice(0, 4)}`;
-
 /** Wortlaut der Warnung für Liquiditätsseite, Übersicht und Fristen-Mail (#1381): titel nennt den Tag, detail Stand und Fehlbetrag */
 export function unterschreitungText(w: Unterschreitung): { titel: string; detail: string } {
   return {
-    titel: `Kontostand unterschreitet Mindestbestand am ${tagDe(w.datum)}`,
+    titel: `Kontostand unterschreitet Mindestbestand am ${datumDeutsch(w.datum)}`,
     detail: `Erwartet ${formatEuro(w.stand)}, ${formatEuro(w.fehlt)} unter dem Mindestbestand von ${formatEuro(w.mindestbestand)}`,
   };
+}
+
+/** Konten im Bestand mit bekanntem Stand, ohne Rücklage; für die Kennzahl „Kontostand heute“ der Seite und des Exports */
+export function anzahlBekannterKonten(konten: readonly { zweck: string; stand: Cents | null }[]): number {
+  return konten.filter((k) => k.zweck !== "ruecklage" && k.stand !== null).length;
+}
+
+/** „1 Konto“, „3 Konten“ */
+export function kontenAnzahlText(n: number): string {
+  return `${n} ${n === 1 ? "Konto" : "Konten"}`;
+}
+
+/** Eine Kennzahl der Vorschau mit dem Wert im Szenario darunter, wie die Karten der Seite */
+export interface VorschauKennzahl {
+  label: string;
+  wert: Cents;
+  detail: string;
+  szenario: { wert: Cents; detail: string } | null;
+}
+
+/**
+ * Die vier Kennzahlen der Seite: Kontostand heute, Tiefpunkt, Stand am Ende und Rücklage. Mit einem Szenario steht sein
+ * Wert je Karte darunter; Kontostand heute und Rücklage ändern sich nicht. Seite und Export lesen dieselben Werte.
+ */
+export function vorschauKennzahlen(vorschau: Vorschau, szenario: Vorschau | null, rahmen: { kontenAnzahl: number; ruecklage: Cents }): VorschauKennzahl[] {
+  const tief = (v: Vorschau) => ({ wert: v.tiefpunkt.stand, detail: `am ${datumDeutsch(v.tiefpunkt.datum)}` });
+  const ende = (v: Vorschau) => ({ wert: v.ende, detail: `am ${datumDeutsch(v.bis)}` });
+  return [
+    { label: "Kontostand heute", wert: vorschau.start, detail: kontenAnzahlText(rahmen.kontenAnzahl), szenario: null },
+    { label: "Tiefpunkt", ...tief(vorschau), szenario: szenario ? tief(szenario) : null },
+    { label: "Am Ende", ...ende(vorschau), szenario: szenario ? ende(szenario) : null },
+    { label: "Rücklage", wert: rahmen.ruecklage, detail: "nicht im Kontostand", szenario: null },
+  ];
+}
+
+/**
+ * Die Warnung unter dem Mindestbestand als Sätze, ohne und mit Szenario (#1381); leer, solange der Stand darüber bleibt
+ * oder kein Mindestbestand gilt. Seite und Export nennen dieselben Sätze.
+ */
+export function mindestbestandHinweisTexte(vorschau: Vorschau, szenario: Vorschau | null, mindestbestand: Cents | null): string[] {
+  if (mindestbestand === null) return [];
+  const satz = (v: Vorschau | null) => {
+    const w = v && unterschreitung(v, mindestbestand);
+    if (!w) return null;
+    const { titel, detail } = unterschreitungText(w);
+    return `${titel}. ${detail}.`;
+  };
+  const basis = satz(vorschau);
+  const mit = satz(szenario);
+  return [...(basis ? [basis] : []), ...(mit ? [`Im Szenario: ${mit}`] : [])];
 }

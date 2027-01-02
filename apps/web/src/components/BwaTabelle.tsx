@@ -1,11 +1,13 @@
 import {
   BWA_ANTEIL,
+  BWA_PLAN_ERKLAERUNG,
   bwaAbweichungText,
   bwaAnteilText,
   bwaZeileLeer,
   bwaSpalten,
   bwaZeitraumText,
   formatEuro,
+  mitPlanvergleich,
   sichtbareZeilen,
   type BwaSpalten,
   type Cents,
@@ -44,6 +46,7 @@ export function BwaTabelle({
   children: ReactNode;
 }) {
   const spalten = bwaSpalten(bericht);
+  const form = bericht.kapitalgesellschaft ? "form01" : "form43";
   const navigate = useNavigate({ from: "/auswertungen/bwa" });
   return (
     <section className="card">
@@ -55,7 +58,8 @@ export function BwaTabelle({
         </label>
       </div>
       {children}
-      <p className="small muted">Anteil: {BWA_ANTEIL[bericht.kapitalgesellschaft ? "form01" : "form43"]}.</p>
+      <p className="small muted">Anteil: {BWA_ANTEIL[form]}.</p>
+      {mitPlanvergleich(bericht) && <p className="small muted">{BWA_PLAN_ERKLAERUNG[form]}</p>}
       {/* Mit langen Spaltenköpfen (von–bis) und Vergleich ist die Tabelle auch am Desktop breiter als die Karte: Sie rollt darin */}
       <ScrollBox label={`BWA ${bwaZeitraumText(zeitraum)}`}>
         <table className="report-table euer-table">
@@ -107,16 +111,9 @@ export function BwaTabelle({
 /** „–“ in Zeilen, die niemand plant */
 const betragText = (betrag: Cents | null | undefined) => (betrag == null ? "–" : formatEuro(betrag));
 
-/** Über, unter oder im Plan; die Auskunft darunter sagt, ob das für das Ergebnis besser oder schlechter ist */
+/** Über, unter oder im Plan; die Farbe sagt dazu, ob das für das Ergebnis besser oder schlechter ist */
 function Richtung({ richtung: { text, bewertung } }: { richtung: PlanRichtung }) {
-  return (
-    <Status
-      tone={bewertung === "besser" ? "ok" : bewertung === "schlechter" ? "warn" : "neutral"}
-      detail={bewertung === null ? undefined : `Ergebnis ${bewertung}`}
-    >
-      {text}
-    </Status>
-  );
+  return <Status tone={bewertung === "besser" ? "ok" : bewertung === "schlechter" ? "warn" : "neutral"}>{text}</Status>;
 }
 
 function BwaZeile({ zeile: z, spalten, offen, aufklappbar }: { zeile: BwaZeileWerte; spalten: BwaSpalten; offen: boolean; aufklappbar: boolean }) {

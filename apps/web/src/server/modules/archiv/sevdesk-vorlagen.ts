@@ -5,6 +5,7 @@ import { withActor } from "../../db/actor.ts";
 import { db, schema } from "../../db/index.ts";
 import type { LexofficeImportProgress } from "../../db/schema.ts";
 import { importRecurringPaused } from "../rechnungen/index.ts";
+import { loadCompany } from "../stammdaten/index.ts";
 import { progressMessage } from "./umzug-gemeinsam.ts";
 
 /*
@@ -33,6 +34,7 @@ export async function importSevdeskRecurringInvoices(
   const known = new Set((await db.select({ id: schema.sevdeskRecurringTemplates.sevdeskId }).from(schema.sevdeskRecurringTemplates)).map((r) => r.id));
   const result = { imported: 0, known: 0, placeholders: [] as string[] };
   progress.sevdeskRecurring = result;
+  const companyTermDays = (await loadCompany())?.paymentTermDays ?? 14;
   try {
     for await (const raw of client.recurringInvoices()) {
       // Der Filter ist nicht beschrieben; was keine Vorlage ist, bleibt hier draußen
@@ -44,7 +46,7 @@ export async function importSevdeskRecurringInvoices(
       }
       const label = raw.header?.trim() || `Vorlage ${id}`;
       try {
-        if (await importOne(actor, importId, client, raw, invoices)) result.imported += 1;
+        if (await importOne(actor, importId, client, raw, invoices, companyTermDays)) result.imported += 1;
         else result.known += 1;
       } catch (error) {
         if (fatal(error, signal)) throw error;
@@ -68,13 +70,23 @@ export async function importSevdeskRecurringInvoices(
 
 class TemplateError extends UserError {}
 
-async function importOne(actor: string, importId: string, client: SevdeskClient, raw: SevInvoice, invoices: SevInvoice[]): Promise<boolean> {
+async function importOne(
+  actor: string,
+  importId: string,
+  client: SevdeskClient,
+  raw: SevInvoice,
+  invoices: SevInvoice[],
+  companyTermDays: number,
+): Promise<boolean> {
   const positions = await client.invoicePositions(String(raw.id));
   const mapped = mapSevRecurringInvoice(raw, positions, invoices);
   if (!mapped.ok) throw new TemplateError(mapped.reason);
   return withActor(actor, async (tx) => {
     const [contact] = mapped.contactSevdeskId
-      ? await tx.select({ id: schema.contacts.id }).from(schema.contacts).where(eq(schema.contacts.sevdeskId, mapped.contactSevdeskId))
+      ? await tx
+          .select({ id: schema.contacts.id, paymentTermDays: schema.contacts.paymentTermDays })
+          .from(schema.contacts)
+          .where(eq(schema.contacts.sevdeskId, mapped.contactSevdeskId))
       : [];
     if (!contact) throw new TemplateError("Der Kunde der Vorlage ist nicht übernommen.");
     // Zuerst den Nachweis: ein gleichzeitiger Lauf mit derselben Vorlage scheitert an der eindeutigen sevdesk_id
@@ -95,7 +107,8 @@ async function importOne(actor: string, importId: string, client: SevdeskClient,
       })
       .returning({ id: schema.sevdeskRecurringTemplates.id });
     if (!link) return false;
-    const recurringId = await importRecurringPaused(tx, { ...mapped.template, contactId: contact.id });
+    const paymentTermDays = mapped.paymentTermDays ?? contact.paymentTermDays ?? companyTermDays;
+    const recurringId = await importRecurringPaused(tx, { ...mapped.template, paymentTermDays, contactId: contact.id });
     await tx.update(schema.sevdeskRecurringTemplates).set({ recurringId }).where(eq(schema.sevdeskRecurringTemplates.id, link.id));
     return true;
   });

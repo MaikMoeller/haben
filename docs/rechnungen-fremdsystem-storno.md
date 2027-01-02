@@ -14,14 +14,14 @@ Storniert oder korrigiert das andere Programm eine hier übernommene Rechnung, �
 
 Es muss eine E-Rechnung sein (im PDF oder als XML), die die Rechnung als vorausgegangene Rechnung nennt (BT-25; ein Datum in BT-26 muss zu ihr passen).
 
-Hebt die Datei Netto und Steuer je Satz der Rechnung genau auf, ist sie ein Storno, sonst eine Korrektur.
+Hebt die Datei Netto und Steuer je Satz der Rechnung genau auf, ihren [Rundungsbetrag](rechnungen-fremdsystem.md#rundungsbetrag) eingerechnet, ist sie ein Storno, sonst eine Korrektur. Bei einer früher ohne Rundungsbetrag übernommenen Rechnung zählt er dabei nicht mit.
 
 Vor dem Übernehmen fragt Haben mit Nummer, betroffener Rechnung, Kunde und Betrag nach.
 
 - **Storno übernehmen:** Ist die Rechnung schon storniert, korrigiert, teilweise ausgebucht oder verrechnet, lehnt Haben ab; nach einer Korrektur stornierst du sie in Haben.
 - **Korrektur übernehmen:** Die Datei mindert die Rechnung, auch nach einer früheren Korrektur. Haben zeigt Netto und Steuer je Satz und den Betrag der Rechnung vorher und danach.
 
-    Netto und Steuer je Satz rechnet Haben aus dem Gesamtstand der Rechnung wie bei einer eigenen Korrektur; weicht die Datei davon ab, lehnt Haben ab.
+    Netto und Steuer je Satz rechnet Haben aus dem Gesamtstand der Rechnung wie bei einer eigenen Korrektur, ohne die Rundungsbeträge der Rechnung und früherer Korrekturen; weicht die Datei davon ab, lehnt Haben ab. Ihr eigener Rundungsbetrag kommt danach dazu.
 
 ### Buchung
 

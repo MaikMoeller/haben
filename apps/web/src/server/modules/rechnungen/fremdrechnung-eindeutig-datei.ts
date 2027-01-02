@@ -10,7 +10,8 @@ import { loadCompany } from "../stammdaten/index.ts";
 import { foreignInvoiceAngabenSchema } from "./fremdrechnung-angaben.ts";
 import { eindeutigeAngaben, type Eindeutig, steuerText } from "./fremdrechnung-eindeutig.ts";
 import { sphaereFehlt } from "./fremdrechnung-kostenstellen.ts";
-import { foreignInvoiceSchema, proposalOfRead, readForeignFile } from "./fremdrechnung.ts";
+import { proposalOfRead, readForeignFile } from "./fremdrechnung.ts";
+import { foreignInvoiceSchema } from "./fremdrechnung-eingabe.ts";
 import { nummerVergeben } from "./fremdrechnung-zeichen.ts";
 import { kleinunternehmerAmLeistungstag } from "./kleinunternehmer-leistung.ts";
 import { passtZumKaeufer, zuordnungErlaubt } from "./passt-zum-kaeufer.ts";
@@ -94,7 +95,7 @@ export async function eindeutigeFremdrechnung(
   const [ohneSphaere] = await sphaereFehlt(db, await loadCompany(), ergebnis.angaben);
   if (ohneSphaere) return { eindeutig: false, nummer, grund: `${ohneSphaere}.` };
   const kostenstellen = kostenstellenAngaben(await listCostCenters(), ergebnis.angaben);
-  const brutto = proposal.taxes.reduce((summe, t) => summe + t.net + t.tax, 0);
+  const brutto = proposal.taxes.reduce((summe, t) => summe + t.net + t.tax, proposal.rounding);
   const { angaben: geprueft } = ergebnis;
   return { eindeutig: true, angaben: geprueft, nummer: proposal.number, kunde: kontakt.name, steuer: steuerText(geprueft), kostenstellen, brutto };
 }

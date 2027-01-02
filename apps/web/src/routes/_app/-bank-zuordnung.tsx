@@ -288,7 +288,7 @@ function Auswahl({ z }: { z: Zuordnung }) {
       )}
       <Gesellschafter z={z} />
       {mode === "direct" && directKind === "steuer" && (
-        <SteuerFelder options={optionen.steuerOptionen} value={wahl.steuer} onChange={wahl.setSteuer} jahrFehler={error("jahr")} />
+        <SteuerFelder options={optionen.steuerOptionen} value={wahl.steuer} onChange={wahl.setSteuer} jahrFehler={error("jahr")} zahlung={tx} />
       )}
       {mode === "direct" && directKind === "darlehen" && (
         <DarlehenFelder options={optionen.darlehenOptionen} value={wahl.darlehen} onChange={wahl.setDarlehen} />

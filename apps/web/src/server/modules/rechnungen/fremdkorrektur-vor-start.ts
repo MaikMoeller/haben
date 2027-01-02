@@ -1,5 +1,5 @@
 import { land } from "../../../lib/land.ts";
-import { formatEuro, kalenderjahr, leistungsdatum, outgoingTaxIssues, type Versteuerung } from "@haben/core";
+import { formatEuro, kalenderjahr, leistungsdatum, outgoingTaxIssues, type Versteuerung, mitRundung, taxesMitRundung } from "@haben/core";
 import type { IncomingInvoice } from "@haben/dokumente";
 import { eq } from "drizzle-orm";
 import { z } from "zod";
@@ -102,10 +102,12 @@ export async function korrekturVorStartVorschlag(xml: IncomingInvoice, company: 
     behandlung,
     /** Art der E-Rechnung (BT-3), für die Aufschrift des Knopfs */
     typeCode: xml.typeCode,
-    gross: xml.gross,
+    gross: xml.gross + xml.rounding,
     /** Bei Soll und unbezahlt mindert die Korrektur im Monat ihres Datums; das Formular nennt die Werte zum Eintragen von Hand */
     versteuerung: (await versteuerungDerRechnung(xml, q)) ?? company.versteuerung,
-    minderung: steuerJeSatz(xml).filter((t) => behandlung === "regulaer" && t.rate > 0),
+    minderung: taxesMitRundung(steuerJeSatz(xml), xml.rounding)
+      .filter((t) => behandlung === "regulaer" && t.rate > 0)
+      .map((t) => ({ rate: t.rate, net: t.base, tax: t.tax })),
     problem,
   };
 }
@@ -195,17 +197,17 @@ export async function adoptKorrekturVorStartFile(
 
 /** Netto und Steuer je Steuersatz der E-Rechnung, ohne leere Sätze */
 function steuerJeSatz(xml: IncomingInvoice) {
-  const sums = new Map<number, { rate: number; net: number; tax: number }>();
+  const sums = new Map<number, { rate: number; base: number; tax: number }>();
   for (const t of xml.taxes) {
-    const sum = sums.get(t.rate) ?? { rate: t.rate, net: 0, tax: 0 };
-    sums.set(t.rate, { rate: t.rate, net: sum.net + t.base, tax: sum.tax + t.tax });
+    const sum = sums.get(t.rate) ?? { rate: t.rate, base: 0, tax: 0 };
+    sums.set(t.rate, { rate: t.rate, base: sum.base + t.base, tax: sum.tax + t.tax });
   }
-  return [...sums.values()].filter((t) => t.net !== 0 || t.tax !== 0);
+  return [...sums.values()].filter((t) => t.base !== 0 || t.tax !== 0);
 }
 
-/** Eine Position je Steuersatz, centgenau wie die E-Rechnung; sonst stimmt die Minderung je Satz in der Voranmeldung nicht */
+/** Eine Position je Steuersatz, centgenau wie die E-Rechnung, dazu ihr Rundungsbetrag (BT-114); sonst stimmt die Minderung je Satz in der Voranmeldung nicht */
 function rebuild(xml: IncomingInvoice, number: string) {
-  const taxes = steuerJeSatz(xml);
+  const taxes = steuerJeSatz(xml).map((t) => ({ rate: t.rate, net: t.base, tax: t.tax }));
   const result = rebuildInvoiceLines(
     taxes,
     (rate, mehrere) => `Korrektur ${number}${mehrere ? ` (${rate / 100} %)` : ""}`,
@@ -216,5 +218,5 @@ function rebuild(xml: IncomingInvoice, number: string) {
       `Die Steuer lässt sich nicht centgenau nachbilden (E-Rechnung ${formatEuro(taxes.reduce((n, t) => n + t.tax, 0))}, Haben ${formatEuro(result.netTax)}).`,
     );
   const { priceMode, totals, lines } = result;
-  return { priceMode, totals, lines };
+  return mitRundung({ priceMode, totals, lines }, xml.rounding);
 }

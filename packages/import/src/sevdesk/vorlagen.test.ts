@@ -172,7 +172,6 @@ describe("sevDesk-Vorlagen wiederkehrender Rechnungen", () => {
       endDate: null,
       priceMode: "netto",
       taxTreatment: "regulaer",
-      paymentTermDays: 1,
       note: "<anon> [%ZAHLUNGSZIEL%] [%KONTAKTPERSON%]",
     });
     expect(mapped.template.lines).toEqual([
@@ -198,6 +197,35 @@ describe("sevDesk-Vorlagen wiederkehrender Rechnungen", () => {
     expect(mapped.placeholders).toEqual(["[%ZAHLUNGSZIEL%]", "[%KONTAKTPERSON%]"]);
     expect(mapped.contactSevdeskId).toBe(String(t.invoice.contact!.id));
     expect(mapped.sevStatus).toBe("100");
+    expect(mapped.paymentTermDays).toBe(1);
+  });
+
+  it.each([
+    [null, null],
+    [undefined, null],
+    ["", null],
+    ["0", 0],
+    [14, 14],
+    ["14.00", 14],
+    ["120", 120],
+  ])("liest das Zahlungsziel %j als %j, ohne Hinweis", (timeToPay, days) => {
+    const t = byId("ID_20");
+    const mapped = mapSevRecurringInvoice({ ...t.invoice, timeToPay }, t.positions, generated);
+    if (!mapped.ok) throw new Error(mapped.reason);
+    expect(mapped.paymentTermDays).toBe(days);
+    expect(mapped.hints.join(" ")).not.toContain("Zahlungsziel");
+  });
+
+  it.each([
+    ["121", "121"],
+    ["-5", "-5"],
+    ["14.5", "14,5"],
+  ])("nennt das Zahlungsziel %s, das Haben nicht kennt, statt es zu ändern", (timeToPay, shown) => {
+    const t = byId("ID_20");
+    const mapped = mapSevRecurringInvoice({ ...t.invoice, timeToPay }, t.positions, generated);
+    if (!mapped.ok) throw new Error(mapped.reason);
+    expect(mapped.paymentTermDays).toBeNull();
+    expect(mapped.hints).toContain(`Zahlungsziel ${shown} Tage kennt Haben nicht; es gilt das des Kunden, sonst das der Firma.`);
   });
 
   it("bildet die vorschüssige Vorlage mit laufendem Zeitraum ab", () => {

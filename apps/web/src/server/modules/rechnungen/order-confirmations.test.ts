@@ -104,7 +104,7 @@ describe.skipIf(!testDatabaseUrl)("Auftragsbestätigungen festschreiben (Postgre
     expect((await rechnungen.confirmationQuotePreview(quote.id)).existing).toEqual([]);
     const first = await festschreiben({ quoteId: quote.id, issueDate: "2033-01-11" });
     const second = await festschreiben({ quoteId: quote.id, issueDate: "2033-01-12" });
-    const expected = [first, second].map(({ confirmation: { id, number, issueDate } }) => ({ id, number, issueDate }));
+    const expected = [first, second].map(({ confirmation: { id, number, issueDate } }) => ({ id, number, issueDate, cancelledOn: null }));
     expect(await rechnungen.orderConfirmationsForQuote(quote.id)).toEqual(expected);
     // Die Bestätigung nimmt die aktuelle Anschrift des Kunden, nicht die im Angebot gespeicherte
     await sql`update contacts set name = 'Belegtest Gamma' where id = ${contactId}`;
@@ -239,7 +239,7 @@ describe.skipIf(!testDatabaseUrl)("Auftragsbestätigungen festschreiben (Postgre
     }
   });
 
-  it("findet in der Liste nach Nummer, Kunde und Bestellnummer", async () => {
+  it("findet in der Liste nach Nummer, Kunde und Referenzen", async () => {
     const { createContact } = await import("../stammdaten/index.ts");
     const { CONTACT_DEFAULTS } = await import("../api/contacts-schemas.ts");
     const delta = (await createContact(actor, { ...CONTACT_DEFAULTS, name: "Belegtest Delta", strasse: "Prüfweg 5", plz: "00005", ort: "Testort" })).id;
@@ -249,10 +249,15 @@ describe.skipIf(!testDatabaseUrl)("Auftragsbestätigungen festschreiben (Postgre
     const byOrder = (
       await rechnungen.createOrderConfirmation(actor, rechnungen.orderConfirmationInputSchema.parse(direct("2041-01-03")), "2041-01-03", { reference })
     ).confirmation;
+    const nummern = { buyerOrderReference: "Abruf 17", contractReference: "RV-2041-7", projectReference: "Neubau Halle 3" };
+    const byReferences = (await festschreiben(direct("2041-01-04", { ...nummern, invoicedObjectIdentifier: "Z-1", invoicedObjectScheme: "AVE" }))).confirmation;
     const ids = async (search: string) => (await rechnungen.listOrderConfirmations({ limit: 50, offset: 0, search })).data.map((row) => row.id);
     expect(await ids("ab-2041-001")).toEqual([byNumber.id]);
     expect(await ids("belegtest delta")).toEqual([byCustomer.id]);
     expect(await ids("shop-4711")).toEqual([byOrder.id]);
+    for (const nummer of ["abruf 17", "rv-2041", "halle 3"]) expect(await ids(nummer)).toEqual([byReferences.id]);
+    // Weder Feldname noch Kennungsschema sind ein Treffer
+    for (const keins of ["contract", "ave"]) expect(await ids(keins)).toEqual([]);
     expect(await ids("gibt-es-nicht")).toEqual([]);
     // Die Liste unterscheidet mit der Zahl ohne Suche den Leerzustand von „Keine passt“
     expect(await rechnungen.orderConfirmationCount()).toBe((await rechnungen.listOrderConfirmations({ limit: 1, offset: 0 })).total);

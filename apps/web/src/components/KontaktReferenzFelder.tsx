@@ -26,9 +26,9 @@ export function KontaktReferenzFelder({ value, onChange }: { value: KontaktRefer
       {feld(
         "buyerOrderReference",
         "Bestellnummer des Kunden",
-        "Nur bei einer Rahmenbestellung: Vorgabe für neue Rechnungen, Angebote und Vorlagen, im Beleg änderbar (BT-13).",
+        "Nur bei einer Rahmenbestellung: Vorgabe für neue Belege und Vorlagen, im Beleg änderbar (BT-13).",
       )}
-      {feld("contractReference", "Vertragsnummer", "Vorgabe für neue Rechnungen, Angebote und Vorlagen, im Beleg änderbar (BT-12).")}
+      {feld("contractReference", "Vertragsnummer", "Vorgabe für neue Belege und Vorlagen, im Beleg änderbar (BT-12).")}
     </>
   );
 }

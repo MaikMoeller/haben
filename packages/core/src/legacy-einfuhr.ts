@@ -10,7 +10,10 @@ import type { Cents } from "./money.ts";
 /** Auch mit Zusatz: Die Hilfe schreibt „Einfuhrumsatzsteuer (EUSt)“ */
 const IMPORT_VAT = /^\s*einfuhrumsatzsteuer\b/i;
 
+/** Ob eine Kategorie aus Lexware Office die Einfuhrumsatzsteuer ist */
+export const isLexwareImportVat = (name: string): boolean => IMPORT_VAT.test(name);
+
 /** Einfuhrumsatzsteuer eines Eingangsbelegs, Summe seiner Positionen mit dieser Kategorie */
 export function lexwareImportVat(categories: readonly { name: string; net: Cents }[]): Cents {
-  return categories.filter((category) => IMPORT_VAT.test(category.name)).reduce((sum, category) => sum + category.net, 0);
+  return categories.filter((category) => isLexwareImportVat(category.name)).reduce((sum, category) => sum + category.net, 0);
 }

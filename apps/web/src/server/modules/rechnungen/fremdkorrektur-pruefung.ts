@@ -1,4 +1,4 @@
-import { formatEuro } from "@haben/core";
+import { formatEuro, rundungsProblem } from "@haben/core";
 import { formatDate } from "../../../lib/format.ts";
 import type { IncomingInvoice } from "@haben/dokumente";
 import { isCancellation } from "./fremdstorno-pruefung.ts";
@@ -56,6 +56,8 @@ export function korrekturVorStartProblem(xml: IncomingInvoice, start: string | n
   if (xml.taxes.some((t) => t.base > 0 || t.tax > 0) || xml.gross >= 0)
     return "Die E-Rechnung erhöht einen Betrag; Haben übernimmt hier nur Minderungen. Eine Nachberechnung ist eine neue Rechnung.";
   if (xml.taxes.every((t) => t.base === 0 && t.tax === 0)) return "Die E-Rechnung nennt keine Beträge je Steuersatz (BG-23).";
+  const zuViel = rundungsProblem(xml.rounding);
+  if (zuViel) return `Die E-Rechnung passt nicht: ${zuViel}.`;
   const summe = xml.taxes.reduce((n, t) => n + t.base + t.tax, 0);
   if (summe !== xml.gross)
     return `Die Summe der Steuersätze (${formatEuro(summe)}) passt nicht zum Gesamtbetrag (${formatEuro(xml.gross)}, BT-112) der E-Rechnung.`;

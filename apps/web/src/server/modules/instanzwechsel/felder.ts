@@ -315,6 +315,7 @@ export const FELDER = {
       "namedTemplates",
       "signature",
       "signatureLogo",
+      "signatureLogoBelow",
       "pruefwertMail",
     ],
     {

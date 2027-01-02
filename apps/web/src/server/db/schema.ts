@@ -1167,8 +1167,9 @@ export const mailSettings = pgTable(
     namedTemplates: jsonb("named_templates").$type<MailNamedTemplate[]>().notNull().default([]),
     /** Signatur unter Mails an Kunden (#4021), reiner Text; leer: keine. Ein Markenprofil kann eine eigene haben (letterhead_profiles) */
     signature: text("signature").notNull().default(""),
-    /** Logo des Markenprofils über der Signatur, als eingebettetes Bild (modules/mail/signatur.ts) */
+    /** Logo des Markenprofils in der Signatur, als eingebettetes Bild (modules/mail/signatur.ts) */
     signatureLogo: boolean("signature_logo").notNull().default(false),
+    signatureLogoBelow: boolean("signature_logo_below").notNull().default(false),
     /** Kopf der Kette im Audit-Log wöchentlich an reminder_to, damit er außerhalb des Servers liegt */
     pruefwertMail: boolean("pruefwert_mail").notNull().default(true),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
@@ -1767,7 +1768,7 @@ export const contacts = pgTable(
     leitwegId: text("leitweg_id").notNull().default(""),
     /** Unsere Lieferantennummer bei diesem Kunden, vom Kunden vergeben (#711); steht auf der Rechnung, im XML als BT-29 */
     unsereLieferantennummer: text("unsere_lieferantennummer").notNull().default(""),
-    /** Bestellung (BT-13) und Vertrag (BT-12) als Vorgabe für neue Rechnungen, Angebote und Vorlagen (#688), etwa bei einer Rahmenbestellung; leer = keine */
+    /** Bestellung (BT-13) und Vertrag (BT-12) als Vorgabe für neue Belege und Vorlagen (#688), etwa bei einer Rahmenbestellung; leer = keine */
     buyerOrderReference: text("buyer_order_reference").notNull().default(""),
     contractReference: text("contract_reference").notNull().default(""),
     /** Anrede für {anrede} in den Texten des Belegs ohne gewählten Ansprechpartner (#3847), frei wie an der Person; leer = „Guten Tag“ */
@@ -2966,6 +2967,24 @@ export const orderConfirmations = pgTable(
     ),
   ],
 );
+
+/**
+ * Storno einer Auftragsbestätigung (#4707): Was noch nicht geliefert ist, kommt nicht mehr. Die Bestätigung und ihr PDF bleiben
+ * unverändert, deshalb eine eigene Zeile, höchstens eine je Bestätigung; nur anhängbar. Die stornierte Menge steht hier nicht, sie
+ * folgt aus den Lieferscheinen (confirmation-cancellation.ts).
+ */
+export const orderConfirmationCancellations = pgTable("order_confirmation_cancellations", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  orderConfirmationId: uuid("order_confirmation_id")
+    .notNull()
+    .unique()
+    .references(() => orderConfirmations.id),
+  /** Tag des Stornos */
+  date: date("date", { mode: "string" }).notNull(),
+  /** Grund, freiwillig; leer = keiner */
+  reason: text("reason").notNull().default(""),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
 
 /**
  * Position eines Lieferscheinentwurfs. Zur Auftragsbestätigung: Menge einer ihrer Positionen, `position` wie in ihrem

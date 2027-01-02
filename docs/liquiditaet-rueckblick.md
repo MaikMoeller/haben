@@ -44,6 +44,10 @@ Bezahlst du einen Planposten über eine Rechnung oder einen Beleg, steht die Zah
 
 Ob eine Zahlung nur später kommt oder ausbleibt, zeigt erst die Zeit danach. Ansehen ändert nichts; die Steuerberatung sieht den Rückblick auch.
 
+## Als CSV und PDF herunterladen
+
+**CSV** und **PDF** im Kopf der Seite laden die gewählte Aufnahme im gewählten Raster herunter, ohne Dialog: mit der Aufnahme und ihren Konten im Kopf, den Kennzahlen, „Woher die Abweichung kommt“, dem Vergleich je Woche oder Monat und den Hinweisen am Ende der Datei. Was noch nicht bekannt ist, steht als Text in der Zelle. Die Links erscheinen, sobald es eine Aufnahme gibt. Das PDF ist quer auf A4. Auch die [Steuerberatung](steuerberatung.md) kann beide Links abrufen.
+
 ## Momentaufnahmen
 
 Einmal je Woche, ab Montag, speichert Haben, was die Vorschau für die nächsten 13 Wochen erwartet: Kontostand am Start, Stand je Tag und die Summe je Quelle und Woche, ohne Namen und Einzelposten.

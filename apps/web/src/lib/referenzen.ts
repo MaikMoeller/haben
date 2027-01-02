@@ -1,5 +1,5 @@
 /**
- * Referenzen auf Belegebene aus EN 16931 (#389, #688) für Rechnung, Angebot und Vorlage: je Art höchstens eine Nummer, alle
+ * Referenzen auf Belegebene aus EN 16931 (#389, #688) für Rechnung, Angebot, Auftragsbestätigung und Vorlage: je Art höchstens eine Nummer, alle
  * zugleich möglich. Eine Liste für Formular, Prüfung am Server und Spalten; die Reihenfolge ist die im Kopf des PDFs
  * (REFERENCE_KEYS in packages/dokumente/src/format.ts).
  */
@@ -9,10 +9,10 @@ export const REFERENZ_ARTEN = [
     bt: "BT-13",
     titel: "Bestellung (vom Käufer)",
     kurz: "Bestellnr.",
-    hinweis: "Bestellnummer des Kunden. Viele große Auftraggeber verlangen sie.",
+    hinweis: "Bestellnummer des Kunden, beim Rahmenvertrag die des Abrufs.",
   },
   { feld: "contractReference", bt: "BT-12", titel: "Vertrag", kurz: "Vertrag", hinweis: "Nummer des Vertrags oder Rahmenvertrags mit dem Kunden." },
-  { feld: "projectReference", bt: "BT-11", titel: "Projekt", kurz: "Projekt", hinweis: "Projektnummer, die der Kunde auf der Rechnung verlangt." },
+  { feld: "projectReference", bt: "BT-11", titel: "Projekt", kurz: "Projekt", hinweis: "Projektnummer oder Kommission, die der Kunde auf dem Beleg verlangt." },
   { feld: "sellerOrderReference", bt: "BT-14", titel: "Auftrag (vom Verkäufer)", kurz: "Auftragsnr.", hinweis: "Deine eigene Auftragsnummer." },
   { feld: "despatchAdviceReference", bt: "BT-16", titel: "Lieferschein", kurz: "Lieferschein", hinweis: "Nummer deines Lieferscheins." },
   {

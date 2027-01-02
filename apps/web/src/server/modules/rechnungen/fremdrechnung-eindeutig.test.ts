@@ -22,6 +22,7 @@ const vorschlag = (over: Partial<ForeignInvoiceProposal> = {}): ForeignInvoicePr
   kost1Id: null,
   kost2Id: null,
   taxes: [{ rate: 1900, net: 2_513, tax: 477 }],
+  rounding: 0,
   assetDisposal: false,
   contactId: KUNDE,
   buyerName: "Webshop-Kunden",

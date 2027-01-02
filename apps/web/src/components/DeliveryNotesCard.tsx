@@ -26,6 +26,7 @@ interface Note {
 type Quelle = { confirmationId: string } | { invoiceId: string; art?: Belegart };
 
 const LEER = {
+  cancelled: "Kein Lieferschein. Die Auftragsbestätigung ist storniert.",
   confirmation: "Noch kein Lieferschein. Ein neuer übernimmt die Positionen der Auftragsbestätigung mit der Menge, die noch offen ist.",
   quote: "Noch kein Lieferschein. Lieferscheine legst du an der Auftragsbestätigung an.",
 };
@@ -39,11 +40,14 @@ export function DeliveryNotesCard({
   notes,
   quelle,
   canCreate = false,
+  storniert = false,
   aufklappen,
 }: {
   notes: Note[];
   quelle?: Quelle;
   canCreate?: boolean;
+  /** Die Auftragsbestätigung ist storniert (#4707), neue gibt es nicht mehr */
+  storniert?: boolean;
   aufklappen?: Aufklappen;
 }) {
   const navigate = useNavigate();
@@ -64,7 +68,9 @@ export function DeliveryNotesCard({
             ? LEER.quote
             : "invoiceId" in quelle
               ? `Noch kein Lieferschein. Ein neuer übernimmt die Positionen der ${belegartWorte(quelle.art).wort} ohne Preise.`
-              : LEER.confirmation}
+              : storniert
+                ? LEER.cancelled
+                : LEER.confirmation}
         </p>
       ) : (
         notes.map((note) => (

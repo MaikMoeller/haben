@@ -21,6 +21,7 @@ import { editorAbschnittKopf, editorAbschnittOeffnen } from "./editor-abschnitte
 import { bezeichnungFeld } from "./positionen.ts";
 import { pickOption } from "./pick-option.ts";
 import { abgearbeitet, gehe, warteAufSeite } from "./warten.ts";
+import { mitKonto } from "./konto-name.ts";
 
 /**
  * Abschnitt von rechnungen (#1742) mit eigenem Server und eigener Datenbank, parallel zu den anderen Abschnitten:
@@ -389,10 +390,10 @@ test("Kasse: Bareinnahme ohne Rechnung als Tagessumme mit Steuer und Notiz, Stor
   await go("/kasse");
   const form = page.getByRole("form", { name: "Kassenbuchung eintragen" });
   await pickOption(form.getByRole("combobox", { name: "Art" }), "Bareinnahme ohne Rechnung");
-  // Regelbesteuert: 19 %, 7 % oder steuerfrei; die Kleinunternehmer-Option fehlt
+  // Regelbesteuert: 19 %, 7 % oder steuerfrei; die Kleinunternehmer-Option fehlt; dahinter das Erlöskonto (#4566)
   const steuer = form.getByLabel("Umsatzsteuer");
   await expect(steuer).toHaveValue("regulaer:1900");
-  await expect(steuer.getByRole("option")).toHaveText(["Regulär 19 %", "Regulär 7 %", "steuerfrei (§ 4 Nr. 8 bis 29 UStG)"]);
+  await expect(steuer.getByRole("option")).toHaveText(["Regulär 19 % (8400)", "Regulär 7 % (8300)", "steuerfrei (§ 4 Nr. 8 bis 29 UStG) (8100)"]);
   // Die Notiz ist Pflicht: Ohne Rechnung ist sie der Nachweis
   await expect(form.getByLabel("Notiz")).toHaveAttribute("required", "");
   // Das Formular der Bareinnahme prüft axe am Desktop und am Handy (WCAG 2.2 AA wie barrierefreiheit.spec.ts)
@@ -617,7 +618,7 @@ test("Kasse: Bareinnahme ohne Rechnung aus einem Monat, in dem noch § 19 galt, 
   await form.getByLabel("Datum").fill(datum);
   const steuer = form.getByLabel("Umsatzsteuer");
   // Für dieses Datum ist nur „Kleinunternehmer“ oder „steuerfrei“ buchbar; 19 % lehnt der Server ab
-  await expect(steuer.getByRole("option")).toHaveText(["Kleinunternehmer (§ 19 UStG)", "steuerfrei (§ 4 Nr. 8 bis 29 UStG)"]);
+  await expect(steuer.getByRole("option")).toHaveText([mitKonto("Kleinunternehmer (§ 19 UStG)"), mitKonto("steuerfrei (§ 4 Nr. 8 bis 29 UStG)")]);
   await expect(steuer).toHaveValue("kleinunternehmer:0");
   await form.getByLabel("Betrag (€)").fill("25,00");
   await form.getByLabel("Notiz").fill("Flohmarkt, Tagessumme");

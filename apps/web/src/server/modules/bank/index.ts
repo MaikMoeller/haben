@@ -204,6 +204,7 @@ export {
   updateLoanDefaults,
 } from "./darlehen.ts";
 export { darlehenAbweichungen, darlehenAnsicht, listLoans, loansAt } from "./darlehen-bestand.ts";
+export { darlehenTeilKonten } from "./darlehen-teilkonten.ts";
 export { type Darlehenszahlung, loanDetail } from "./darlehen-detail.ts";
 export { addLoanFile, deleteLoanFile, listLoanFiles, loadLoanFile, updateLoanFile } from "./loan-files.ts";
 export { type OffeneUeberzahlung, offeneUeberzahlungen } from "./ueberzahlung.ts";

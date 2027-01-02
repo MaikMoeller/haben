@@ -121,4 +121,12 @@ describe.skipIf(!testDatabaseUrl)("Wiederkehrende Rechnungen aus FastBill (Postg
     expect(row!.raw).toMatchObject({ INVOICE_TITLE: "Wartung Website", FREQUENCY: "monthly" });
     expect(row!.hints).toEqual(expect.arrayContaining([expect.stringContaining("Startdatum aus FastBill")]));
   });
+
+  it.each([0, 45])("nimmt das eigene Zahlungsziel des Kunden (%i Tage) statt das der Firma (#2585)", async (tage) => {
+    await sql`delete from fastbill_recurring_templates`;
+    await sql`delete from recurring_invoices`;
+    await sql`update contacts set payment_term_days = ${tage} where fastbill_id = '601'`;
+    await run();
+    expect(await sql`select distinct payment_term_days from recurring_invoices`).toEqual([{ payment_term_days: tage }]);
+  });
 });

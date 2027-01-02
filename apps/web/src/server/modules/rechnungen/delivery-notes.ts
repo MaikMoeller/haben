@@ -6,6 +6,7 @@ import { withActor } from "../../db/actor.ts";
 import { schema, type Db, type Tx } from "../../db/index.ts";
 import { deliveryAddressSchema, loadLetterhead, standardTexte, withCustomLayout } from "../stammdaten/index.ts";
 import { melden } from "../webhooks/index.ts";
+import { assertNotCancelled, confirmationCancellations, effectiveQuantity } from "./confirmation-cancelled.ts";
 import { lockDeliveryNotes } from "./delivery-note-billed.ts";
 import { activeDeliveryNote, changeableNote } from "./delivery-note-changes.ts";
 import { vorhandenZurReferenz } from "./delivery-note-reference.ts";
@@ -83,14 +84,21 @@ export async function deliveriesOfConfirmation(q: Db | Tx, confirmationId: strin
   return rows.map((r) => ({ ...r, quantity: Number(r.quantity) }));
 }
 
-/** Bestätigung mit ihren Positionen und der schon gelieferten Menge je Position */
+/** Bestätigung mit ihrem Storno (#4707) und ihren Positionen: schon gelieferte Menge und die, die noch gilt (`effective`) */
 export async function orderState(q: Db | Tx, confirmationId: string, excludeId?: string) {
   const [confirmation] = await q.select().from(confirmations).where(eq(confirmations.id, confirmationId));
   if (!confirmation) throw new DeliveryNoteError("Auftragsbestätigung nicht gefunden.");
-  const delivered = await deliveredByConfirmation(q, [confirmationId], excludeId);
+  const [delivered, cancellations] = await Promise.all([
+    deliveredByConfirmation(q, [confirmationId], excludeId),
+    confirmationCancellations(q, [confirmationId]),
+  ]);
+  const cancelled = cancellations.get(confirmationId) ?? null;
   // Optionale und alternative Positionen hat eine Bestätigung nicht, sie übernimmt nur die gewählten
-  const order = confirmation.document.lines.map((line) => ({ ...line, delivered: delivered.get(`${confirmationId}:${line.position}`) ?? 0 }));
-  return { confirmation, order };
+  const order = confirmation.document.lines.map((line) => {
+    const quantity = delivered.get(`${confirmationId}:${line.position}`) ?? 0;
+    return { ...line, delivered: quantity, effective: effectiveQuantity(line.quantity, quantity, cancelled !== null) };
+  });
+  return { confirmation, order, cancelled };
 }
 
 /** Nummer und Datum eines Lieferscheins für den Bezug „Korrektur zu …“; null ohne id */
@@ -160,7 +168,8 @@ export async function createDeliveryNoteDraft(
   return withActor(actor, async (tx) => {
     const existing = await vorhandenZurReferenz(tx, reference);
     if (existing) return { id: existing, created: false };
-    const { confirmation, order } = await orderState(tx, confirmationId);
+    const { confirmation, order, cancelled } = await orderState(tx, confirmationId);
+    assertNotCancelled(confirmation.number, cancelled);
     if (input.lines) checkLines(order, input.lines);
     const { kopf, fuss } = await standardTexte("lieferschein", confirmation.document.seller.profil?.id, tx);
     const doc = confirmation.document;
@@ -346,6 +355,8 @@ export async function finalizeDeliveryNote(
     // Eine Korrektur ersetzt nur einen Lieferschein, der inzwischen weder storniert noch selbst ersetzt ist (#2711)
     if (draft.replacesId) await changeableNote(tx, draft.replacesId);
     const { confirmation, content } = await draftContent(tx, draft);
+    if (confirmation && !draft.replacesId)
+      assertNotCancelled(confirmation.number, (await confirmationCancellations(tx, [confirmation.id])).get(confirmation.id));
     // Mit dem Lieferschein bleibt die Annahme des Angebots fest (setQuoteDecision); bis zum Commit ändert sie niemand
     // Nach zurückgenommener Annahme entsteht kein Lieferschein mehr, sonst hielte er eine Antwort fest, die es nicht mehr gibt
     if (confirmation?.quoteId) {

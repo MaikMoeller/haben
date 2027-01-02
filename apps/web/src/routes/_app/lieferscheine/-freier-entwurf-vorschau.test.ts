@@ -36,6 +36,7 @@ it("gibt der Vorschau keine Menge über dem Höchstwert, die der Server ablehnt"
     contactId: null,
     customer: "Segelschule Kiel",
     customerLand: "DE",
+    confirmationCancelled: false,
     customerContactId: null,
     textBlocks: [],
     lieferanschriften: [],

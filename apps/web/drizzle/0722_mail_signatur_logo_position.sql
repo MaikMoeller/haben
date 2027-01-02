@@ -1,0 +1,1 @@
+ALTER TABLE "mail_settings" ADD COLUMN "signature_logo_below" boolean DEFAULT false NOT NULL;

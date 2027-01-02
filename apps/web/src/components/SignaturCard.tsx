@@ -44,6 +44,7 @@ function SignaturForm({ stored, markenprofile, pflichtangaben }: Props & { store
   const save = useServerFn(saveMailSignatureFn);
   const [signature, setSignature] = useState(stored.signature);
   const [signatureLogo, setSignatureLogo] = useState(stored.signatureLogo);
+  const [signatureLogoBelow, setSignatureLogoBelow] = useState(stored.signatureLogoBelow);
   const marke = useJeMarke(markenprofile, (p) => p.mailSignature, hatSignatur);
   const { busy, notice, setNotice, run } = useAction();
   useFokusNachSperre(busy);
@@ -56,7 +57,7 @@ function SignaturForm({ stored, markenprofile, pflichtangaben }: Props & { store
   function onSubmit(event: FormEvent) {
     event.preventDefault();
     void run(async () => {
-      await save({ data: { signature, signatureLogo, marken: marke.geaendert.map(({ id, wert }) => ({ id, signature: wert })) } });
+      await save({ data: { signature, signatureLogo, signatureLogoBelow, marken: marke.geaendert.map(({ id, wert }) => ({ id, signature: wert })) } });
       setNotice({ tone: "ok", text: `Signatur gespeichert.${testMailHinweis}` });
       await router.invalidate();
     });
@@ -99,6 +100,12 @@ function SignaturForm({ stored, markenprofile, pflichtangaben }: Props & { store
           <LogoHinweis markenprofile={markenprofile} />
         </span>
       </div>
+      {signatureLogo && (
+        <label className="checkbox">
+          <input type="checkbox" checked={signatureLogoBelow} onChange={(e) => setSignatureLogoBelow(e.target.checked)} />
+          Logo unter dem Signaturtext anzeigen
+        </label>
+      )}
       <div className="actions">
         <button type="submit" className="btn btn-primary" disabled={busy}>
           Signatur speichern
@@ -120,10 +127,10 @@ function LogoHinweis({ markenprofile }: { markenprofile: Markenprofil[] }) {
     </Link>
   );
   if (ohne.length === markenprofile.length) return <>In der {gestaltung} liegt noch kein Logo. Bis dahin geht die E-Mail ohne Bild hinaus.</>;
-  if (markenprofile.length === 1) return <>Über dem Text steht das Logo aus der {gestaltung}.</>;
+  if (markenprofile.length === 1) return <>Das Logo kommt aus der {gestaltung}.</>;
   return (
     <>
-      Gilt für alle Marken: Über dem Text steht das Logo der Marke aus der {gestaltung}.
+      Beide Logo-Einstellungen gelten für alle Marken. Das Logo der Marke kommt aus der {gestaltung}.
       {ohne.length > 0 && ` Ohne Logo: ${ohne.map((p) => p.name).join(", ")}.`}
     </>
   );

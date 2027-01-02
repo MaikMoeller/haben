@@ -138,6 +138,18 @@ describe.skipIf(!testDatabaseUrl)("Kassenbuch als Bericht (Postgres)", () => {
     expect((await cash.cashBookCsv(month("03", 31))).trim()).toMatch(/;"1890";"2026-04-01";"nein"$/);
   });
 
+  it("CSV: Formelschutz setzt das Hochkomma auch vor einem führenden Zeilenumbruch", async () => {
+    await cash.createCashEntry(actor, { kind: "einlage", date: "2026-09-01", amount: 10_000, text: "Wechselgeld" }, today);
+    // Der normale Eingang trimmt führende Leerzeichen; ein Bestandstext mit führendem LF kommt deshalb per gezieltem
+    // Update unverändert an den Berichtsweg. Das testet die Exportgrenze, kein belegter normaler Angriffspfad.
+    await sql.begin(async (tx) => {
+      await tx`set local session_replication_role = replica`;
+      await tx`update cash_entries set text = ${"\n=2+3"}`;
+    });
+    // Hochkomma VOR dem führenden LF, das immer vorhandene Quoting des Textfelds bleibt
+    expect(await cash.cashBookCsv(month("09", 30))).toContain(`"'\n=2+3"`);
+  });
+
   it("Dateien für den gewählten Zeitraum: CSV und PDF mit dem Betrieb im Namen, auch ohne Bewegung", async () => {
     const csv = await cash.cashBookFile(month("09", 30), "csv", today);
     expect(csv.filename).toBe("Kassenbuch-2026-09-Testfirma-GmbH-&-Co.csv");

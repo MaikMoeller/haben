@@ -88,7 +88,7 @@ const detail = (d: object) =>
     ...d,
   }) as unknown as Detail;
 const optionen = {
-  directKinds: [{ value: "privat", label: "Privat" }],
+  directKinds: [{ value: "privat", name: "Privat", label: "Privat (2100)", konten: { eingang: "2180", ausgang: "2100" } }],
   steuerOptionen: { steuerarten: [], steuerPosten: [] },
   darlehenOptionen: { loans: [], loanParts: [] },
   kategorieOptionen: { kategorien: [], ownAccounts: [], kleinunternehmer: false },

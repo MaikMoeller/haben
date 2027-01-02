@@ -6,6 +6,7 @@ import { editorAbschnittOeffnen } from "./editor-abschnitte.ts";
 import { ANONYMOUS, chunks, currentYear, fakeEigeneSeite, firstLink, RECHNUNGEN_FESTGESCHRIEBEN, SESSION, USER } from "./daten.ts";
 import { warteAufHydrierung } from "./warten.ts";
 import { kombinationen } from "./nacht.ts";
+import { mitKonto } from "./konto-name.ts";
 
 /**
  * Barrierefreiheit und Tastaturbedienung, mit den Daten und der Sitzung aus dem Grundbestand (Projekt „mit-daten“ in
@@ -441,7 +442,7 @@ test("Anlagenformular: Privatnutzung mit Überschrift, Umsatzsteuerhinweis und M
   await open(page, "/anlagen/neu");
   const angaben = page.getByRole("region", { name: "Angaben" });
   const art = angaben.getByRole("combobox", { name: "Art", exact: true });
-  await expect(art).toHaveText("Fahrzeug");
+  await expect(art).toHaveText(mitKonto("Fahrzeug"));
   await expect(angaben.getByRole("heading", { level: 3 })).toHaveText(["Anlage", "Abschreibung", "Abgang", "Privatnutzung", "Notiz"]);
   const privat = angaben.getByRole("region", { name: "Privatnutzung" });
   await privat.getByRole("checkbox", { name: "Auch privat genutzt", exact: true }).check();

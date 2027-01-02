@@ -69,6 +69,19 @@ describe("planBestandteile und planAusgenommen (#1611)", () => {
     ]);
   });
 
+  it("zählt je Monat nur, was gilt: Ein Monat von Hand ersetzt die übrigen Herkünfte seiner Kostenart, auch mit 0", () => {
+    const hand = zeile({ kostenart: "raum", herkunft: "hand", betraege: [0, null, 70_000] });
+    const alle = [MIETE, NEBENKOSTEN, hand, ERLOESE];
+    const teile = planBestandteile("form43", alle, "raum").map((b) => [b.zeile.herkunft, b.jahr]);
+    expect(teile).toEqual([
+      ["hand", 70_000],
+      ["dauerbeleg", 50_000],
+      ["vorjahr", 0],
+    ]);
+    expect(finde(planAnsicht("form43", alle, MONATE), "raum")?.jahr).toBe(120_000);
+    expect(planBestandteile("form43", alle, "erloese").map((b) => b.jahr)).toEqual([600_000]);
+  });
+
   it("zieht verrechnete kalkulatorische Kosten in Form 43 ab, damit die Bestandteile die Zeile ergeben", () => {
     const alle = [zeile({ kostenart: "sonstigeKosten", betraege: [30_000, 0, 0] }), zeile({ kostenart: "kalkulatorisch", betraege: [10_000, 0, 0] })];
     expect(planBestandteile("form43", alle, "verschiedeneKosten").map((b) => b.jahr)).toEqual([30_000, -10_000]);

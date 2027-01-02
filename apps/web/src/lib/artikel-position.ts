@@ -33,6 +33,7 @@ export function lineWithArticle(
   fixedRate: LineState["taxRate"] | null,
 ): LineState {
   const { description, detail } = articleTexts(article, language);
+  const taxRate = article.taxRate as LineState["taxRate"];
   const from = article.priceIncludesTax ? "brutto" : "netto";
   return {
     ...line,
@@ -41,7 +42,8 @@ export function lineWithArticle(
     itemNumber: article.number,
     unit: article.unit,
     unitPrice: formatDecimal(convertPrice(article.unitPrice, line.kaution ? 0 : article.taxRate, from, mode ?? from)),
-    taxRate: fixedRate ?? (article.taxRate as LineState["taxRate"]),
+    taxRate: fixedRate ?? taxRate,
+    regularTaxRate: fixedRate === null ? undefined : taxRate,
     arbeitskosten: article.arbeitskosten,
     arbeitsanteil: articleArbeitsanteil(article, from, mode ?? from),
     imageSha256: article.imageSha256 ?? null,

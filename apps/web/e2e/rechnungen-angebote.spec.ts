@@ -1,6 +1,6 @@
 import { expect, type Locator, type Page, test } from "@playwright/test";
 import { testClient } from "../src/server/test-db-client.ts";
-import { day, firstLink } from "./daten.ts";
+import { currentYear, day, firstLink } from "./daten.ts";
 import { type Durchlauf, databaseUrlFuer } from "./durchlaeufe.ts";
 import { statusBleibtSichtbar } from "./kopfzeile.ts";
 import { axeVerstoesse, bestaetigen, durchlaufSeite, editorMenue, kundeWaehlen, neuenKontaktOeffnen, ohneAxeVerstoesse } from "./einrichtung.ts";
@@ -8,7 +8,7 @@ import { editorAbschnittKopf, editorAbschnittOeffnen, gesamtrabattEintragen, ref
 import { abzugEinspielen } from "./abzug.ts";
 import { pickAndClear } from "./pick-option.ts";
 import { alleBezeichnungsfelder, bezeichnungFeld } from "./positionen.ts";
-import { gehe, mitServerAufrufen, warteAufSeite } from "./warten.ts";
+import { anhalten, gehe, mitServerAufrufen, warteAufSeite } from "./warten.ts";
 
 /**
  * Abschnitt von rechnungen (#1742) mit eigenem Server und eigener Datenbank, parallel zu den anderen Abschnitten:
@@ -34,6 +34,16 @@ test.afterAll(async () => {
 });
 
 const go = (path: string) => gehe(page, path);
+
+/** Das laufende Jahr im Zeitraum einer Filterleiste wählen */
+async function zeitraumJahr(leiste: Locator) {
+  await leiste.getByRole("button", { name: "Zeitraum wählen" }).click();
+  await page
+    .getByRole("dialog", { name: "Zeitraum wählen" })
+    .getByRole("button", { name: `Ganzes Jahr ${currentYear()}` })
+    .click();
+  await expect(leiste.getByRole("button", { name: `Zeitraum: ${currentYear()}` })).toBeVisible();
+}
 
 test("Angebot festschreiben, annehmen und abrechnen", async () => {
   await go("/angebote/neu");
@@ -109,7 +119,20 @@ test("Angebot festschreiben, annehmen und abrechnen", async () => {
   await expect(angebotsfilter.getByRole("searchbox")).toHaveValue("Kein Angebot mit diesem Text");
   await ruecksetzen.click();
 
-  await expect(page.locator("a.table-row").filter({ hasText: /AN-\d{4}-001/ })).toContainText("Angenommen");
+  // Zeitraum und Stand wirken zusammen, stehen in der Adresse und überstehen Neuladen; Zurücksetzen löscht beide
+  const angenommenes = page.locator("a.table-row").filter({ hasText: /AN-\d{4}-001/ });
+  await zeitraumJahr(angebotsfilter);
+  await angebotsfilter.getByRole("link", { name: "Angenommen" }).click();
+  await expect(page).toHaveURL(new RegExp(`(?=.*von=${currentYear()}-01-01)(?=.*bis=${currentYear()}-12-31)(?=.*status=angenommen)`));
+  await gehe(page, new URL(page.url()).pathname + new URL(page.url()).search);
+  await expect(angebotsfilter.getByRole("link", { name: "Angenommen" })).toHaveAttribute("aria-current", "page");
+  await expect(angenommenes).toBeVisible();
+  await angebotsfilter.getByRole("link", { name: "Erledigt" }).click();
+  await expect(page.getByText("Kein Angebot in diesem Zeitraum unter „Erledigt“.")).toBeVisible();
+  await ruecksetzen.click();
+  await expect(page).toHaveURL(/\/angebote$/);
+
+  await expect(angenommenes).toContainText("Angenommen");
 
   // Zum angenommenen Angebot: Auftragsbestätigung als PDF; Lieferscheine entstehen an der festgeschriebenen Bestätigung (#2479)
   await page
@@ -157,9 +180,15 @@ test("Auftrag direkt bestätigen und das gespeicherte PDF abrufen", async () => 
   for (const counter of [2, 3]) {
     await page.getByRole("link", { name: "Neue Auftragsbestätigung" }).click();
     await kundeWaehlen(page);
-    // Die Bestellnummer steht eingeklappt unter „Bestellung“ (#355)
-    await editorAbschnittOeffnen(page, "Bestellung");
-    await page.getByLabel("Bestellnummer (optional)").fill(`TEST-AUFTRAG-${counter}`);
+    // Abruf, Rahmenvertrag und Kommission stehen offen da, ohne Aufklappen (#4708)
+    await referenzFeld(page, "Bestellung (vom Käufer)").fill(`TEST-AUFTRAG-${counter}`);
+    for (const [art, nummer] of [
+      ["Vertrag", `RV-TEST-${counter}`],
+      ["Projekt", `Neubau Halle ${counter}`],
+    ] as const) {
+      await page.getByRole("button", { name: "Referenz hinzufügen", exact: true }).click();
+      await referenzFeld(page, art).fill(nummer);
+    }
     await bezeichnungFeld(page, 1).fill("Bausatz Beta");
     await page.getByLabel(/Einzelpreis (?:netto |brutto )?Position 1/).fill("25");
     await page.getByRole("button", { name: "Festschreiben" }).click();
@@ -168,6 +197,9 @@ test("Auftrag direkt bestätigen und das gespeicherte PDF abrufen", async () => 
     // Die ganze Zeile führt zur Bestätigung, dort liegt das gespeicherte PDF
     await page.getByRole("link", { name: new RegExp(`^AB-\\d{4}-00${counter}(?!\\d)`) }).click();
     await page.waitForURL(/auftragsbestaetigungen\/[0-9a-f-]{36}$/);
+    await expect(page.getByRole("region", { name: "Angaben" })).toContainText(
+      `Bestellnr.TEST-AUFTRAG-${counter}VertragRV-TEST-${counter}ProjektNeubau Halle ${counter}`,
+    );
     const file = page.getByRole("link", { name: "PDF herunterladen" });
     const response = await page.request.get((await file.getAttribute("href"))!);
     expect(response.ok()).toBe(true);
@@ -180,10 +212,53 @@ test("Auftrag direkt bestätigen und das gespeicherte PDF abrufen", async () => 
   await filter.getByRole("searchbox", { name: "Auftragsbestätigungen durchsuchen" }).fill(dritte);
   await expect(filter.getByRole("status")).toHaveText(/^1 von \d+ Auftragsbestätigungen$/);
   await expect(page.getByRole("link", { name: /^AB-\d{4}-002(?!\d)/ })).toBeHidden();
+  await filter.getByRole("searchbox").fill("neubau halle 2");
+  await expect(page.getByRole("link", { name: /^AB-\d{4}-002(?!\d)/ })).toBeVisible();
+  await expect(filter.getByRole("status")).toHaveText(/^1 von \d+ Auftragsbestätigungen$/);
   await filter.getByRole("searchbox").fill("gibt-es-nicht");
   await expect(page.getByText("Keine Auftragsbestätigung passt zu „gibt-es-nicht“.")).toBeVisible();
   await page.getByRole("link", { name: "Filter zurücksetzen" }).click();
   await expect(page.getByRole("link", { name: /^AB-\d{4}-002(?!\d)/ })).toBeVisible();
+  // Lieferstand und Zeitraum filtert der Server: Noch ist nichts geliefert
+  await zeitraumJahr(filter);
+  await filter.getByRole("link", { name: "Zu liefern" }).click();
+  await expect(page).toHaveURL(/status=offen/);
+  await expect(filter.getByRole("status")).toHaveText("3 Auftragsbestätigungen");
+  // Solange die Antwort aussteht, ist schon der neue Chip markiert und nur er
+  const freigeben = await anhalten(page);
+  const gewaehlt = filter.locator('.chip[aria-current="page"]');
+  await filter.getByRole("link", { name: "Geliefert" }).click();
+  await expect(gewaehlt).toHaveText(["Geliefert"]);
+  await expect(filter.getByRole("status")).toHaveText("3 Auftragsbestätigungen");
+  await freigeben();
+  await expect(gewaehlt).toHaveText(["Geliefert"]);
+  await expect(page.getByText("Keine Auftragsbestätigung in diesem Zeitraum unter „Geliefert“.")).toBeVisible();
+  await expect(filter.getByRole("status")).toHaveText("0 von 3 Auftragsbestätigungen");
+  await page.getByRole("link", { name: "Filter zurücksetzen" }).click();
+  await expect(page).toHaveURL(/\/auftragsbestaetigungen$/);
+});
+
+test("Auftragsbestätigung stornieren: Dialog mit Grund, danach kein Lieferschein mehr (#4707)", async () => {
+  await go("/auftragsbestaetigungen");
+  await page.getByRole("link", { name: /^AB-\d{4}-003(?!\d)/ }).click();
+  await page.waitForURL(/auftragsbestaetigungen\/[0-9a-f-]{36}$/);
+  await page.getByRole("button", { name: "Stornieren", exact: true }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toContainText("Das lässt sich nicht zurücknehmen.");
+  await dialog.getByLabel("Grund (optional)").fill("vom Kunden abbestellt");
+  expect(await axeVerstoesse(page)).toEqual([]);
+  await bestaetigen(page, "Stornieren");
+  const storno = page.getByRole("region", { name: "Storno" });
+  await expect(storno).toContainText("Grund: vom Kunden abbestellt");
+  // Der Knopf ist weg: Der Fokus steht auf der Meldung, nicht am Anfang der Seite
+  await expect(storno.getByRole("status")).toBeFocused();
+  await expect(storno.getByRole("status")).toHaveText("Die Auftragsbestätigung ist storniert.");
+  await expect(page.getByRole("region", { name: "Rechnungen" })).toContainText("Es ist nichts geliefert, das sich berechnen lässt.");
+  await expect(page.locator(".title-with-status .status")).toHaveText("Storniert");
+  await expect(page.getByRole("button", { name: "Stornieren", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Lieferschein anlegen" })).toHaveCount(0);
+  await go("/auftragsbestaetigungen");
+  await expect(page.getByRole("link", { name: /^AB-\d{4}-003(?!\d)/ })).toContainText("Storniert");
 });
 
 test("Lieferscheine zur Auftragsbestätigung: eigene Nummer, Restmenge, Übermenge als Hinweis (#2479)", async () => {
@@ -284,6 +359,11 @@ test("Lieferscheine zur Auftragsbestätigung: eigene Nummer, Restmenge, Übermen
   await expect(ersteZeile.getByRole("cell")).toHaveText([/^16\s/, /^10\s/, /^6\s/]);
   await go("/auftragsbestaetigungen");
   await expect(page.getByRole("link", { name: /^AB-\d{4}-001(?!\d)/ })).toContainText("Teilgeliefert");
+  // Zu berechnen ist nur, wozu schon geliefert ist
+  await page.getByRole("search", { name: "Auftragsbestätigungen filtern" }).getByRole("link", { name: "Zu berechnen" }).click();
+  await expect(page).toHaveURL(/status=berechnen/);
+  await expect(page.getByRole("link", { name: /^AB-\d{4}-002(?!\d)/ })).toBeHidden();
+  await expect(page.getByRole("link", { name: /^AB-\d{4}-001(?!\d)/ })).toBeVisible();
   await gehe(page, bestaetigung);
   await page.getByRole("link", { name: "Zum Angebot" }).click();
   await page.waitForURL(/angebote\/[0-9a-f-]{36}$/);
@@ -361,6 +441,11 @@ test("Alle Lieferscheine unter Verkauf: Menüpunkt, Status, Suche in der Adresse
   await filter.getByRole("searchbox", { name: "Lieferscheine durchsuchen" }).fill("002");
   await expect(filter.getByRole("status")).toHaveText("1 von 3 Lieferscheinen");
   await expect(page).toHaveURL(/[?&]suche=002/);
+  // Stand und Zeitraum behalten die Suche
+  await zeitraumJahr(filter);
+  await filter.getByRole("link", { name: "Festgeschrieben" }).click();
+  await expect(page.getByText("Kein Lieferschein passt zu „002“ in diesem Zeitraum unter „Festgeschrieben“.")).toBeVisible();
+  await filter.getByRole("link", { name: "Storniert" }).click();
   // Neu geladen bleibt die Suche aus der Adresse
   await gehe(page, new URL(page.url()).pathname + new URL(page.url()).search);
   await expect(zeilen).toHaveText([/^LS-\d{4}-002/]);
@@ -672,16 +757,19 @@ test("Lieferschein: bricht die Verbindung nach dem Speichern ab, bleiben Formula
   await mitServerAufrufen(page, () => bezeichnungUndMenge(entwurf, "Boje", "2"));
   await expect(page.getByLabel("Vorschau des Lieferscheins").filter({ visible: true }).first()).toContainText("Boje");
   await page.getByRole("button", { name: "Festschreiben" }).click();
-  // Nur das Speichern kommt durch, danach ist die Verbindung weg
+  // Nach dem Speichern ist die Verbindung weg. Nur das Speichern schickt den gezeigten Stand als `basis` mit; die Vorschau
+  // kommt verzögert, enthält die Bezeichnung auch und zählt deshalb nicht
   let getrennt = false;
   await page.route("**/_serverFn/**", async (route) => {
-    if (getrennt || !(route.request().postData() ?? "").includes("Boje")) return route.abort();
+    if (getrennt) return route.abort();
+    if (!(route.request().postData() ?? "").includes('"basis"')) return route.fallback();
     const antwort = await route.fetch();
     getrennt = true;
     await route.fulfill({ response: antwort });
   });
   await bestaetigen(page, "Festschreiben");
-  await expect(page.locator(".banner-danger")).toBeVisible();
+  // Im Formular: Auch die Vorschau daneben meldet es so, wenn sie erst nach dem Trennen startet
+  await expect(entwurf.locator(".banner-danger")).toBeVisible();
   await expect(entwurf).toBeVisible();
   await page.unroute("**/_serverFn/**");
   await gehe(page, new URL(page.url()).pathname);
@@ -774,7 +862,7 @@ test("Rechnung zur Auftragsbestätigung: übernimmt das noch nicht Berechnete, d
   await expect(page.getByText("Entwurf gespeichert.")).toBeVisible();
   await gehe(page, bestaetigung);
   await expect(karte.getByRole("link", { name: "Rechnungsentwurf" })).toHaveCount(1);
-  await expect(karte).toContainText(/Bausatz Beta: 2 \S+ berechnet, bestätigt sind 1 /);
+  await expect(karte).toContainText(/Bausatz Beta: 2 \S+ berechnet, aber nur 1 bestätigt\./);
   await expect(karte).toContainText("Alle Positionen stehen schon auf Rechnungen.");
   await expect(karte.getByRole("button", { name: "Rechnung erstellen" })).toHaveCount(0);
   await ohneAxeVerstoesse(page, [bestaetigung]);
@@ -1027,6 +1115,8 @@ test("Auftragsbestätigung mit Teilmengen: 5 und dann 15 von 20 (#3182)", async 
   await bezeichnungFeld(page, 1).fill("Softwarelizenz");
   await page.getByLabel("Menge Position 1").fill("20");
   await page.getByLabel(/Einzelpreis (?:netto |brutto )?Position 1/).fill("120");
+  const bezug = await editorAbschnittOeffnen(page, "Bestellung und Lieferung");
+  await referenzFeld(bezug, "Bestellung (vom Käufer)").fill("B-20");
   await page.getByRole("button", { name: "Speichern", exact: true }).click();
   await page.waitForURL(/angebote\/[0-9a-f-]{36}$/);
   await warteAufSeite(page);
@@ -1045,13 +1135,19 @@ test("Auftragsbestätigung mit Teilmengen: 5 und dann 15 von 20 (#3182)", async 
   await festschreiben.click();
   await expect(page.getByText("Mindestens eine Position mit Menge über 0 eintragen.")).toBeVisible();
   await menge.fill("5");
-  await editorAbschnittOeffnen(page, "Bestellung");
-  await page.getByLabel("Bestellnummer (optional)").fill("TEIL-1");
+  // Aus dem Angebot vorbelegt, je Bestätigung änderbar
+  await expect(referenzFeld(page, "Bestellung (vom Käufer)")).toHaveValue("B-20");
+  await referenzFeld(page, "Bestellung (vom Käufer)").fill("TEIL-1");
   await festschreiben.click();
   // 5 × 120 € netto, 19 % USt
   await expect(page.getByRole("dialog")).toContainText("714,00\u00a0€");
   await bestaetigen(page, "Festschreiben");
   await page.waitForURL(/\/auftragsbestaetigungen(?:\?|$)/);
+  await page
+    .getByRole("link", { name: /^AB-\d{4}-\d+/ })
+    .first()
+    .click();
+  await expect(page.getByRole("region", { name: "Angaben" })).toContainText("Bestellnr.TEIL-1");
 
   await gehe(page, angebotUrl);
   await link.click();

@@ -129,6 +129,14 @@ describe.skipIf(!testDatabaseUrl)("Wiederkehrende Zusatzleistungen aus MOCO (Pos
     expect(await sql`select count(*)::int as n from moco_recurring_templates where recurring_id is null`).toEqual([{ n: 2 }]);
   });
 
+  it.each([0, 45])("nimmt das eigene Zahlungsziel des Kunden (%i Tage) statt das der Firma (#2585)", async (tage) => {
+    await sql`delete from moco_recurring_templates`;
+    await sql`delete from recurring_invoices`;
+    await sql`update contacts set payment_term_days = ${tage} where moco_id = '7'`;
+    await run();
+    expect(await sql`select payment_term_days from recurring_invoices`).toEqual([{ payment_term_days: tage }]);
+  });
+
   it("nennt einen Schlüssel ohne Rechte an Projekten als offenen Punkt, statt den Abruf abzubrechen", async () => {
     const progress = await run(403);
     expect(progress.failed).toEqual([{ lexofficeId: "moco/recurring_expenses", number: "Wiederkehrende Zusatzleistungen", message: expect.any(String) }]);

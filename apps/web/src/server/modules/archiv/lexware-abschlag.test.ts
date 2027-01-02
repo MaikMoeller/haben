@@ -1,7 +1,7 @@
 import type postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { setupTestDb, testDatabaseUrl } from "../../test-db.ts";
-import { fetchFn, id, KEY, listItem, type Obj, open, paid, sales, state } from "./test-lexware-konto.ts";
+import { fetchFn, id, KEY, kontoLeeren, listItem, type Obj, open, paid, sales, state } from "./test-lexware-konto.ts";
 
 /*
  * Abschlagsrechnungen aus Lexware Office in der Umsatzsteuer je Monat (#4638). Vor der Leistung vereinnahmtes Entgelt ist auch bei
@@ -24,6 +24,7 @@ describe.skipIf(!testDatabaseUrl)("Lexware Office: Abschlagsrechnungen in der Um
   let sql: postgres.Sql;
 
   beforeAll(async () => {
+    kontoLeeren();
     sql = await setupTestDb();
     lex = { ...(await import("./lexoffice.ts")), ...(await import("./umzug-abgleich.ts")) };
     const { LexofficeClient } = await import("@haben/import");

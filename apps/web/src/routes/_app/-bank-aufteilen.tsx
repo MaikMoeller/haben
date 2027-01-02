@@ -251,8 +251,7 @@ function SplitForm({
   const [rows, setRows] = useState<SplitRow[]>(() => startZeilen(tx, initial, zweiteZeile, start, gegenposten ?? []));
 
   const parsed = rows.map((r) => parseEuro(r.amount));
-  const sum = parsed.reduce<number>((s, p) => s + (p ?? 0), 0);
-  const rest = tx.open - sum;
+  const rest = tx.open - parsed.reduce<number>((s, p) => s + (p ?? 0), 0);
   const sources = reassignmentDetail.reassignment;
   const { form, error, check } = useSubmitCheck(
     teilFehler(rows, parsed, rest, tx.open, sources, Boolean(gbrPartners), reassignmentDetail.privatKonto, tx.bookingDate),
@@ -289,6 +288,7 @@ function SplitForm({
             target={row.target}
             candidates={splitCandidates}
             directKinds={directKinds}
+            amount={parsed[index] || tx.amount}
             error={error(`ziel-${row.key}`)}
             onChange={(target, item) => update(row.key, item ? { target, amount: signed(item.open) } : { target })}
           />
@@ -340,7 +340,7 @@ function SplitForm({
           )}
           <ZielFelder
             row={row}
-            amount={parsed[index] ?? null}
+            amount={parsed[index] || tx.amount}
             optionen={{ steuer: steuerOptionen, darlehen: darlehenOptionen, kategorie: kategorieOptionen, kostenstellen, kostenVorgabe, konten }}
             buchungstag={tx.bookingDate}
             error={(feld) => error(`${feld}-${row.key}`)}

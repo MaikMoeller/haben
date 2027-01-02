@@ -6,7 +6,7 @@ import { mitSignatur, type Signatur } from "./signatur.ts";
 
 const OHNE: Signatur = { text: "", logo: null };
 const TEXT = "Max Mustermann\nIT-Beratung\n\nwww.mustermann.example";
-const logo = { data: Buffer.from("PNG-Bytes"), format: "png" as const, alt: "Muster Studio" };
+const logo = { data: Buffer.from("PNG-Bytes"), format: "png" as const, alt: "Muster Studio", unterText: false };
 const PFLICHT = "Muster GmbH\nSitz: Regensburg\nGeschäftsführung: Max Mustermann";
 
 describe("Signatur unter der Mail (#4021)", () => {

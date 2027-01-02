@@ -59,12 +59,13 @@ describe.skipIf(!testDatabaseUrl)("sevDesk: Kontaktwege, Skonto und IBAN der Kon
     return latest.progress.failed.filter((f) => f.lexofficeId.startsWith("sevdesk/contact")).map((f) => `${f.number}: ${f.message}`);
   }
   const contact = async (name: string) =>
-    (await sql`select email, telefon, kommunikation, skonto, iban, version from contacts where name = ${name}`)[0] as {
+    (await sql`select email, telefon, kommunikation, skonto, iban, payment_term_days, version from contacts where name = ${name}`)[0] as {
       email: string;
       telefon: string;
       kommunikation: { art: string; zweck: string; wert: string }[];
       skonto: unknown;
       iban: string;
+      payment_term_days: number | null;
       version: number;
     };
   const short = (c: Awaited<ReturnType<typeof contact>>) => c.kommunikation.map((e) => `${e.art} ${e.zweck} ${e.wert}`);
@@ -293,6 +294,63 @@ describe.skipIf(!testDatabaseUrl)("sevDesk: Kontaktwege, Skonto und IBAN der Kon
     await sql`update contacts set payment_term_days = 30 where name = 'Kurzziel GmbH'`;
     expect(await run()).toEqual([]);
     expect((await contact("Kurzziel GmbH")).skonto).toEqual([{ days: 14, percent: 200 }]);
+  });
+
+  const mitZiel = (id: string, name: string, ziel: string | null, mehr: object = {}) => ({ id, name, category: { id: "3" }, defaultTimeToPay: ziel, ...mehr });
+  const skonto14 = { defaultCashbackPercent: "2", defaultCashbackTime: "14" };
+
+  it("übernimmt das Zahlungsziel nur in ein leeres Feld, auch 0, und prüft das Skonto daran (#2585)", async () => {
+    await sql`insert into contacts (name, sevdesk_id, payment_term_days) values ('Eigenziel GmbH', '2602', 7)`;
+    contacts = [
+      mitZiel("2600", "Neuziel GmbH", "30", skonto14),
+      mitZiel("2601", "Sofort GmbH", "0"),
+      mitZiel("2602", "Eigenziel GmbH", "30"),
+      mitZiel("2603", "Ohneziel GmbH", null),
+      mitZiel("2604", "Zehnziel GmbH", "10", skonto14),
+    ];
+    ways = [];
+    const messages = await run();
+    expect(await contact("Neuziel GmbH")).toMatchObject({ payment_term_days: 30, skonto: [{ days: 14, percent: 200 }] });
+    expect((await contact("Sofort GmbH")).payment_term_days).toBe(0);
+    expect((await contact("Eigenziel GmbH")).payment_term_days).toBe(7);
+    expect((await contact("Ohneziel GmbH")).payment_term_days).toBeNull();
+    // Das Skonto misst sich am Ziel, das mit demselben Abruf kommt
+    expect(await contact("Zehnziel GmbH")).toMatchObject({ payment_term_days: 10, skonto: null });
+    expect(messages).toEqual([expect.stringContaining("Zehnziel GmbH: Kontakt übernommen, ohne: Skonto nur im Archiv")]);
+
+    // In Haben geleert bleibt leer
+    await sql`update contacts set payment_term_days = null where name = 'Neuziel GmbH'`;
+    await run();
+    expect((await contact("Neuziel GmbH")).payment_term_days).toBeNull();
+  });
+
+  it("nennt ein Zahlungsziel, das Haben nicht annimmt oder das kürzer ist als das Skonto am Kontakt, bis eins dasteht (#2585)", async () => {
+    await sql`insert into contacts (name, sevdesk_id, skonto) values ('Altskonto GmbH', '2611', '[{"days":14,"percent":200}]'::jsonb)`;
+    contacts = [
+      mitZiel("2610", "Langfrist GmbH", "150"),
+      mitZiel("2611", "Altskonto GmbH", "10"),
+      // Gilt in Haben nur für Rechnungen an Kunden: beim Lieferanten ohne Punkt im Archiv
+      mitZiel("2612", "Lieferziel GmbH", "30", { category: { id: "2" } }),
+      mitZiel("2613", "Lieferfrist GmbH", "150", { category: { id: "2" } }),
+    ];
+    expect(await run()).toEqual([
+      "Langfrist GmbH: Kontakt übernommen, ohne: Zahlungsziel 150 Tage: Haben nimmt ganze Tage von 0 bis 120, nur im Archiv",
+      "Altskonto GmbH: Kontakt übernommen, ohne: Zahlungsziel nur im Archiv: Die Skontofrist von 14 Tagen ist länger als das Zahlungsziel von 10 Tagen",
+    ]);
+    for (const { name } of contacts) expect((await contact(name as string)).payment_term_days).toBeNull();
+    await sql`update contacts set payment_term_days = 30 where sevdesk_id in ('2610', '2611')`;
+    expect(await run()).toEqual([]);
+  });
+
+  it("nennt ein in Haben geleertes Skonto nicht, wenn das Zahlungsziel aus sevDesk kürzer ist (#2585)", async () => {
+    // Stand vor #2585: Skonto übernommen, Zahlungsziel nicht; danach das Skonto in Haben auf „wie in den Einstellungen“ gestellt
+    await sql`insert into contacts (name, sevdesk_id, skonto) values ('Leerskonto GmbH', '2620', '[{"days":14,"percent":200}]'::jsonb)`;
+    await sql`update contacts set skonto = null where sevdesk_id = '2620'`;
+    contacts = [mitZiel("2620", "Leerskonto GmbH", "10", skonto14)];
+    ways = [];
+    const messages = await run();
+    expect(await contact("Leerskonto GmbH")).toMatchObject({ payment_term_days: 10, skonto: null });
+    expect(messages).toEqual([]);
   });
 
   it("nimmt höchstens fünf Einträge je Art und nennt die übrigen", async () => {

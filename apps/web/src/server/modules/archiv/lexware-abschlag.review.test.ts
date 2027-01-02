@@ -4,7 +4,7 @@ import type { LegacyPayment } from "../../db/schema.ts";
 import { setupTestDb, testDatabaseUrl } from "../../test-db.ts";
 import { advanceVouchers } from "./lexware-abschlag.ts";
 import { creditedInvoices } from "./lexware-verrechnung.ts";
-import { fetchFn, id, KEY, listItem, type Obj, paid, sales, state } from "./test-lexware-konto.ts";
+import { fetchFn, id, KEY, kontoLeeren, listItem, type Obj, paid, sales, state } from "./test-lexware-konto.ts";
 
 /* Befunde aus dem Review zu Abschlagsrechnungen aus Lexware Office (#4638). Alle Daten erfunden, Beträge von Hand gerechnet. */
 const tag = (date: string) => `${date}T00:00:00.000+01:00`;
@@ -38,6 +38,7 @@ describe.skipIf(!testDatabaseUrl)("Lexware Office: Abschlagsrechnungen bei Soll,
   let lex: typeof import("./lexoffice.ts") & typeof import("./umzug-abgleich.ts");
   let sql: postgres.Sql;
   beforeAll(async () => {
+    kontoLeeren();
     sql = await setupTestDb();
     lex = { ...(await import("./lexoffice.ts")), ...(await import("./umzug-abgleich.ts")) };
     const { LexofficeClient } = await import("@haben/import");

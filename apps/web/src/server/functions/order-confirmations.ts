@@ -1,40 +1,54 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
+import { referenzWerte } from "../../lib/referenzen.ts";
 import { authMiddleware } from "../middleware.ts";
 import { notFound } from "@tanstack/react-router";
 import {
+  cancelConfirmationSchema,
+  cancelOrderConfirmation,
   confirmationDeliveryState,
   confirmationQuotePreview,
   confirmationToInvoice,
   confirmationsSentByMail,
   quoteBilledProblem,
   createOrderConfirmation,
-  deliveryStatusByConfirmation,
   getOrderConfirmation,
+  listConfirmationsWithDelivery,
   listDeliveryNotes,
-  listOrderConfirmations,
   mailsForConfirmation,
   orderConfirmationCount,
   orderConfirmationInputSchema,
   undeliveredMailsOf,
 } from "../modules/rechnungen/index.ts";
-import { editorArticles, listContactChoices, listTextBlocks, listUnits, loadCompany, standardTexte } from "../modules/stammdaten/index.ts";
+import {
+  editorArticles,
+  listCustomerChoicesWithReferences,
+  listTextBlocks,
+  listUnits,
+  loadCompany,
+  loadEinrichtung,
+  standardTexte,
+} from "../modules/stammdaten/index.ts";
 import { today } from "../today.ts";
-import { detailId } from "./schemas.ts";
+import { ausblendungLesen } from "../../lib/bereiche.ts";
+import { BESTAETIGUNGSFILTER } from "../../lib/verkaufslisten.ts";
+import { detailId, verkaufslisteSchema } from "./schemas.ts";
 
 const PAGE_SIZE = 50;
 
 export const getOrderConfirmations = createServerFn({ method: "GET" })
   .middleware([authMiddleware])
-  .validator(z.object({ search: z.string().trim().max(100).optional(), page: z.int().min(1).max(10_000_000).optional() }))
-  .handler(async ({ data }) => {
+  .validator(verkaufslisteSchema.extend({ status: z.enum(BESTAETIGUNGSFILTER).optional() }))
+  .handler(async ({ data: { page, ...filter } }) => {
+    // Ohne Lieferscheine (Einstellungen › Bereiche) ist zu berechnen, was bestätigt ist, sonst nur Geliefertes
+    const einrichtung = filter.status === "berechnen" ? await loadEinrichtung() : null;
+    const nurGeliefertes = !ausblendungLesen(einrichtung?.ausgeblendeteBereiche ?? []).includes("/lieferscheine");
     const [list, alle] = await Promise.all([
-      listOrderConfirmations({ search: data.search, limit: PAGE_SIZE, offset: ((data.page ?? 1) - 1) * PAGE_SIZE }),
-      data.search ? orderConfirmationCount() : null,
+      listConfirmationsWithDelivery({ ...filter, nurGeliefertes, limit: PAGE_SIZE, offset: ((page ?? 1) - 1) * PAGE_SIZE }),
+      orderConfirmationCount(),
     ]);
-    const ids = list.data.map((row) => row.id);
-    const [states, mailed] = await Promise.all([deliveryStatusByConfirmation(ids), confirmationsSentByMail(ids)]);
-    return { ...list, data: list.data.map((row) => ({ ...row, delivery: states.get(row.id)!, mailed: mailed.has(row.id) })), alle: alle ?? list.total };
+    const mailed = await confirmationsSentByMail(list.data.map((row) => row.id));
+    return { ...list, data: list.data.map((row) => ({ ...row, mailed: mailed.has(row.id) })), alle };
   });
 
 export const getNewOrderConfirmation = createServerFn({ method: "GET" })
@@ -44,7 +58,7 @@ export const getNewOrderConfirmation = createServerFn({ method: "GET" })
     const base = { issueDate: today() };
     if (data) return { ...base, quote: await confirmationQuotePreview(data), direct: null };
     const [contacts, units, { kleinunternehmer }, texts, textBlocks, articles] = await Promise.all([
-      listContactChoices("kunde"),
+      listCustomerChoicesWithReferences(),
       listUnits(),
       loadCompany(),
       // Ohne Angebot gilt das Standardprofil (#245), wie beim Festschreiben
@@ -82,7 +96,17 @@ export const getOrderConfirmationDetail = createServerFn({ method: "GET" })
     if (!confirmation || !state) throw notFound();
     // Wird das Angebot schon am Angebot oder über eine andere Bestätigung abgerechnet, steht der Grund statt des Knopfs (#2828)
     const blocked = await quoteBilledProblem(confirmation.quoteId, undefined, confirmation.id);
-    return { confirmation, deliveryNotes, lines: state.lines, invoices: state.invoices, blocked, mails, undelivered };
+    return {
+      confirmation,
+      references: referenzWerte(state.texts),
+      deliveryNotes,
+      lines: state.lines,
+      cancelled: state.cancelled,
+      invoices: state.invoices,
+      blocked,
+      mails,
+      undelivered,
+    };
   });
 
 /** Rechnungsentwurf zur Bestätigung (#2828): alles noch nicht Berechnete oder nur das Gelieferte */
@@ -93,3 +117,9 @@ export const invoiceFromConfirmation = createServerFn({ method: "POST" })
     const invoice = await confirmationToInvoice(context.user.id, data.id, today(), { scope: data.scope, dateOnFinalize: true });
     return { id: invoice.id };
   });
+
+/** Storno einer festgeschriebenen Auftragsbestätigung (#4707): was noch nicht geliefert ist, kommt nicht mehr */
+export const cancelOrderConfirmationFn = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator(cancelConfirmationSchema)
+  .handler(({ data, context }) => cancelOrderConfirmation(context.user.id, data, today()));

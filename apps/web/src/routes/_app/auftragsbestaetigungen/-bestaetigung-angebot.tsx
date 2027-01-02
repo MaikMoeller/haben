@@ -65,20 +65,18 @@ export function selectionState(quote: Quote, quantities: string[]) {
 }
 
 /** Schlüssel des Formulars: Der Router zeigt erst den alten Stand, mit neuem Stand beginnt der Vorschlag neu */
-export const formKey = (quote: Quote) => [quote.id, quote.selection.join(","), ...quote.existing.map((confirmation) => confirmation.id)].join(" ");
+export const formKey = (quote: Quote) =>
+  [quote.id, quote.selection.join(","), ...quote.existing.map((confirmation) => `${confirmation.id}${confirmation.cancelledOn ?? ""}`)].join(" ");
 
 /** Eingaben und was aus ihnen folgt; ohne Angebot leer */
 export function useQuoteSelection(quote: NewConfirmation["quote"]) {
   const [quantities, setQuantities] = useState(() => (quote ? proposed(quote) : []));
-  const [orderNumber, setOrderNumber] = useState(quote?.buyerOrderReference ?? "");
   const state = quote ? selectionState(quote, quantities) : { parsed: [], chosen: [], errors: {}, partial: false, gross: 0 };
   return {
     quantities,
     setQuantities,
-    orderNumber,
-    setOrderNumber,
     ...state,
-    input: () => ({ lines: state.chosen.map((line) => ({ position: line.quotePosition, quantity: line.quantity })), buyerOrderReference: orderNumber }),
+    input: () => ({ lines: state.chosen.map((line) => ({ position: line.quotePosition, quantity: line.quantity })) }),
   };
 }
 

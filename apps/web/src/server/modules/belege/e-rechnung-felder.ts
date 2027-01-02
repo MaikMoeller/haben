@@ -1,6 +1,6 @@
-import { CUSTOM_RATE_MAX } from "@haben/core";
+import { CUSTOM_RATE_MAX, rundungsProblem, taxesMitRundung } from "@haben/core";
 import type { IncomingInvoice } from "@haben/dokumente";
-import { positionenAusRechnungszeilen } from "./e-rechnung-zeilen.ts";
+import { positionenAusRechnungszeilen, type Rechnungszeile } from "./e-rechnung-zeilen.ts";
 import type { ExtractedFields } from "./extraction.ts";
 import { belegbetrag, satzHinweise, satzZuHochHinweis } from "./steuersatz-lesen.ts";
 
@@ -31,6 +31,28 @@ function kopfangaben({ seller, number, currency }: IncomingInvoice) {
 }
 
 /**
+ * Beträge je Satz, Positionen und Gesamtbetrag mit dem Rundungsbetrag (BT-114, #4610): zu zahlen und zu buchen ist
+ * BT-112 + BT-114. In den Positionen trägt ihn die größte Zeile des Satzes; eine eigene Minuszeile ließe sich nicht buchen.
+ */
+function mitRundungsbetrag(
+  { gross, rounding }: IncomingInvoice,
+  amounts: ExtractedFields["amounts"],
+  positionen: Rechnungszeile[] | undefined,
+  warnings: string[],
+) {
+  const problem = rundungsProblem(rounding);
+  if (problem) warnings.push(`Bitte mit dem Original vergleichen: ${problem}.`);
+  if (problem || rounding === 0) return { amounts, positionen, statedGross: gross };
+  const mit = taxesMitRundung(
+    amounts.map((a) => ({ rate: a.taxRate, base: a.net, tax: a.tax })),
+    rounding,
+  ).map((t) => ({ taxRate: t.rate, net: t.base, tax: t.tax }));
+  const satz = mit.find((a, i) => a.net !== amounts[i]!.net)?.taxRate;
+  const groesste = (positionen ?? []).filter((p) => p.taxRate === satz).sort((a, b) => Math.abs(b.net) - Math.abs(a.net))[0];
+  return { amounts: mit, positionen: positionen?.map((p) => (p === groesste ? { ...p, net: p.net + rounding } : p)), statedGross: gross + rounding };
+}
+
+/**
  * Felder aus einer E-Rechnung. Ein eigener Satz bis 25 % (#696), etwa 7,8 % eines Land- oder Forstwirts, wird
  * übernommen; die Bestätigung nach § 24 UStG gibt erst der Nutzer, ein Hinweis nennt sie. Ein Satz über 25 % wird zum
  * Hinweis statt zu einem Betrag.
@@ -50,7 +72,8 @@ export function fieldsFromEInvoice(invoice: IncomingInvoice): ExtractedFields {
   warnings.push(...satzHinweise(amounts, leistung, currency, { ustId: kopf.supplierUstId, land: invoice.seller.country }));
   if (currency !== "EUR") warnings.push(`Währung ${currency}: bitte den Umrechnungskurs eintragen`);
   // Rechnungszeilen (BG-25) als Positionen (#1975), wenn sie zu den Beträgen je Satz passen; sonst eine je Steuersatz
-  const positionen = positionenAusRechnungszeilen(invoice.lines, amounts, warnings);
+  const zeilen = positionenAusRechnungszeilen(invoice.lines, amounts, warnings);
+  const betraege = mitRundungsbetrag(invoice, amounts, zeilen, warnings);
   return {
     ...kopf,
     documentDate: invoice.issueDate,
@@ -59,10 +82,10 @@ export function fieldsFromEInvoice(invoice: IncomingInvoice): ExtractedFields {
     serviceFrom: invoice.serviceFrom ?? null,
     serviceTo: invoice.serviceTo ?? null,
     category: "sonstiges",
-    amounts,
-    ...(positionen ? { positionen } : {}),
-    // BT-112, Gesamtbetrag mit Umsatzsteuer, in der Währung der Rechnung (#1975)
-    statedGross: invoice.gross,
+    amounts: betraege.amounts,
+    ...(betraege.positionen ? { positionen: betraege.positionen } : {}),
+    // BT-112 + BT-114, der Gesamtbetrag mit Umsatzsteuer und Rundung, in der Währung der Rechnung (#1975)
+    statedGross: betraege.statedGross,
     warnings,
   };
 }

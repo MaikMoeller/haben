@@ -1,9 +1,10 @@
-import { kleinunternehmerBeimBezug, positionenOhneVorsteuerabzug } from "@haben/core";
+import { kleinunternehmerBeimBezug, positionenOhneVorsteuerabzug, VOLLER_ABZUG } from "@haben/core";
 import type { schema, Tx } from "../../db/index.ts";
 import { betriebeDerPositionen, wirksameVorsteuer, type Belegposition } from "../belege/index.ts";
 import { kleinunternehmerStand } from "../stammdaten/index.ts";
 import type { openBooks } from "../buchhaltung/index.ts";
 import { belegterLeistungszeitraum } from "./legacy-leistung.ts";
+import { einfuhrAlsSonstiges } from "./legacy-open-positionen.ts";
 
 /* Vorsteuer eines übernommenen Ausgabebelegs (legacy-open-uebernahme.ts): was Haben abzieht und was das Altprogramm gemeldet hat. */
 
@@ -14,8 +15,11 @@ export type VorsteuerMeldung = "angemeldet" | "nachtragen" | "berichtigen" | "ke
 
 type Vorsteuer = ReturnType<typeof vorsteuerJePosition>;
 
-/** Ein abziehbarer Satz mit ausgewiesener Steuer; bei 0 % gibt es nichts nachzutragen oder zu berichtigen */
-const ausgewiesen = (vorsteuer: Vorsteuer) => vorsteuer.wirksameBetraege.some((a) => a.vorsteuerAnteil !== 0 && a.tax !== 0);
+const istEinfuhr = (p: Belegposition) => p.category === "einfuhrumsatzsteuer";
+
+/** Abziehbare Steuer: ein Satz mit ausgewiesener Steuer oder Einfuhrumsatzsteuer. Sonst gibt es nichts nachzutragen oder zu berichtigen */
+const ausgewiesen = (vorsteuer: Vorsteuer) =>
+  vorsteuer.wirksameBetraege.some((a) => a.vorsteuerAnteil !== 0 && a.tax !== 0) || [...vorsteuer.anteile].some(([p, anteil]) => istEinfuhr(p) && anteil !== 0);
 
 /**
  * Was das Altprogramm von der Vorsteuer gemeldet hat, verglichen mit dem, was Haben abzieht: Das Altprogramm nahm den
@@ -75,7 +79,8 @@ function vorsteuerJePosition(
  * UStG) und „ohne Vorsteuerabzug“ ziehen nichts ab (#3113), nicht abziehbare Geschenke nie (§ 15 Abs. 1a UStG, #2474). Sonst
  * zählte die Zahlung die Steuer als gezahlte Vorsteuer statt brutto in der Kategorie bzw. in der Spalte „nicht abziehbar“.
  * Kleinunternehmer nach dem Stand am Tag der Leistung, nicht beim Übernehmen (kleinunternehmerBeimBezug, #3124); „ohne
- * Vorsteuerabzug“ hat keinen Verlauf und gilt wie heute.
+ * Vorsteuerabzug“ hat keinen Verlauf und gilt wie heute. Einfuhrumsatzsteuer ohne Abzug gehört zu den Kosten (§ 9b Abs. 1 EStG):
+ * In `positionen` steht sie dann als „Sonstiges“, denn ihre Kategorie zählt immer als gezahlte Vorsteuer (#4621).
  */
 export async function vorsteuerDerUebernahme(
   tx: Tx,
@@ -92,5 +97,9 @@ export async function vorsteuerDerUebernahme(
   const vorsteuer = vorsteuerBei(kleinunternehmerBeimBezug(stand, { belegdatum: voucher.date, leistungVon: serviceFrom, leistungBis: serviceTo }));
   // Auch am Belegdatum gilt der Wechsel zum Kleinunternehmer ab dem 1. Januar, sonst verlangte die Notiz bei gleichem Tag eine Berichtigung
   const amBelegdatum = vorsteuerBei(kleinunternehmerBeimBezug(stand, { belegdatum: voucher.date }));
-  return { ...vorsteuer, meldung: vorsteuerMeldung(amBelegdatum, vorsteuer) };
+  const meldung = vorsteuerMeldung(amBelegdatum, vorsteuer);
+  if (!positionen.some((p) => istEinfuhr(p) && vorsteuer.anteile.get(p) !== VOLLER_ABZUG)) return { ...vorsteuer, meldung, positionen };
+  // Alle Positionen gehören zum selben Betrieb: Zieht die Einfuhrumsatzsteuer nichts ab, zieht keine etwas ab
+  const ohneEinfuhr = einfuhrAlsSonstiges(positionen);
+  return { ...vorsteuer, meldung, positionen: ohneEinfuhr, anteile: new Map(ohneEinfuhr.map((p) => [p, 0] as const)) };
 }

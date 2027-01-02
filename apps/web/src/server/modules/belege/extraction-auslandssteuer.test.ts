@@ -152,6 +152,7 @@ describe("E-Rechnung aus dem Ausland zu einem deutschen Satz (#4480)", () => {
     taxes: [{ rate: 1900, category: "S", base: 100_000, tax: 19_000 }],
     net: 100_000,
     tax: 19_000,
+    rounding: 0,
     gross: 119_000,
     duePayable: 119_000,
     lines: [],

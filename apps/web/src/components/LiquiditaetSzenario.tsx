@@ -1,7 +1,15 @@
-import { ALLE_KUNDEN, ALLE_PLANPOSTEN, SZENARIO_TAGE, SZENARIO_TAGE_MAX, formatEuro, type NachDemEnde, type Planposten, type Szenario } from "@haben/core";
+import {
+  ALLE_KUNDEN,
+  ALLE_PLANPOSTEN,
+  SZENARIO_TAGE,
+  SZENARIO_TAGE_MAX,
+  szenarioHinweisText,
+  szenarioKundeName,
+  type NachDemEnde,
+  type Szenario,
+} from "@haben/core";
 import { useState } from "react";
 import { searchOptions } from "../lib/combobox.ts";
-import { formatDate } from "../lib/format.ts";
 import type { PlanpostenStand } from "../server/modules/liquiditaet/index.ts";
 import { Combobox } from "./Combobox.tsx";
 import { Field } from "./Field.tsx";
@@ -20,11 +28,6 @@ interface Kunde {
 
 const KEIN_SZENARIO: Kunde = { id: "", name: "Ohne Szenario" };
 const ALLE: Kunde = { id: ALLE_KUNDEN, name: "Alle Kunden" };
-
-/** Name in Auswahl und Satz; ein Link kann einen Kunden nennen, der in dieser Ansicht keine Eingänge hat */
-export function szenarioKunde(kunden: readonly Kunde[], id: string): string {
-  return [ALLE, ...kunden].find((k) => k.id === id)?.name ?? "Kunde ohne Eingänge";
-}
 
 /** Getippte Tage; null, wenn es keine ganze Zahl von 1 bis 365 ist */
 export function szenarioTage(text: string): number | null {
@@ -51,7 +54,7 @@ export function SzenarioWahl({
         {(control) => (
           <Combobox
             {...control}
-            value={query ?? (kunde ? szenarioKunde(kunden, kunde) : KEIN_SZENARIO.name)}
+            value={query ?? (kunde ? szenarioKundeName(kunden, kunde) : KEIN_SZENARIO.name)}
             onInput={setQuery}
             search={() => searchOptions(auswahl, query ?? "", (k) => [k.name])}
             describe={(k) => ({ key: k.id, label: k.name, selected: k.id === (kunde ?? "") })}
@@ -101,12 +104,6 @@ export function PlanpostenWeglassen({
       )}
     </Field>
   );
-}
-
-/** „ohne Planposten „Laptop““, „ohne Planposten“ für alle */
-export function ohnePlanpostenText(planposten: readonly Pick<Planposten, "id" | "text">[], id: string): string {
-  const text = planposten.find((p) => p.id === id)?.text;
-  return text ? `ohne Planposten „${text}“` : "ohne Planposten";
 }
 
 /** Übernimmt beim Verlassen und mit Enter, nicht bei jeder Ziffer: Jede Änderung rechnet die Vorschau neu */
@@ -161,12 +158,5 @@ interface SzenarioHinweisProps {
 
 /** Was das Szenario rechnet und welche Eingänge es über das Ende hinaus schiebt; ohne den Satz wäre der niedrigere Endstand nicht zu erklären */
 export function SzenarioHinweis({ kunde, ohne, bis, nachDemEnde }: SzenarioHinweisProps) {
-  const { anzahl, betrag } = nachDemEnde;
-  return (
-    <p className="small">
-      Szenario: {[kunde && `${kunde.name}, Zahlung ${kunde.tage} ${kunde.tage === 1 ? "Tag" : "Tage"} später`, ohne].filter(Boolean).join("; ")}.
-      {anzahl > 0 &&
-        ` ${anzahl === 1 ? "Ein Eingang" : `${anzahl} Eingänge`} über ${formatEuro(betrag)} ${anzahl === 1 ? "kommt" : "kommen"} dadurch erst nach dem ${formatDate(bis)} und ${anzahl === 1 ? "fehlt" : "fehlen"} im Stand am Ende.`}
-    </p>
-  );
+  return <p className="small">Szenario: {szenarioHinweisText({ kunde, ohne, bis, nachDemEnde })}</p>;
 }

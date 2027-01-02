@@ -18,7 +18,10 @@ type State = {
   files: Map<string, (accept: string) => Response>;
   calls: string[];
 };
-export const state: State = { contacts: [], list: [], docs: new Map(), payments: new Map(), files: new Map(), calls: [] };
+const leer = (): State => ({ contacts: [], list: [], docs: new Map(), payments: new Map(), files: new Map(), calls: [] });
+export const state: State = leer();
+/** Vor den ersten Belegen einer Testdatei: In der CI teilen sich Testdateien einen Worker (`--no-isolate`) und damit dieses Konto */
+export const kontoLeeren = () => Object.assign(state, leer());
 
 export const fetchFn = (async (input: RequestInfo | URL, init?: RequestInit) => {
   const url = new URL(String(input));

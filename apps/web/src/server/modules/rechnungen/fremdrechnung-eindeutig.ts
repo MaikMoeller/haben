@@ -1,5 +1,6 @@
 import type { OutgoingTaxDetails, TaxTreatment } from "@haben/core";
-import type { ForeignInvoiceInput, ForeignInvoiceProposal, ForeignRead } from "./fremdrechnung.ts";
+import type { ForeignInvoiceProposal, ForeignRead } from "./fremdrechnung.ts";
+import type { ForeignInvoiceInput } from "./fremdrechnung-eingabe.ts";
 
 /*
  * „Alle eindeutigen übernehmen“ unter „Zu übernehmen“ (#2628): Eine Ausgangsrechnung aus dem Fremdsystem ist eindeutig, wenn das

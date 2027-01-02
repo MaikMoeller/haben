@@ -14,6 +14,8 @@ export default defineConfig({
     globalSetup: ["apps/web/src/server/test-db.ts"],
     // Vor den Imports jeder Testdatei: DATABASE_URL zeigt auf die Datenbank des Workers, nie auf die der Umgebung
     setupFiles: ["apps/web/src/server/test-setup.ts"],
+    // Wartet nach einem Zeitlimit, bis der Test wirklich fertig ist: Vitest bricht ihn nicht ab
+    runner: "apps/web/src/server/test-runner.ts",
     // ERiC emuliert über ERIC_WORKER_COMMAND (arm64): Ein Aufruf dauert rund 25 statt einer Sekunde. Eigene Limits
     // der Tests mit echtem ERiC skaliert ericTestTimeout (packages/elster/test-fixtures/eric-zeit.ts)
     ...(process.env.ERIC_WORKER_COMMAND?.trim() ? { testTimeout: 300_000 } : {}),

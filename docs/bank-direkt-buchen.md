@@ -6,7 +6,7 @@ description: >-
 
 # Direkt buchen
 
-Für Umsätze ohne Rechnung oder Beleg klickst du **Direkt buchen**, wählst unter **Buchen als** die Art und klickst **Buchen**. Die Konten jeder Art stehen unter [Buchungssätze](buchhaltung-buchungssaetze-bank.md#bankumsätze-ohne-rechnung-oder-beleg).
+Für Umsätze ohne Rechnung oder Beleg klickst du **Direkt buchen**, wählst unter **Buchen als** die Art und klickst **Buchen**. Hinter der Art steht in Klammern ihr Konto; bei Kategorie, Aufladung, Steuerzahlung und Darlehen steht es in den Feldern darunter. Die Konten jeder Art stehen unter [Buchungssätze](buchhaltung-buchungssaetze-bank.md#bankumsätze-ohne-rechnung-oder-beleg).
 
 ## Buchungsarten
 

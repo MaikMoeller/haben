@@ -1,5 +1,7 @@
 import { ACCOUNTS } from "@haben/core";
+import { buildEInvoice } from "@haben/dokumente";
 import { describe, expect, it } from "vitest";
+import { sampleDocument } from "../../../../../../packages/dokumente/src/samples.ts";
 import { testDatabaseUrl } from "../../test-db.ts";
 import {
   korrekturVorStartUmgebung,
@@ -260,4 +262,45 @@ describe.skipIf(!testDatabaseUrl)("Korrektur zu einer Rechnung vor dem Start üb
     const api = await m.foreign.foreignInvoiceProposal(await datei());
     expect(api).toMatchObject({ cancels: null, vorStart: null, warnings: [expect.stringMatching(/Storno oder eine Korrektur zu SHOP-1042/)] });
   }, 60_000);
+
+  // 25,13 € netto + 4,77 € Steuer + 0,01 € Rundung = 29,91 €; Haben selbst schreibt keinen Rundungsbetrag, das Shopsystem tut es
+  it.each([
+    ["SKR03", "ist"],
+    ["SKR04", "soll"],
+  ] as const)(
+    "%s, %s: der Rundungsbetrag (BT-114) zählt zu Vorschlag, Korrektur und Rückzahlung (#4610)",
+    async (kontenrahmen, versteuerung) => {
+      const a = ACCOUNTS[kontenrahmen];
+      const kunde = await firma({ kontenrahmen, versteuerung });
+      const file = await mitRundungsbetrag("0.01");
+      const formular = await m.foreign.foreignInvoiceProposal(file, null, startInHaben);
+      expect(formular.vorStart).toMatchObject({ gross: -29_91, minderung: [{ rate: 1900, net: -25_14, tax: -4_77 }], problem: null });
+      const { id } = await uebernehmen(kunde, file);
+      expect(await m.sql`select net::int, tax::int, gross::int from invoices where id = ${id}`).toEqual([{ net: -25_14, tax: -4_77, gross: -29_91 }]);
+      await zurueckzahlen(id, 29_91);
+      expect(await salden(kontenrahmen)).toEqual({ [a.erloese[1900]]: 25_14, [a.ust[1900]]: 4_77 });
+      await integrity();
+    },
+    60_000,
+  );
+
+  it("lehnt einen Rundungsbetrag ab einem Euro ab (#4610)", async () => {
+    const kunde = await firma({ kontenrahmen: "SKR03", versteuerung: "soll" });
+    await expect(uebernehmen(kunde, await mitRundungsbetrag("1.00"))).rejects.toThrow(/BT-114/);
+    expect(await m.sql`select 1 from invoices`).toHaveLength(0);
+  }, 60_000);
 });
+
+/** Die Korrektur als XML mit Rundungsbetrag (BT-114) */
+async function mitRundungsbetrag(betrag: string) {
+  const { xml } = await buildEInvoice({
+    ...sampleDocument({ kind: "storno", number: "SHOP-S-1042", lines: [webdesign] }),
+    issueDate: korrekturdatum,
+    dueDate: korrekturdatum,
+    serviceFrom: `${year - 1}-12-01`,
+    serviceTo: rechnungsdatum,
+    corrects: { number: "SHOP-1042", issueDate: rechnungsdatum },
+  });
+  const mit = xml.replace("<ram:GrandTotalAmount>", `<ram:RoundingAmount>${betrag}</ram:RoundingAmount><ram:GrandTotalAmount>`);
+  return { bytes: new TextEncoder().encode(mit), filename: "SHOP-S-1042.xml", mimeType: "application/xml" };
+}

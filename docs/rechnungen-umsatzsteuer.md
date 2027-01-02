@@ -16,6 +16,8 @@ Daraus folgen Erlöskonto, Kennzahl der [Voranmeldung](umsatzsteuer-kennzahlen.m
 
 Das geschlossene Feld, die Angaben der Rechnung und die Übernahme fremder Rechnungen zeigen die kurze Form mit dem Ort vorn, etwa „EU: Dienstleistung ohne Reverse Charge“.
 
+Hinter jeder Behandlung steht in Klammern ihr Erlöskonto im Kontenrahmen der Firma, bei Reverse Charge etwa „(8336)“ in SKR03 und „(4336)“ in SKR04. „Regulär“ nennt keins, dort hängt das Konto am Steuersatz: Es steht in der Liste **USt** an der Position. Genannt ist das Standardkonto; wählst du an der Position ein [eigenes Erlöskonto](buchhaltung-eigene-konten.md#eigene-erlöskonten), bucht Haben dorthin. Bei einer [Anzahlung](rechnungen-abschlaege.md) fehlt die Nummer, weil Haben sie bei Bilanzierung bis zur Leistung nicht als Erlös bucht.
+
 Was nicht zu deinem Stand als Kleinunternehmer passt (bei einer Rechnung im Jahr der Leistung), steht ausgegraut am Ende seiner Gruppe, mit einem Satz, was stattdessen gilt.
 
 ## Welche Behandlung?
@@ -46,7 +48,8 @@ Steuerfreie Umsätze gehören auf eine eigene Rechnung mit Befreiung. Durchlaufe
 
 ## Rechnungen ohne Steuerausweis
 
-- Alle Positionen stehen auf 0 %; in PDF und Vorschau steht in der Spalte für den Steuersatz „–“.
+- Alle Positionen stehen auf 0 %. In PDF und Vorschau steht in der Spalte für den Steuersatz „–“.
+- Wechselst du in der offenen Rechnung oder im Angebot von Hand zurück auf **Regulär**, gilt für jede Position wieder ihr früherer Steuersatz, auch bewusst gewählte 0 %. Hast du inzwischen einen Artikel ausgewählt, gilt dessen Satz. Fehlt der frühere Satz, etwa nach erneutem Öffnen eines Entwurfs ohne Steuerausweis, setzt Haben 19 % ein. Eine Kaution bleibt ohne Umsatzsteuer.
 - Der Hinweis steht fett über dem Satz zur Zahlung. Im Feld **Hinweis zur Umsatzsteuer** (bei den steuerfreien Behandlungen **Hinweis zur Steuerbefreiung**) ersetzt du ihn durch einen eigenen Text, außer eine gewählte Befreiungsvorschrift setzt ihn.
 - Bei „Steuerfreie Leistung“ ordnest du **Heilbehandlung** (§ 4 Nr. 14 Buchst. a UStG) oder **Unterricht und Bildung** (§ 4 Nr. 21 UStG) zu, ohne Kleinunternehmerregelung auch eine andere Vorschrift als freien Hinweis.
 

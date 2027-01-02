@@ -45,7 +45,7 @@ export async function importMocoRecurring(
     const customerIds = unique([...projects.values()].map((p) => (p.customer?.id == null ? null : String(p.customer.id))));
     for await (const c of client.companies(customerIds)) companies.set(String(c.id), c);
 
-    const paymentTermDays = (await loadCompany())?.paymentTermDays ?? 14;
+    const companyTermDays = (await loadCompany())?.paymentTermDays ?? 14;
     // Eigene Einheiten (#748) bleiben erhalten, wie beim CSV-Import
     const units = (await db.select({ label: schema.units.label }).from(schema.units).where(isNull(schema.units.archivedAt))).map((u) => u.label);
     const byId = new Map(expenses.map((e) => [String(e.id), e]));
@@ -53,7 +53,7 @@ export async function importMocoRecurring(
       try {
         if (!group.ok) throw new TemplateError(group.reason);
         const raws = group.mocoIds.map((id) => byId.get(id)!);
-        if (await importGroup(actor, importId, group, raws, paymentTermDays)) result.imported += 1;
+        if (await importGroup(actor, importId, group, raws, companyTermDays)) result.imported += 1;
         else result.known += group.mocoIds.length;
       } catch (error) {
         if (stopsRun(error)) throw error;
@@ -72,9 +72,12 @@ export async function importMocoRecurring(
 
 type Group = Extract<ReturnType<typeof mapMocoRecurring>[number], { ok: true }>;
 
-async function importGroup(actor: string, importId: string, group: Group, raws: MocoRecurringExpense[], paymentTermDays: number): Promise<boolean> {
+async function importGroup(actor: string, importId: string, group: Group, raws: MocoRecurringExpense[], companyTermDays: number): Promise<boolean> {
   return withActor(actor, async (tx) => {
-    const [contact] = await tx.select({ id: schema.contacts.id }).from(schema.contacts).where(eq(schema.contacts.mocoId, group.customerId));
+    const [contact] = await tx
+      .select({ id: schema.contacts.id, paymentTermDays: schema.contacts.paymentTermDays })
+      .from(schema.contacts)
+      .where(eq(schema.contacts.mocoId, group.customerId));
     if (!contact) throw new TemplateError("Der Kunde des Projekts ist nicht übernommen.");
     // Zuerst der Nachweis: ein gleichzeitiger Lauf mit denselben Zusatzleistungen scheitert an der eindeutigen moco_id
     const links = await tx
@@ -85,7 +88,11 @@ async function importGroup(actor: string, importId: string, group: Group, raws: 
     if (links.length === 0) return false;
     // Nur ein Teil schon da: ein gleichzeitiger Lauf; der Fehler rollt die Transaktion zurück, der nächste Abruf holt den Rest
     if (links.length < raws.length) throw new TemplateError("Ein Teil der Zusatzleistungen wurde gerade übernommen. Bitte erneut abrufen.");
-    const recurringId = await importRecurringPaused(tx, { ...group.template, paymentTermDays, contactId: contact.id });
+    const recurringId = await importRecurringPaused(tx, {
+      ...group.template,
+      paymentTermDays: contact.paymentTermDays ?? companyTermDays,
+      contactId: contact.id,
+    });
     await tx
       .update(schema.mocoRecurringTemplates)
       .set({ recurringId })

@@ -368,6 +368,38 @@ test("Storno aus dem Fremdsystem: E-Rechnung mit Bezug (BT-25) auf eine übernom
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(/Stornorechnung\s+SHOP-S1/);
 });
 
+test("Rundungsbetrag aus der E-Rechnung (BT-114): 43,78 € übernehmen und stornieren (#4610)", async () => {
+  const bezug = { number: "SHOP-RUND-1", issueDate: day(-20) };
+  const zeile = (unitPrice: number) => ({ description: "Artikel", quantity: 1000, unit: "Psch." as const, unitPrice, taxRate: 1900 as const });
+  const datumUndZeilen = { issueDate: day(-20), dueDate: day(-6), serviceFrom: day(-20), serviceTo: day(-20) };
+  // Haben selbst schreibt keinen Rundungsbetrag; das Shopsystem tut es
+  const xml = async (kind: "rechnung" | "storno", number: string) => {
+    const doc = { ...sampleDocument({ kind, number, lines: [zeile(3175), zeile(503)] }), ...datumUndZeilen };
+    const { xml: text } = await buildEInvoice(kind === "storno" ? { ...doc, issueDate: day(-5), corrects: bezug } : doc);
+    return Buffer.from(text.replace("<ram:GrandTotalAmount>", "<ram:RoundingAmount>0.01</ram:RoundingAmount><ram:GrandTotalAmount>"));
+  };
+
+  await formularOeffnen(page);
+  await datei(page, "SHOP-RUND-1.xml", await xml("rechnung", bezug.number));
+  await kundeWaehlen(page, KUNDE);
+  await expect(page.getByText("Rundungsbetrag laut E-Rechnung (BT-114): 0,01 €")).toBeVisible();
+  const frage = await rueckfrage(page);
+  await expect(frage.locator("dl")).toContainText("43,78");
+  await frage.getByRole("button", { name: "Übernehmen", exact: true }).click();
+  await page.waitForURL(/rechnungen\/[0-9a-f-]{36}$/);
+
+  await formularOeffnen(page);
+  await page.locator("input[type=file]").setInputFiles({ name: "SHOP-RUND-2.xml", mimeType: "application/xml", buffer: await xml("storno", "SHOP-RUND-2") });
+  const form = page.getByRole("form", { name: "Storno aus dem Fremdsystem" });
+  await expect(form).toContainText("Rundungsbetrag (BT-114)");
+  expect(await axeVerstoesse(page), "Storno mit Rundungsbetrag").toEqual([]);
+  const stornoFrage = await rueckfrage(page, "Storno übernehmen");
+  await expect(stornoFrage.locator("dl")).toContainText("-43,78");
+  await stornoFrage.getByRole("button", { name: "Storno übernehmen" }).click();
+  await page.waitForURL(/rechnungen\/[0-9a-f-]{36}$/);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(/Stornorechnung\s+SHOP-RUND-2/);
+});
+
 test("Korrektur aus dem Fremdsystem: Teilgutschrift zu einer übernommenen Rechnung, steht danach unter Korrekturen (#3108)", async () => {
   // Der Shop schreibt eine Gutschrift über die Reisekosten mit Bezug auf die Rechnung (BT-25); Buchung und Grenzen prüft
   // fremdkorrektur-uebernommen.test.ts

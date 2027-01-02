@@ -23,7 +23,7 @@
 .chart .bar-in { fill: var(--series-in); }
 .chart .bar-out { fill: var(--series-out); }
 .chart-empty { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; margin: 0; pointer-events: none; }
-.chart-tooltip { position: absolute; top: 0; transform: translateX(-50%); background: var(--surface); border: 1px solid var(--border-color); border-radius: var(--control-radius); box-shadow: 0 4px 12px rgba(22, 33, 28, 0.1); padding: 8px 12px; font-size: 13px; pointer-events: none; white-space: nowrap; display: flex; flex-direction: column; gap: 4px; }
+.chart-tooltip { position: absolute; top: 0; transform: translateX(-50%); background: var(--surface); border: 1px solid var(--border-color); border-radius: var(--control-radius); box-shadow: var(--overlay-shadow, 0 4px 12px rgba(22, 33, 28, 0.1)); padding: 8px 12px; font-size: 13px; pointer-events: none; white-space: nowrap; display: flex; flex-direction: column; gap: 4px; }
 .tt-title { color: var(--text-subtle); font-size: 12px; }
 .tt-row { display: flex; align-items: center; gap: 8px; }
 .tt-row strong { font-weight: 600; font-variant-numeric: tabular-nums; }
@@ -115,7 +115,7 @@
 .chart .grenze-label { fill: var(--warning-text); }
 
 /* Ziel eines Links auf eine Buchung (BWA → Kontenblatt, #1635) */
-.report-table tr[aria-current] > td { background: var(--accent-surface); }
+.report-table tr[aria-current] > td { background: var(--surface-selected, var(--accent-surface)); }
 /* Gewählte Gruppe im Bericht je Sphäre und Betrieb: Name halbfett, mit erzwungenen Farben eine Kontur nach innen (DESIGN.md › Grundsätze) */
 .kost1-tabelle tr[aria-current] > td:first-child > a { font-weight: 600; }
 @media (forced-colors: active) { .kost1-tabelle tr[aria-current] > td:first-child { outline: 2px solid Highlight; outline-offset: -2px; } }
@@ -150,7 +150,7 @@
   .stack-table td[data-label]::before { content: attr(data-label); position: absolute; left: 0; width: 100px; color: var(--text-subtle); font-family: var(--sans); font-weight: 400; font-size: 12px; line-height: 1.6; }
   .stack-table td:empty { display: none; }
   .stack-table tr.zeilen-meldungen { border-top: 0; padding-top: 0; }
-  .stack-table tr[aria-current] { background: var(--accent-surface); border-radius: calc(var(--card-radius) * 2 / 3); margin-inline: -8px; padding-inline: 8px; width: calc(100% + 16px); }
+  .stack-table tr[aria-current] { background: var(--surface-selected, var(--accent-surface)); border-radius: calc(var(--card-radius) * 2 / 3); margin-inline: -8px; padding-inline: 8px; width: calc(100% + 16px); }
   .stack-table .group-row, .stack-table .subtotal-row { padding: 6px 0; }
   /* Vorschau des CSV-Imports: Zeile, Kontakt und Status oben, Hinweis und Auswahl darunter über die ganze Breite */
   .csv-preview tr { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; column-gap: 12px; align-items: first baseline; }
@@ -278,7 +278,7 @@
 /* 12 px mehr Abstand vor dem Status (DESIGN.md › Status), sein Datum bleibt in einer Zeile */
 .kunden-tabelle :is(th, td):last-child { padding-left: 16px; }
 .kunden-tabelle .status-detail { white-space: nowrap; }
-.kunden-tabelle td:has(> [aria-expanded="true"]) { background: var(--accent-surface-subtle); outline: 1px solid var(--accent); outline-offset: -1px; }
+.kunden-tabelle td:has(> [aria-expanded="true"]) { background: var(--surface-selected, var(--accent-surface-subtle)); outline: 1px solid var(--accent); outline-offset: -1px; }
 /* Links in Tabellen sind am Handy 24 px hoch (styles.css); Zahlen ohne Link stehen so auf derselben Zeile */
 @media (max-width: 720px) {
   .kunden-tabelle :is(th, td) { line-height: 24px; }

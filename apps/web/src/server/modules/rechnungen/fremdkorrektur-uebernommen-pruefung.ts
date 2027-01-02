@@ -10,6 +10,8 @@ import {
   type PriceMode,
   type TaxBreakdown,
   type TaxTreatment,
+  mitRundung,
+  rundungsProblem,
 } from "@haben/core";
 import type { IncomingInvoice } from "@haben/dokumente";
 import { formatDate } from "../../../lib/format.ts";
@@ -57,6 +59,8 @@ export function korrekturMismatch(xml: IncomingInvoice, rechnung: KorrigierteRec
   if (xml.taxes.some((t) => t.base > 0 || t.tax > 0) || xml.gross >= 0) return "sie erhöht einen Betrag; eine Nachberechnung ist eine neue Rechnung";
   if (xml.taxes.every((t) => t.base === 0 && t.tax === 0)) return "sie nennt keine Beträge je Steuersatz (BG-23)";
   const summe = xml.taxes.reduce((n, t) => n + t.base + t.tax, 0);
+  const zuViel = rundungsProblem(xml.rounding);
+  if (zuViel) return zuViel;
   if (summe !== xml.gross) return `Netto und Steuer je Satz ergeben ${formatEuro(summe)}, der Gesamtbetrag ist ${formatEuro(xml.gross)}`;
   return null;
 }
@@ -74,7 +78,9 @@ function jeSatz(xml: IncomingInvoice) {
 /**
  * Positionen der Korrektur, eine je Satz, im Preismodus der Rechnung, mit der Steuer aus dem Gesamtstand
  * (`correctionCalculation`, wie beim Festschreiben einer eigenen Korrektur). Netto und Steuer je Satz der Datei müssen
- * centgenau dazu passen, sonst stünden in Haben andere Beträge als auf dem Beleg, den der Kunde bekommen hat.
+ * centgenau dazu passen, sonst stünden in Haben andere Beträge als auf dem Beleg, den der Kunde bekommen hat. Der
+ * Rundungsbetrag (BT-114) kommt danach dazu; `cent` ist, was Haben davon schon auf die Rechnung gelegt hat (centImBeleg):
+ * Das Fremdsystem rechnet den Gesamtstand ohne ihn.
  */
 export function korrekturZeilen(
   xml: IncomingInvoice,
@@ -82,6 +88,7 @@ export function korrekturZeilen(
   versiegelt: TaxBreakdown[],
   number: string,
   art?: Belegart,
+  cent: ReadonlyMap<number, number> = new Map(),
 ): ({ ok: true } & RebuiltInvoice) | { ok: false; problem: string } {
   const saetze = jeSatz(xml);
   const lines = saetze.map((t, i) => ({
@@ -92,7 +99,8 @@ export function korrekturZeilen(
     unitPrice: priceMode === "brutto" ? t.base + t.tax : t.base,
     taxRate: t.rate as RebuiltInvoice["lines"][number]["taxRate"],
   }));
-  const adjusted = correctionCalculation(computeInvoice(lines, priceMode), lines, priceMode, versiegelt);
+  const gedruckt = versiegelt.map((t) => ({ ...t, base: t.base - (cent.get(t.rate) ?? 0) }));
+  const adjusted = correctionCalculation(computeInvoice(lines, priceMode), lines, priceMode, gedruckt);
   for (const t of saetze) {
     const haben = adjusted.totals.taxes.find((x) => x.rate === t.rate) ?? { base: 0, tax: 0 };
     if (haben.tax !== t.tax)
@@ -106,5 +114,6 @@ export function korrekturZeilen(
         problem: `das Netto passt nicht zum Gesamtstand der ${belegartWorte(art).wort}: zu ${formatRate(t.rate)} laut Datei ${formatEuro(t.base)}, aus dem Gesamtstand ${formatEuro(haben.base)}`,
       };
   }
-  return { ok: true, priceMode, totals: adjusted.totals, lines: lines.map((l, i) => ({ ...l, net: adjusted.lineNets[i]! })) };
+  const rechnung = { priceMode, totals: adjusted.totals, lines: lines.map((l, i) => ({ ...l, net: adjusted.lineNets[i]! })) };
+  return { ok: true, ...mitRundung(rechnung, xml.rounding) };
 }

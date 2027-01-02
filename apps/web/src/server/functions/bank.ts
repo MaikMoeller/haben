@@ -18,6 +18,7 @@ import {
   markierePrivat,
   excludeBlocker,
   listExcludedAccounts,
+  darlehenTeilKonten,
   listLoans,
   offeneUeberzahlungen,
   SORTIERRICHTUNGEN,
@@ -98,6 +99,8 @@ export const getBankOverview = createServerFn({ method: "GET" })
     // Das gewählte Konto; in „Alle Konten“ das des gewählten Umsatzes, nach dessen Zweck sich die Buchungsarten richten
     const account = allAccounts ? (accounts.find((a) => a.id === detail?.transaction.bankAccountId) ?? null) : (shown[0] ?? null);
     const excludeBlockedBy = account && !allAccounts ? await excludeBlocker(account.id) : null;
+    const loans = await listLoans();
+    const loanKonten = await darlehenTeilKonten(loans, company.kontenrahmen);
     return {
       accounts,
       gbrPartners: company.rechtsform === "gbr" ? await listGbrPartners() : null,
@@ -128,17 +131,19 @@ export const getBankOverview = createServerFn({ method: "GET" })
       vorauswahlId,
       /** Steht die Liste an ihrer Grenze von 500, die Zahl aller Treffer (#1974) */
       grenze,
-      ...(await umsatzZuordnung(detail, account ?? { purpose: "geschaeft" }, company.rechtsform)),
+      ...(await umsatzZuordnung(detail, account ?? { purpose: "geschaeft" }, company)),
       /** Steuerzahlung: Steuerarten der Rechtsform und Teile (Steuer, Zinsen, Zuschläge) */
       steuerarten: steuerartenFor(company.rechtsform).map((value) => ({ value, label: STEUERARTEN[value] })),
       steuerPosten: STEUER_POSTEN_KEYS.map((value) => ({ value, label: STEUER_POSTEN[value] })),
       ...(({ kleinunternehmer, kontenrahmen }) => ({ kleinunternehmer, kontenrahmen }))(company),
       /** Darlehen mit Bestand und die Teile einer Rate */
-      loans: (await listLoans()).map((l) => ({
+      loans: loans.map((l) => ({
         value: l.id,
-        label: `${l.name} · Bestand ${formatEuro(l.balance)}`,
+        name: l.name,
+        bestand: `Bestand ${formatEuro(l.balance)}`,
         defaultKost1Id: l.defaultKost1Id,
         defaultKost2Id: l.defaultKost2Id,
+        konten: loanKonten.get(l.id)!,
       })),
       loanParts: DARLEHEN_TEIL_KEYS.map((value) => ({ value, label: DARLEHEN_TEILE[value] })),
       /** Überzahlungen von Kunden mit offenem Rest, für die Rückzahlung (#2333) */
@@ -159,7 +164,7 @@ export const getBankTransaction = createServerFn({ method: "GET" })
     const { shown, allAccounts } = kontowahl(accounts, data.konto, found?.transaction.bankAccountId);
     const detail = found && shown.some((a) => a.id === found.transaction.bankAccountId) ? found : null;
     const account = allAccounts ? accounts.find((a) => a.id === detail?.transaction.bankAccountId) : shown[0];
-    return umsatzZuordnung(detail, account ?? { purpose: "geschaeft" }, company.rechtsform);
+    return umsatzZuordnung(detail, account ?? { purpose: "geschaeft" }, company);
   });
 
 export const addBankAccount = createServerFn({ method: "POST" })

@@ -325,7 +325,7 @@ describe.skipIf(!testDatabaseUrl)("Webhooks: Ereignisse aus den Aktionen (Postgr
     ]);
   }, 30_000);
 
-  it("meldet Festschreiben einer Auftragsbestätigung, Festschreiben, Korrektur und Storno eines Lieferscheins", async () => {
+  it("meldet Festschreiben und Storno einer Auftragsbestätigung, Festschreiben, Korrektur und Storno eines Lieferscheins", async () => {
     const { id: contactId } = await kunde();
     const eingabe = rechnungen.orderConfirmationInputSchema.parse({
       contactId,
@@ -342,11 +342,13 @@ describe.skipIf(!testDatabaseUrl)("Webhooks: Ereignisse aus den Aktionen (Postgr
     await rechnungen.cancelDeliveryNote(actor, korrektur, "2026-10-04");
     // Scheitert die Aktion, bleibt auch das Ereignis aus
     await expect(rechnungen.cancelDeliveryNote(actor, korrektur, "2026-10-04")).rejects.toThrow("schon storniert");
+    await rechnungen.cancelOrderConfirmation(actor, { id: confirmation.id }, "2026-10-05");
     expect((await gemeldet()).filter(([type]) => !type.startsWith("kontakt."))).toEqual([
       ["auftragsbestaetigung.festgeschrieben", confirmation.id],
       ["lieferschein.festgeschrieben", alt],
       ["lieferschein.festgeschrieben", korrektur],
       ["lieferschein.storniert", korrektur],
+      ["auftragsbestaetigung.storniert", confirmation.id],
     ]);
   }, 60_000);
 

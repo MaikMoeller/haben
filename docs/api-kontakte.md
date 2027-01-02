@@ -1,8 +1,8 @@
 ---
 title: "REST-API: Kontakte und Lastschriftmandate"
 description: >-
-  Kontakte über die REST-API pflegen: externe Referenz, Bankverbindungen, Zahlungsziel, Tags und
-  Lastschriftmandate je Kunde.
+  Kontakte per REST-API pflegen, über die externe Referenz finden und Zahlungen je Kunde lesen.
+  Bankverbindungen, Zahlungsziel, Tags und Lastschriftmandate.
 ---
 
 # Kontakte und Mandate
@@ -31,6 +31,22 @@ Auch ein Kontakt kann eine externe Referenz tragen, damit ein Dienst, etwa eine 
 - **Kontakt finden:** `GET /kontakte?externalSource=abo&externalId=K-4711`; einen archivierten nur mit `archived=true`.
 - **Ändern:** Anders als bei Rechnungen lässt sich die Referenz ändern: `PATCH /kontakte/{id}` mit beiden Feldern setzt oder ersetzt sie, beide `null` entfernen sie, ohne die Felder bleibt sie. Trägt ein anderer Kontakt sie schon, kommt `409` mit dessen `existingId`; ohne `existingId` hat sich der Kontakt [während des Aufrufs mehrmals geändert](api-beispiele.md#beispiele).
 - Die Referenz gehört zum Kontakt, nicht zu einer Version; jede [Version](kontakte-felder.md#versionen) hält fest, welche Referenz damals galt. Die Webhooks `kontakt.angelegt` und `kontakt.geaendert` nennen wie alle Ereignisse nur den Kontakt; die Referenz liest der Empfänger mit `GET /kontakte/{id}`. Beim [Umzug in eine neue Instanz](einrichtung-echtbetrieb.md) geht sie mit.
+
+## Zahlungen je Kontakt
+
+Ein Backoffice findet den Kunden über die [externe Referenz](#externe-referenz-am-kontakt) mit `kontakte:lesen`. Mit seiner `id` aus Haben fragt es Rechnungen, Zahlungen und [offene Posten](api-uebersicht.md) getrennt ab.
+
+| Abfrage | Recht |
+| --- | --- |
+| `GET /rechnungen?contactId={id}` | `rechnungen:lesen` |
+| `GET /kontakte/{id}/zahlungen` | `rechnungen:lesen` |
+| `GET /offene-posten?contactId={id}` | `uebersicht:lesen` |
+
+Die [Liste](api-grundlagen.md) der Zahlungen enthält die Felder von [`payments`](api-abschlaege.md#zahlungen-einer-rechnung) und dazu `invoiceId`, die ID der Rechnung, der die Zahlung ursprünglich zugeordnet wurde. Die älteste Zahlung kommt zuerst. Ohne Treffer bleibt die Liste leer, auch bei unbekannter Kontakt-ID.
+
+- Beim Rechnungsaustausch erscheint die Zahlung nur einmal, auch wenn sie an Original und Ersatz steht.
+- Eine Verrechnung hat zwei Zeilen mit entgegengesetzten Vorzeichen, eine für die Rechnung und eine für die Korrektur.
+- `bank` und `kasse` enthalten auch Aufhebungen (`reverses`). Eine aufgehobene Bankzuordnung bedeutet für sich allein keine Rückzahlung.
 
 ## Bankverbindungen am Kontakt
 

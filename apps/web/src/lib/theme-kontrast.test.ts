@@ -282,7 +282,7 @@ describe("Farbkontraste der Themes (WCAG 1.4.3)", () => {
           const regel = block(selektor);
           expect(regel.outline, selektor).toBe("1px solid var(--accent)");
           expect(regel["outline-offset"], selektor).toBe("-1px");
-          expect(regel.background, selektor).toBe("var(--accent-surface-subtle)");
+          expect(regel.background, selektor).toBe("var(--surface-selected, var(--accent-surface-subtle))");
           expect(regel["box-shadow"], selektor).toBeUndefined();
         }
         expect(kontrast(t["--accent"]!, t["--accent-surface-subtle"]!)).toBeGreaterThanOrEqual(3);

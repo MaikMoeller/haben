@@ -13,6 +13,7 @@ export interface OptionItem {
   meta?: ReactNode;
   /** Was das geschlossene Feld zeigt, wenn der Eintrag gewählt ist; ohne es der Name */
   closedLabel?: string;
+  closedEnd?: string | undefined;
   /** Satz unter der Bezeichnung, vorgelesen als Beschreibung (aria-describedby), nicht als Name */
   description?: ReactNode;
   selected?: boolean;

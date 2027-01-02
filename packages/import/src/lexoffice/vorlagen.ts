@@ -51,7 +51,7 @@ export type LexRecurringMapped =
       ok: true;
       template: LexRecurringMappedTemplate;
       contactLexofficeId: string | null;
-      /** null: in Lexware Office keins oder eins, das Haben nicht kennt; dann gilt das der Firma */
+      /** null: in Lexware Office keins oder eins, das Haben nicht kennt; dann gilt das des Kunden, sonst das der Firma */
       paymentTermDays: number | null;
       hints: string[];
     }
@@ -269,7 +269,7 @@ export function mapLexRecurring(raw: LexRecurringTemplate, { units, smallBusines
   hints.push(...settingHints(raw, settings, schedule.nextDate, endDate));
   const term = raw.paymentConditions?.paymentTermDuration ?? null;
   const termFits = term !== null && Number.isInteger(term) && term >= 0 && term <= PAYMENT_TERM_MAX;
-  if (term !== null && !termFits) hints.push(`Zahlungsziel ${decimal(term)} Tage kennt Haben nicht; es gilt das der Firma.`);
+  if (term !== null && !termFits) hints.push(`Zahlungsziel ${decimal(term)} Tage kennt Haben nicht; es gilt das des Kunden, sonst das der Firma.`);
   return {
     ok: true,
     contactLexofficeId: text(raw.address?.contactId) || null,

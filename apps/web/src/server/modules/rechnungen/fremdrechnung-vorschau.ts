@@ -9,7 +9,8 @@ import { reductionProblem } from "./correction-checks.ts";
 import { type Aufhebung, aufhebungsBuchungen } from "./fremdkorrektur-aufhebung.ts";
 import { bereiteKorrekturVor, foreignCorrectionSchema, leseKorrektur } from "./fremdkorrektur-uebernommen.ts";
 import { bereiteKorrekturVorStartVor, korrekturVorStartSchema, leseKorrekturVorStart, type StartInHaben } from "./fremdkorrektur-vor-start.ts";
-import { bereiteRechnungVor, eRechnungZurUebernahme, foreignInvoiceSchema, rechnungsAngaben, rechnungsUmsatzgrenze } from "./fremdrechnung.ts";
+import { bereiteRechnungVor, eRechnungZurUebernahme, rechnungsUmsatzgrenze } from "./fremdrechnung.ts";
+import { foreignInvoiceSchema, rechnungsAngaben } from "./fremdrechnung-eingabe.ts";
 import { bereiteStornoVor, foreignCancellationSchema, leseStorno } from "./fremdstorno.ts";
 import { InvoiceError } from "./invoice-error.ts";
 import { rechnungsBuchungen } from "./invoice-replacement-posting.ts";
@@ -81,7 +82,7 @@ async function vorbereitung(art: UebernahmeArt, raw: unknown, file: Datei, deps:
   if (art === "rechnung") {
     const parsed = foreignInvoiceSchema.parse(raw);
     const xml = await eRechnungZurUebernahme(parsed, file);
-    const angaben = rechnungsAngaben(parsed, file.bytes);
+    const angaben = rechnungsAngaben(parsed, file.bytes, xml);
     return async (tx) => {
       const grenze = merkeUmsatzgrenze(rechnungsUmsatzgrenze(tx, angaben, deps.umsatzStand));
       const vorbereitet = await bereiteRechnungVor(tx, angaben, { xml, umsatzgrenze: grenze.pruefe, sperren: false });

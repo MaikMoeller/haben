@@ -102,7 +102,7 @@ describe("BWA als PDF", () => {
     expect(data.kopf.find((k) => k.label === "Firma")?.wert).toBe("Nordlicht Software GmbH");
   });
 
-  it("mit dem Plan: Richtung mit sichtbarer Bewertung und „Noch offen im Jahr“, nicht geplante Zeilen mit „–“", async () => {
+  it("mit dem Plan: Richtung nur mit Wort und „Noch offen im Jahr“, nicht geplante Zeilen mit „–“", async () => {
     const [umsatz, bestand] = beispiel.zeilen;
     const mitPlan: BwaExport = {
       ...beispiel,
@@ -118,37 +118,26 @@ describe("BWA als PDF", () => {
       ...["Kumuliert Jan–Mär 2026", "Plan kumuliert Jan–Mär 2026", "Noch offen im Jahr"],
     ]);
     expect(data.zeilen.map((z) => z.zellen)).toEqual([
-      [
-        "Umsatzerlöse",
-        "12.000,00",
-        "100,0\u00a0%",
-        "10.000,00",
-        "2.000,00",
-        "+20,0\u00a0%",
-        "Über Plan\nErgebnis besser",
-        "30.000,00",
-        "25.000,00",
-        "90.000,00",
-      ],
+      ["Umsatzerlöse", "12.000,00", "100,0\u00a0%", "10.000,00", "2.000,00", "+20,0\u00a0%", "Über Plan", "30.000,00", "25.000,00", "90.000,00"],
       ["Bestandsveränderungen", "50,00", "0,0\u00a0%", "–", "–", "–", "–", "0,00", "–", "–"],
     ]);
     expect(data.hinweise[0]).toBe("Hinweis zum Plan");
+    expect(data.erklaerung[0]).toContain("Über Plan ist bei Erlösen");
     const pdf = await buildBwaPdf(mitPlan);
     expect(pdf.length).toBeGreaterThan(1_000);
     const worte = worteErsteSeite(pdf);
     const label = worte.find((wort) => wort.text === "Umsatzerlöse");
     const zahl = worte.find((wort) => wort.text === "12.000,00");
     const ueber = worte.find((wort) => wort.text === "Über");
-    const besser = worte.find((wort) => wort.text === "besser");
     expect(label).toBeDefined();
     expect(zahl).toBeDefined();
     expect(ueber).toBeDefined();
-    expect(besser).toBeDefined();
+    // Kein Bewertungstext mehr in der Richtungszelle, weder „besser“ noch „schlechter“.
+    expect(worte.find((wort) => wort.text === "besser")).toBeUndefined();
+    expect(worte.find((wort) => wort.text === "schlechter")).toBeUndefined();
     // 0,75 pt decken nur Rundung und Schriftmetrik ab; der bisherige Versatz beträgt etwa 9,6 pt.
     expect(Math.abs(label!.yMin - ueber!.yMin), "Richtungswort und Label auf der ersten Textzeile").toBeLessThanOrEqual(0.75);
     expect(Math.abs(zahl!.yMin - ueber!.yMin), "Richtungswort und Zahl auf der ersten Textzeile").toBeLessThanOrEqual(0.75);
-    expect(besser!.yMin, "Bewertung unter der ersten Textzeile").toBeGreaterThan(label!.yMin + 0.75);
-    expect(besser!.yMin).toBeGreaterThan(ueber!.yMin);
   });
 
   // Absichtlich entgegen der exportierten Zeilen: raum vor umsatzerloese.

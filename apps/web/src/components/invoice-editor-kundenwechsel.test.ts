@@ -1,7 +1,10 @@
+import { initial, kontext, kunde, stufe } from "./test-invoice-editor-daten.ts";
+import { lineWithArticle } from "../lib/artikel-position.ts";
+import { emptyLine } from "../lib/editor-lines.ts";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 /*
- * Kundenwechsel im Rechnungseditor mit Umsatzsteuer-Vorgabe (#2512). Ohne DOM spielt eine kleine Hook-Laufzeit React nach: Updates eines Hooks werden
+ * Steuerwahl und Kundenwechsel im Rechnungseditor (#4588, #2512). Ohne DOM spielt eine kleine Hook-Laufzeit React nach: Updates eines Hooks werden
  * wie in React der Reihe nach angewandt, eine Funktion auf den Stand davor, ein Wert ersetzt ihn.
  */
 
@@ -51,96 +54,6 @@ vi.mock("@tanstack/react-router", () => ({ useRouter: () => ({ invalidate: async
 
 const { useInvoiceEditorState } = await import("./use-invoice-editor-state.ts");
 const { useInvoiceEditorFigures } = await import("./use-invoice-editor-figures.ts");
-
-const artikel = {
-  id: "a1",
-  number: "A-1",
-  description: "Schulung",
-  detail: "Ein Tag vor Ort",
-  descriptionEn: "Training",
-  detailEn: "One day on site",
-  unitPrice: 90_000,
-  unit: "Tag",
-  taxRate: 1900,
-  requiredFields: [],
-};
-const kunde = (id: string, mehr: object) => ({
-  id,
-  name: `Kunde ${id}`,
-  ort: "Tübingen",
-  kundennummer: null,
-  ustId: "",
-  isCustomer: true,
-  land: "DE",
-  leitwegId: "",
-  defaultFormat: null,
-  skonto: null,
-  language: "de",
-  lastUsed: null,
-  ...mehr,
-});
-
-const stufe = (days: number, percent: number) => ({ days, percent });
-const person = (id: string, contactId: string, isDefault = false) => ({ id, contactId, name: `Person ${id}`, anrede: "", deactivated: false, isDefault });
-
-const kontext = {
-  contacts: [
-    kunde("london", { language: "en", land: "GB" }),
-    kunde("bau", { taxTreatment: "bauleistung_13b", taxExemption: null }),
-    kunde("lang", { paymentTermDays: 60, skonto: [stufe(14, 300), stufe(45, 100)] }),
-    kunde("kurz", { paymentTermDays: 7 }),
-    kunde("skonto", { skonto: [stufe(20, 200)] }),
-    kunde("rahmen", { buyerOrderReference: "B-RAHMEN", contractReference: "RV-B" }),
-    kunde("wien", { land: "AT", plz: "1010" }),
-    kunde("lyon", { land: "FR", plz: "69002" }),
-  ],
-  company: {},
-  sellerIssues: [],
-  letterIssues: [],
-  numberCounters: {},
-  numberFormat: "RE-{JJJJ}-{NNN}",
-  numberRunning: false,
-  numberMonthly: false,
-  numberPerCustomer: false,
-  bundesland: "BW",
-  kleinunternehmer: false,
-  articles: [artikel],
-  textBlocks: [],
-  units: [],
-  abschlaege: [],
-  quotes: [],
-  tageskurs: false,
-  companySkonto: [stufe(10, 200)],
-  companyPaymentTermDays: 14,
-  planTemplates: [],
-  mandates: [],
-  contactPersons: [person("einkauf", "lang"), person("buchhaltung", "lang", true), person("a", "kurz"), person("b", "kurz"), person("allein", "skonto")],
-  bankverbindungen: [],
-  standardIban: "",
-};
-
-const initial = {
-  contactId: null,
-  issueDate: "2026-12-18",
-  serviceFrom: null,
-  serviceTo: null,
-  paymentTermDays: 14,
-  skonto: [],
-  format: "zugferd",
-  intro: "",
-  note: "",
-  propertyRetention: false,
-  groupedNumbering: false,
-  attachmentsInEInvoice: false,
-  deliveryAddress: null,
-  taxTreatment: "regulaer",
-  exemptionReason: "",
-  priceMode: "netto",
-  language: "de",
-  variant: null,
-  deducts: [],
-  lines: [{ itemNumber: "A-1", description: "Schulung", detail: "Ein Tag vor Ort", quantity: 1000, unit: "Tag", unitPrice: 90_000, taxRate: 1900 }],
-};
 
 /** Die Hooks laufen hier in der nachgespielten Laufzeit, nicht in React; ohne „use“ im Namen gilt die Hook-Regel nicht für sie */
 const editorZustand = useInvoiceEditorState;
@@ -195,6 +108,88 @@ describe("Rechnungseditor: Kundenwechsel im neuen Entwurf (#2512)", () => {
   });
 });
 
+/** Neuer Entwurf; jeder Schritt rendert neu und wendet alle Updates an */
+function editorSchritte(mehr: Parameters<typeof render>[0] = {}) {
+  laufzeit.slots.length = 0;
+  return (tun: (editor: ReturnType<typeof render>) => void = () => {}) => {
+    tun(render(mehr));
+    laufzeit.anwenden();
+    return render(mehr);
+  };
+}
+
+describe.each(["rechnung", "angebot"])("%s: manuelle Steuerwahl (#4588)", (kind) => {
+  it("stellt 19 % und 7 % samt Gesamtbetrag nach Reverse Charge wieder her", () => {
+    const lines = [
+      { ...initial.lines[0], description: "Beratung", unitPrice: 100_000, taxRate: 1900 },
+      { ...initial.lines[0], description: "Fachbuch", unitPrice: 10_000, taxRate: 700 },
+    ];
+    const schritt = editorSchritte({ kind, initial: { lines } });
+    expect(schritt().previewGross).toBe(129_700);
+    const ohne = schritt((e) => e.chooseTreatment("reverse_charge"));
+    expect(ohne.parsed.map((line) => line.taxRate)).toEqual([0, 0]);
+    for (const line of ohne.parsed) expect(line).not.toHaveProperty("regularTaxRate");
+    expect(ohne.previewGross).toBe(110_000);
+    const wieder = schritt((e) => e.chooseTreatment("regulaer"));
+    expect(wieder.parsed.map((line) => line.taxRate)).toEqual([1900, 700]);
+    expect(wieder.previewGross).toBe(129_700);
+  });
+
+  it("behält den Nullsteuersatz und 7 % auch über mehrere Wechsel und verschobene Positionen", () => {
+    const lines = [0, 700].map((taxRate) => ({ ...initial.lines[0], taxRate }));
+    const schritt = editorSchritte({ kind, initial: { lines } });
+    schritt((e) => e.chooseTreatment("reverse_charge"));
+    schritt((e) => e.setLines(([erste, zweite]) => [zweite!, erste!, emptyLine("Std.", 0)]));
+    const frei = schritt((e) => e.chooseTreatment("steuerfrei"));
+    expect(frei.parsed.map((line) => line.taxRate)).toEqual([0, 0, 0]);
+    const wieder = schritt((e) => e.chooseTreatment("regulaer"));
+    expect(wieder.parsed.map((line) => line.taxRate)).toEqual([700, 0, 1900]);
+  });
+
+  it("beginnt nach dem Öffnen eines Entwurfs ohne Steuerausweis bei 19 %", () => {
+    const lines = [{ ...initial.lines[0], taxRate: 0 }];
+    const schritt = editorSchritte({ kind, id: "e1", initial: { taxTreatment: "reverse_charge", lines } });
+    expect(schritt((e) => e.chooseTreatment("regulaer")).parsed[0]?.taxRate).toBe(1900);
+  });
+
+  function artikelEinsetzen(taxRate: number) {
+    const artikel = { ...kontext.articles[0]!, taxRate, priceIncludesTax: false, arbeitskosten: false, arbeitsanteil: null };
+    return (e: ReturnType<typeof render>) => e.setLines((prev) => prev.map((line) => lineWithArticle(line, artikel, "", "de", null, e.fixedRate)));
+  }
+
+  it("holt nach zwei Kundenwechseln keinen veralteten Artikelsatz zurück", () => {
+    const schritt = editorSchritte({ kind });
+    schritt((e) => e.chooseContact("bau"));
+    schritt(artikelEinsetzen(700));
+    expect(schritt((e) => e.chooseContact("kurz")).parsed[0]?.taxRate).toBe(1900);
+    schritt(artikelEinsetzen(1900));
+    schritt((e) => e.chooseContact("bau"));
+    expect(schritt((e) => e.chooseTreatment("regulaer")).parsed[0]?.taxRate).toBe(1900);
+  });
+
+  it("nach einer Kundenvorgabe bringt nur der manuelle Wechsel den früheren Satz zurück", () => {
+    const schritt = editorSchritte({ kind });
+    schritt(artikelEinsetzen(700));
+    expect(schritt((e) => e.chooseContact("bau")).parsed[0]?.taxRate).toBe(0);
+    expect(schritt((e) => e.chooseTreatment("regulaer")).parsed[0]?.taxRate).toBe(700);
+  });
+
+  it("nimmt nach dem Austausch der Position den Satz des neuen Artikels", () => {
+    const schritt = editorSchritte({ kind });
+    schritt((e) => e.chooseTreatment("reverse_charge"));
+    const ersetzt = schritt(artikelEinsetzen(700));
+    expect(ersetzt.parsed[0]?.taxRate).toBe(0);
+    expect(schritt((e) => e.chooseTreatment("regulaer")).parsed[0]?.taxRate).toBe(700);
+  });
+});
+
+it("eine Kaution bleibt auch beim Wechsel der Steuer ohne Umsatzsteuer", () => {
+  const lines = [{ ...initial.lines[0], taxRate: 0, kaution: true }];
+  const schritt = editorSchritte({ initial: { lines } });
+  schritt((e) => e.chooseTreatment("reverse_charge"));
+  expect(schritt((e) => e.chooseTreatment("regulaer")).parsed[0]).toMatchObject({ kaution: true, taxRate: 0 });
+});
+
 describe("Rechnungseditor: Privatkunde im EU-Ausland (#3656)", () => {
   const digital = {
     exemption: null,
@@ -203,18 +198,8 @@ describe("Rechnungseditor: Privatkunde im EU-Ausland (#3656)", () => {
     assetDisposal: false,
     euConsumer: { isPrivateCustomer: true, supplyKind: "electronic_or_distance" },
   };
-  /** Neuer Entwurf; jeder Schritt rendert neu und wendet alle Updates an */
-  function entwurf(mehr: Parameters<typeof render>[0] = {}) {
-    laufzeit.slots.length = 0;
-    return (tun: (editor: ReturnType<typeof render>) => void = () => {}) => {
-      tun(render(mehr));
-      laufzeit.anwenden();
-      return render(mehr);
-    };
-  }
-
   it("fragt nach der Wahl eines Kunden in Österreich und klappt die Steuer dafür auf", () => {
-    const schritt = entwurf();
+    const schritt = editorSchritte();
     expect(schritt().euKunde).toBeNull();
     expect(schritt().abschnitt("steuer").offen).toBe(false);
     const editor = schritt((e) => e.chooseContact("wien"));
@@ -223,12 +208,12 @@ describe("Rechnungseditor: Privatkunde im EU-Ausland (#3656)", () => {
   });
 
   it("öffnet die Steuer eines gespeicherten Entwurfs nur, solange die Antwort fehlt", () => {
-    expect(entwurf({ id: "r1", initial: { contactId: "wien" } })().abschnitt("steuer").offen).toBe(true);
-    expect(entwurf({ id: "r1", initial: { contactId: "wien", taxDetails: digital } })().abschnitt("steuer").offen).toBe(false);
+    expect(editorSchritte({ id: "r1", initial: { contactId: "wien" } })().abschnitt("steuer").offen).toBe(true);
+    expect(editorSchritte({ id: "r1", initial: { contactId: "wien", taxDetails: digital } })().abschnitt("steuer").offen).toBe(false);
   });
 
   it("verwirft die Antwort beim Kundenwechsel und behält eine selbst gewählte Umsatzsteuer", () => {
-    const schritt = entwurf();
+    const schritt = editorSchritte();
     schritt((e) => e.chooseContact("wien"));
     schritt((e) => e.chooseTreatment("steuerfrei"));
     expect(schritt((e) => e.chooseTaxDetails(digital as never)).euKunde?.offen).toBe(false);
@@ -239,15 +224,15 @@ describe("Rechnungseditor: Privatkunde im EU-Ausland (#3656)", () => {
   });
 
   it("hält mit der Antwort allein die Umsatzsteuer nicht fest", () => {
-    const schritt = entwurf();
+    const schritt = editorSchritte();
     schritt((e) => e.chooseContact("wien"));
     schritt((e) => e.chooseTaxDetails(digital as never));
     expect(schritt((e) => e.chooseContact("bau")).taxTreatment).toBe("bauleistung_13b");
   });
 
   it("fragt im Angebot und bei Kleinunternehmern nicht", () => {
-    expect(entwurf({ kind: "angebot", initial: { contactId: "wien" } })().euKunde).toBeNull();
-    expect(entwurf({ kleinunternehmer: true, initial: { contactId: "wien", taxTreatment: "kleinunternehmer" } })().euKunde).toBeNull();
+    expect(editorSchritte({ kind: "angebot", initial: { contactId: "wien" } })().euKunde).toBeNull();
+    expect(editorSchritte({ kleinunternehmer: true, initial: { contactId: "wien", taxTreatment: "kleinunternehmer" } })().euKunde).toBeNull();
   });
 });
 

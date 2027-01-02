@@ -1,10 +1,12 @@
-import { ASSET_KINDS, ASSET_METHODS, type AssetKind, type AssetMethod, nurEineKategorie, usesUsefulLife, elektroAvailable } from "@haben/core";
+import { ASSET_KINDS, ASSET_METHODS, assetAccount, type AssetKind, type AssetMethod, nurEineKategorie, usesUsefulLife, elektroAvailable } from "@haben/core";
 import { Link } from "@tanstack/react-router";
 import { useId } from "react";
 import { Field } from "../../../components/Field.tsx";
 import { RemoveButton } from "../../../components/LineHeader.tsx";
 import { Nutzungsdauer } from "../../../components/Nutzungsdauer.tsx";
 import { Select } from "../../../components/Select.tsx";
+import { mitNummer } from "../../../lib/konto-nummer.ts";
+import { useKonten } from "../../../lib/use-konten.ts";
 import {
   type AnlageAngabe,
   anlageAendern,
@@ -159,6 +161,7 @@ function NeueAnlage({
   platzhalter: string;
   aendern: (patch: Partial<Omit<AnlageAngabe, "key">>) => void;
 }) {
+  const konten = useKonten();
   return (
     <>
       <Field label="Bezeichnung der Anlage" style={{ gridColumn: "1 / -1" }}>
@@ -178,7 +181,7 @@ function NeueAnlage({
           <select {...control} value={anlage.kind} onChange={(e) => aendern({ kind: e.target.value as AssetKind })}>
             {Object.entries(ASSET_KINDS).map(([value, k]) => (
               <option key={value} value={value}>
-                {k.label}
+                {mitNummer(k.label, konten && assetAccount(value as AssetKind, anlage.method, konten.kontenrahmen))}
               </option>
             ))}
           </select>

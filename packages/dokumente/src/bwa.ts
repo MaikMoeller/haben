@@ -13,7 +13,6 @@ import {
   formatDecimal,
   mitPlanvergleich,
   type BwaExport,
-  type BwaExportZeile,
   type BwaNachweisPosten,
 } from "@haben/core";
 import { formatDate } from "./format.ts";
@@ -28,12 +27,6 @@ import { renderBlattPdf } from "./pdf.ts";
 const betrag = (cents: number) => formatDecimal(cents);
 /** „–“ in Zeilen, die niemand plant */
 const vergleichsbetrag = (cents: number | null | undefined) => (cents == null ? "–" : betrag(cents));
-/** Wie auf der Seite steht die Wirkung auf das Ergebnis in einer zweiten Zeile, nicht nur in einer Farbe */
-const richtungText = (z: BwaExportZeile) => {
-  const richtung = z.plan?.richtung;
-  if (!richtung) return "–";
-  return `${richtung.text}${richtung.bewertung === null ? "" : `\nErgebnis ${richtung.bewertung}`}`;
-};
 
 const nachweisZeile = (p: BwaNachweisPosten, davon = false) => [
   p.konto ?? "",
@@ -80,7 +73,7 @@ export function bwaPdfData(e: BwaExport) {
         betrag(z.betrag),
         bwaAnteilText(z.anteil),
         ...(s.vergleich ? [vergleichsbetrag(z.vergleich), vergleichsbetrag(z.abweichung?.betrag), bwaAbweichungText(z.abweichung?.prozent ?? null)] : []),
-        ...(s.richtung ? [richtungText(z)] : []),
+        ...(s.richtung ? [z.plan?.richtung?.text ?? "–"] : []),
         betrag(z.kumuliert),
         ...(s.vergleichKumuliert ? [vergleichsbetrag(z.vergleichKumuliert)] : []),
         ...(s.offen ? [vergleichsbetrag(z.plan?.offen)] : []),

@@ -11,6 +11,7 @@ import {
   kalenderjahr,
 } from "@haben/core";
 import { lexDate, lexToBasisPoints, lexToCents } from "../lexoffice/map.ts";
+import { readPaymentTerm } from "./kontaktfelder.ts";
 import { sevNumber } from "./map.ts";
 import type { SevDocumentPos, SevInvoice } from "./types.ts";
 
@@ -41,7 +42,6 @@ export interface SevRecurringTemplate {
   name: string;
   intro: string;
   note: string;
-  paymentTermDays: number;
   taxTreatment: TaxTreatment;
   priceMode: "netto" | "brutto";
   lines: SevRecurringLine[];
@@ -58,6 +58,8 @@ export type SevRecurringMapped =
       ok: true;
       template: SevRecurringTemplate;
       contactSevdeskId: string | null;
+      /** null: in sevDesk keins oder eins, das Haben nicht kennt; dann gilt das des Kunden, sonst das der Firma */
+      paymentTermDays: number | null;
       /** Status der Vorlage in sevDesk: 50, 100, 1000 */
       sevStatus: string;
       billing: SevBilling;
@@ -284,12 +286,15 @@ export function mapSevRecurringInvoice(raw: SevInvoice, positions: SevDocumentPo
 
   if (raw.sepaMandateReference) hints.push("In sevDesk mit SEPA-Mandat; Zahlungsart ist Überweisung. Bitte prüfen.");
 
+  // Laut OpenAPI darf timeToPay leer sein (Model_Invoice, nullable)
+  const term = readPaymentTerm(raw.timeToPay);
+  if (term.rejected !== null) hints.push(`Zahlungsziel ${term.rejected} Tage kennt Haben nicht; es gilt das des Kunden, sonst das der Firma.`);
+
   const name = sevPlainText(raw.header) || "Wiederkehrende Rechnung aus sevDesk";
   const template: SevRecurringTemplate = {
     name: clip(name, 200, hints, "Bezeichnung"),
     intro: clip(sevPlainText(raw.headText), 2000, hints, "Einleitung"),
     note: clip(sevPlainText(raw.footText), 2000, hints, "Hinweis"),
-    paymentTermDays: Math.min(120, Math.max(0, Math.round(sevNumber(raw.timeToPay)))),
     taxTreatment: tax.treatment,
     priceMode,
     lines,
@@ -304,6 +309,7 @@ export function mapSevRecurringInvoice(raw: SevInvoice, positions: SevDocumentPo
     ok: true,
     template,
     contactSevdeskId: raw.contact?.id == null ? null : String(raw.contact.id),
+    paymentTermDays: term.days,
     sevStatus: String(raw.status ?? ""),
     billing,
     billingEvidence: evidence,

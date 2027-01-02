@@ -3,17 +3,23 @@ import {
   belegartWorte,
   fixedRate,
   formatDecimal,
+  formatEuro,
   kleinunternehmerRegelnGelten,
   type OutgoingTaxDetails,
   parseEuro,
   TAX_TREATMENTS,
   type TaxTreatment,
+  revenueAccount,
+  rundungsProblem,
 } from "@haben/core";
 import { EuKundeFields } from "./EuKundeFields.tsx";
 import { Field } from "./Field.tsx";
 import { ForeignTaxFields } from "./ForeignTaxFields.tsx";
+import { BehandlungsOptionen } from "./KontoNummerFelder.tsx";
 import { AssetDisposalField, EMPTY_DETAILS } from "./OutgoingTaxFields.tsx";
 import { treatmentHint } from "./treatment-hint.ts";
+import { mitNummer } from "../lib/konto-nummer.ts";
+import { useKonten } from "../lib/use-konten.ts";
 
 /**
  * Steuer der übernommenen Fremdrechnung (#660): Behandlung, Leistungsort im Ausland (#1392), Verkauf aus dem Anlagevermögen
@@ -85,6 +91,7 @@ export function TaxSection({
   euKunde,
   rows,
   onRows,
+  rounding = 0,
 }: {
   /** Wie der Beleg in den Hinweisen heißt */
   art?: Belegart;
@@ -103,6 +110,8 @@ export function TaxSection({
   onExemptionReason: (reason: string) => void;
   rows: TaxRow[];
   onRows: (rows: TaxRow[]) => void;
+  /** Rundungsbetrag der E-Rechnung (BT-114); ihn trägt niemand ein, Haben liest ihn aus der Datei */
+  rounding?: number;
 }) {
   const { wort, mehrzahl, betrag } = belegartWorte(art);
   return (
@@ -119,11 +128,7 @@ export function TaxSection({
       >
         {(control) => (
           <select {...control} value={treatment} onChange={(e) => onTreatment(e.target.value as TaxTreatment)}>
-            {offeredTreatments(kleinunternehmer, kleinunternehmerAmLeistungstag, treatment).map((key) => (
-              <option key={key} value={key}>
-                {TAX_TREATMENTS[key].kurz}
-              </option>
-            ))}
+            <BehandlungsOptionen keys={offeredTreatments(kleinunternehmer, kleinunternehmerAmLeistungstag, treatment)} assetDisposal={assetDisposal} />
           </select>
         )}
       </Field>
@@ -161,7 +166,7 @@ export function TaxSection({
       <AssetDisposalField values={{ ...EMPTY_DETAILS, assetDisposal }} disabled={false} update={(patch) => onAssetDisposal(patch.assetDisposal ?? false)} />
       {!nurNettoFeld(treatment, rows) ? (
         <>
-          <TaxRowFields rows={rows} onChange={onRows} />
+          <TaxRowFields rows={rows} onChange={onRows} treatment={treatment} assetDisposal={assetDisposal} />
           <div className="actions">
             <button type="button" className="btn btn-sm" onClick={() => onRows([...rows, { rate: "0", net: "", tax: "0,00" }])}>
               Weiteren Steuersatz
@@ -181,11 +186,27 @@ export function TaxSection({
           )}
         </Field>
       )}
+      {rounding !== 0 && !rundungsProblem(rounding) && (
+        <p className="field-hint">
+          Rundungsbetrag laut E-Rechnung (BT-114): {formatEuro(rounding)}. Haben bucht ihn zum Netto, die Steuer bleibt wie auf der {wort}.
+        </p>
+      )}
     </section>
   );
 }
 
-function TaxRowFields({ rows, onChange }: { rows: TaxRow[]; onChange: (rows: TaxRow[]) => void }) {
+function TaxRowFields({
+  rows,
+  onChange,
+  treatment,
+  assetDisposal,
+}: {
+  rows: TaxRow[];
+  onChange: (rows: TaxRow[]) => void;
+  treatment: TaxTreatment;
+  assetDisposal: boolean;
+}) {
+  const konten = useKonten();
   const set = (i: number, patch: Partial<TaxRow>) => onChange(rows.map((r, j) => (j === i ? { ...r, ...patch } : r)));
   return rows.map((row, i) => (
     // Zeilen werden nur angehängt, nie umsortiert: der Index ist ein stabiler Schlüssel
@@ -195,7 +216,7 @@ function TaxRowFields({ rows, onChange }: { rows: TaxRow[]; onChange: (rows: Tax
           <select {...control} value={row.rate} onChange={(e) => set(i, { rate: e.target.value })}>
             {RATES.map((r) => (
               <option key={r.value} value={r.value}>
-                {r.label}
+                {mitNummer(r.label, konten && revenueAccount(konten.kontenrahmen, treatment, Number(r.value), assetDisposal))}
               </option>
             ))}
           </select>

@@ -1,7 +1,8 @@
 import { addDays } from "./holidays.ts";
 import { type LiquiditaetsQuelle, type Raster, zeitraeumeZwischen } from "./liquiditaet.ts";
 import type { Momentaufnahme } from "./liquiditaet-momentaufnahme.ts";
-import type { Cents } from "./money.ts";
+import { formatEuro, type Cents } from "./money.ts";
+import { datumDeutsch } from "./period.ts";
 
 /*
  * Rückblick der Liquiditätsvorschau (#2539): was eine Momentaufnahme vorhersagte, gegen den tatsächlichen Kontostand je
@@ -161,4 +162,72 @@ function gruende(aufnahme: Momentaufnahme, start: Cents, bewegungen: readonly Be
     .toSorted((a, b) => Math.abs(b.abweichung) - Math.abs(a.abweichung));
   const abweichungStart = start - aufnahme.start;
   return { bis, start: abweichungStart, zeilen, abweichung: abweichungStart + summe(zeilen.map((z) => z.abweichung)) };
+}
+
+/** Abweichung mit Vorzeichen, auch dem Plus; wie auf der Seite */
+export const mitVorzeichen = (cent: Cents): string => (cent > 0 ? `+${formatEuro(cent)}` : formatEuro(cent));
+
+/** „wie vorhergesagt“, „niedriger“ bzw. „höher als vorhergesagt“ */
+export const abweichungText = (cent: Cents): string => (cent === 0 ? "wie vorhergesagt" : `${cent < 0 ? "niedriger" : "höher"} als vorhergesagt`);
+
+/** Leerer Zustand des Rückblicks, wie die Seite ihn zeigt; auch der Export ohne Aufnahme nennt ihn */
+export const RUECKBLICK_LEER = {
+  titel: "Noch nichts zu vergleichen",
+  absaetze: [
+    "Haben hält einmal je Woche fest, was die Vorschau für die nächsten 13 Wochen erwartet. Ab der ersten Aufnahme steht hier, wie weit der tatsächliche Kontostand davon abwich.",
+    "Die Aufnahme entsteht von selbst, sobald Haben einen Kontostand kennt. Ohne den Zeitplaner des Servers gibt es keine und damit keinen Rückblick.",
+  ],
+} as const;
+
+/** Hinweis, wenn die Adresse eine Aufnahme nennt, die es nicht (mehr) gibt; Seite und Export */
+export function aufnahmeNichtGefundenText(angefragt: string, vorhanden: string): string {
+  return `Eine Aufnahme vom ${datumDeutsch(angefragt)} gibt es nicht; hier steht die vom ${datumDeutsch(vorhanden)}.`;
+}
+
+/** Die drei Kennzahlen vom letzten bekannten Tag; null, solange noch kein Tag bekannt ist */
+export function rueckblickKennzahlen(r: Rueckblick): { label: string; wert: Cents; detail: string }[] | null {
+  const letzter = r.tage.at(-1);
+  if (!letzter) return null;
+  const abweichung = letzter.tatsaechlich - letzter.erwartet;
+  return [
+    { label: "Vorhergesagt", wert: letzter.erwartet, detail: `für den ${datumDeutsch(letzter.datum)}` },
+    { label: "Tatsächlich", wert: letzter.tatsaechlich, detail: `am ${datumDeutsch(letzter.datum)}` },
+    { label: "Abweichung", wert: abweichung, detail: `Kontostand ${abweichungText(abweichung)}` },
+  ];
+}
+
+/** Der Satz über der Gruppen-Tabelle: die größte Abweichung oder was sonst abwich */
+export function rueckblickGruendeText(g: NonNullable<Rueckblick["gruende"]>): string {
+  const groesste = g.zeilen.find((z) => z.abweichung !== 0);
+  return groesste
+    ? `Größte Abweichung: ${RUECKBLICK_GRUPPEN[groesste.gruppe]}. Der Kontostand liegt dadurch ${formatEuro(Math.abs(groesste.abweichung))} ${abweichungText(groesste.abweichung)}.`
+    : g.start === 0
+      ? "Es kam alles wie vorhergesagt."
+      : "Nur der Startstand wich ab.";
+}
+
+/** Die Fußnote zur Gruppen-Tabelle: was gezählt ist und wie weit die Kennzahlen oben reichen */
+export function rueckblickGruendeFussnote(letzterTag: string, bis: string): string {
+  return `Gezählt sind nur ganze Wochen${letzterTag > bis ? `, die Kennzahlen oben reichen bis ${datumDeutsch(letzterTag)}` : ""}. Zu ihrer Gruppe zählt eine Zahlung, sobald sie im Bankabgleich zugeordnet ist.`;
+}
+
+/** Die Zeilen der Gruppen-Tabelle: der Startstand, wenn er abwich, dann die Gruppen in ihrer Reihenfolge */
+export function rueckblickGruendeZeilen(
+  g: NonNullable<Rueckblick["gruende"]>,
+  start: Rueckblick["start"],
+): { label: string; erwartet: Cents; tatsaechlich: Cents | null; abweichung: Cents | null; hint?: string }[] {
+  return [
+    ...(g.start !== 0
+      ? [
+          {
+            label: "Startstand",
+            erwartet: start.erwartet,
+            tatsaechlich: start.tatsaechlich,
+            abweichung: g.start,
+            hint: "Stand vor der Aufnahme nachträglich geändert",
+          },
+        ]
+      : []),
+    ...g.zeilen.map((z) => ({ label: RUECKBLICK_GRUPPEN[z.gruppe], erwartet: z.erwartet, tatsaechlich: z.tatsaechlich, abweichung: z.abweichung })),
+  ];
 }

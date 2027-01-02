@@ -253,7 +253,9 @@ test.describe("BWA mit gespeichertem Plan", () => {
       const raum = tabelle.getByRole("row", { name: /^Raumkosten/ });
       await expect(raum).toContainText("3.000.000,00");
       await expect(raum).toContainText("Unter Plan");
-      await expect(raum).toContainText("Ergebnis besser");
+      await expect(raum).not.toContainText("Ergebnis besser");
+      await expect(page.getByText("Über Plan ist bei Erlösen, Erträgen und Ergebnissen besser")).toBeVisible();
+      await expect(raum.locator(".status-detail")).toHaveCount(0);
 
       const textBox = async (locator: Locator) =>
         locator.evaluate((element) => {
@@ -265,11 +267,9 @@ test.describe("BWA mit gespeichertem Plan", () => {
       const wort = await textBox(raum.locator(".status-text"));
       const label = await textBox(raum.getByRole("link", { name: "Raumkosten", exact: true }));
       const zahl = await textBox(raum.locator("td").nth(0));
-      const auskunft = await textBox(raum.locator(".status-detail"));
       // 2 px decken nur die Schriftmetrik von 13 px Status und 14 px Tabelle ab, nicht den bisherigen Versatz um eine Textzeile.
       expect(Math.abs(wort.y - label.y), "Richtungswort und Label auf der ersten Textzeile").toBeLessThanOrEqual(2);
       expect(Math.abs(wort.y - zahl.y), "Richtungswort und Zahl auf der ersten Textzeile").toBeLessThanOrEqual(2);
-      expect(auskunft.y, "Bewertung unter dem Richtungswort").toBeGreaterThanOrEqual(wort.y + wort.height - 1);
       await expect(tabelle.getByRole("rowheader", { name: "Ergebnis ohne Umsatzsteuer" })).toBeVisible();
 
       await raum.getByRole("link", { name: "Raumkosten" }).click();

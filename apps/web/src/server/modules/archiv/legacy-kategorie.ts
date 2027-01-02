@@ -1,4 +1,4 @@
-import { EXPENSE_CATEGORIES, hatEigenschaft, type ExpenseCategory } from "@haben/core";
+import { EXPENSE_CATEGORIES, hatEigenschaft, isLexwareImportVat, type ExpenseCategory } from "@haben/core";
 import type { LegacyCategoryRow, LegacySource } from "../../db/schema.ts";
 
 /** „über 50 €“, aber nicht „Übernachtung“ */
@@ -47,6 +47,8 @@ const OWN_KEYS: readonly LegacySource[] = ["accountable", "import"];
 export function categoryFor({ categoryId, name }: Pick<LegacyCategoryRow, "categoryId" | "name">, source: LegacySource): ExpenseCategory {
   const key = ownKeyOf(categoryId, source);
   if (key && hatEigenschaft(key, "aufwand")) return key;
+  // Nur Lexware Office wie im Abgleich (Kz 62): Wie andere Programme sie führen, ist nicht belegt
+  if (source === "lexoffice" && isLexwareImportVat(name)) return "einfuhrumsatzsteuer";
   return hintedCategory(name || categoryId);
 }
 

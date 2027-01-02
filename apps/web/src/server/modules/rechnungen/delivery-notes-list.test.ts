@@ -136,4 +136,36 @@ describe.skipIf(!testDatabaseUrl)("Liste der Lieferscheine (Postgres)", () => {
     ]);
     expect(seite.total).toBe(2);
   });
+
+  it("filtert nach Lieferdatum und Stand; ein ersetzter Lieferschein steht nur unter Alle", async () => {
+    const nordwerk = await bestaetigung("Nordwerk Software GmbH");
+    const storniert = await festgeschrieben(nordwerk.id, "2026-10-05");
+    await changes.cancelDeliveryNote(actor, storniert, "2026-10-07");
+    const ersetzt = await festgeschrieben(nordwerk.id, "2026-12-31");
+    const korrektur = await changes.correctDeliveryNote(actor, ersetzt, "2027-01-01");
+    await notes.finalizeDeliveryNote(actor, korrektur.id);
+    // Belegdatum und Lieferdatum in verschiedenen Quartalen: Es zählt das Lieferdatum, die Spalte der Liste
+    const entwurf = await notes.createDeliveryNoteDraft(actor, nordwerk.id, "2026-12-30");
+    await notes.updateDeliveryNoteDraft(actor, entwurf.id, {
+      issueDate: "2026-12-30",
+      deliveryDate: "2027-01-04",
+      note: "",
+      lines: [{ position: 1, quantity: 1_000 }],
+    });
+
+    const ids = async (filter: Omit<Parameters<typeof list.listAllDeliveryNotes>[0], "limit" | "offset">) => {
+      const seite = await list.listAllDeliveryNotes({ ...filter, limit: 50, offset: 0 });
+      expect(seite.total).toBe(seite.data.length);
+      return seite.data.map((n) => n.id);
+    };
+    expect(await ids({ status: "entwurf" })).toEqual([entwurf.id]);
+    expect(await ids({ status: "festgeschrieben" })).toEqual([korrektur.id]);
+    expect(await ids({ status: "storniert" })).toEqual([storniert]);
+    expect(await ids({})).toHaveLength(4);
+    // Die Korrektur behält das Lieferdatum des ersetzten
+    expect(await ids({ von: "2026-10-01", bis: "2026-12-31" })).toEqual([korrektur.id, ersetzt, storniert]);
+    expect(await ids({ von: "2027-01-04" })).toEqual([entwurf.id]);
+    expect(await ids({ von: "2026-10-05", bis: "2026-10-05", status: "storniert", search: "nordwerk" })).toEqual([storniert]);
+    expect(await ids({ von: "2027-01-05", status: "entwurf" })).toEqual([]);
+  });
 });

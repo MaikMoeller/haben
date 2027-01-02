@@ -2,10 +2,12 @@ import { describe, expect, it } from "vitest";
 import { antwort, nachgestellt, netzwerkfehler } from "./nachgestellt.ts";
 import { pruefeSozialversicherung, svUrl } from "./sozialversicherung.ts";
 
-// Kopf des Inhaltsverzeichnisses auf gesetze-im-internet.de (ISO-8859-1, Umlaute als Entities oder Bytes)
-const verzeichnis = (jahr: number) =>
-  `<html><head><meta http-equiv="Content-Type" content="text/html; charset=iso-8859-1" />\n<title>SVBezGrV ${jahr} - nichtamtliches Inhaltsverzeichnis</title></head><body></body></html>`;
-const html = (s: string) => antwort(200, s, { "content-type": "text/html" });
+// Kopf des Inhaltsverzeichnisses auf gesetze-im-internet.de: bis 2026 mit der Abkürzung im Titel, 2027 mit dem ganzen Namen
+const AUSGESCHRIEBEN = "Sozialversicherungsrechengrößen-Verordnung";
+const verzeichnis = (jahr: number, name = "SVBezGrV") =>
+  `<html><head><meta http-equiv="Content-Type" content="text/html; charset=iso-8859-1" />\n<title>${name} ${jahr} - nichtamtliches Inhaltsverzeichnis</title></head><body></body></html>`;
+// Die Seite kommt in ISO-8859-1, der Content-Type nennt den Zeichensatz nicht
+const html = (s: string) => ({ status: 200, bytes: Uint8Array.from(s, (z) => z.charCodeAt(0)), headers: { "content-type": "text/html" } });
 const stand = { heute: new Date(2026, 10, 5), hinterlegt: [2026] };
 
 describe("Sozialversicherungsrechengrößen", () => {
@@ -16,8 +18,8 @@ describe("Sozialversicherungsrechengrößen", () => {
     expect(holen.aufrufe.map((a) => a.url)).toEqual([svUrl(2027)]);
   });
 
-  it("meldet die Verordnung des nächsten Jahres, sobald sie erscheint", async () => {
-    const e = await pruefeSozialversicherung(stand, nachgestellt({ [svUrl(2027)]: html(verzeichnis(2027)) }));
+  it.each(["SVBezGrV", AUSGESCHRIEBEN])("meldet die Verordnung des nächsten Jahres, sobald sie erscheint (Titel „%s 2027“)", async (name) => {
+    const e = await pruefeSozialversicherung(stand, nachgestellt({ [svUrl(2027)]: html(verzeichnis(2027, name)) }));
     expect(e.warnungen).toEqual([]);
     expect(e.befunde).toHaveLength(1);
     expect(e.befunde[0]?.schluessel).toBe("sv-2027");
@@ -33,8 +35,8 @@ describe("Sozialversicherungsrechengrößen", () => {
     expect(holen.aufrufe).toEqual([]);
   });
 
-  it("nimmt eine andere Seite unter der Adresse nicht als Verordnung", async () => {
-    const e = await pruefeSozialversicherung(stand, nachgestellt({ [svUrl(2027)]: html(verzeichnis(2026)) }));
+  it.each(["SVBezGrV", AUSGESCHRIEBEN])("nimmt die Verordnung eines anderen Jahres unter der Adresse nicht (Titel „%s 2026“)", async (name) => {
+    const e = await pruefeSozialversicherung(stand, nachgestellt({ [svUrl(2027)]: html(verzeichnis(2026, name)) }));
     expect(e.befunde).toEqual([]);
     expect(e.warnungen).toEqual([`Sozialversicherung 2027: ${svUrl(2027)} ist nicht die erwartete Verordnung`]);
   });

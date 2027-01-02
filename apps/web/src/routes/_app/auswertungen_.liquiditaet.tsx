@@ -1,3 +1,4 @@
+import { liquiditaetExportAdresse } from "../../lib/liquiditaet-export.ts";
 import { tabTitel } from "../../lib/tab-titel.ts";
 import {
   ALLE_KUNDEN,
@@ -9,6 +10,8 @@ import {
   SZENARIO_TAGE_MAX,
   SZENARIO_TAGE_STANDARD,
   addDays,
+  ohnePlanpostenText,
+  szenarioKundeName,
   type Horizont,
   type Vorschau,
 } from "@haben/core";
@@ -18,7 +21,7 @@ import { BalanceChart } from "../../components/BalanceChart.tsx";
 import { Field } from "../../components/Field.tsx";
 import { LiquiditaetHinweise } from "../../components/LiquiditaetHinweise.tsx";
 import { LiquiditaetKennzahlen, MindestbestandHinweis } from "../../components/LiquiditaetKennzahlen.tsx";
-import { ohnePlanpostenText, PlanpostenWeglassen, SzenarioHinweis, SzenarioWahl, szenarioKunde } from "../../components/LiquiditaetSzenario.tsx";
+import { PlanpostenWeglassen, SzenarioHinweis, SzenarioWahl } from "../../components/LiquiditaetSzenario.tsx";
 import { LiquiditaetVerlauf } from "../../components/LiquiditaetVerlauf.tsx";
 import { LohnVorschauKarte } from "../../components/LohnVorschauKarte.tsx";
 import { ZahlungsverhaltenKarte } from "../../components/ZahlungsverhaltenKarte.tsx";
@@ -69,7 +72,19 @@ export const Route = createFileRoute("/_app/auswertungen_/liquiditaet")({
 });
 
 function LiquiditaetPage() {
-  const { vorschau, szenario, kunden, konten, mindestbestand, hinweise, lohn, zahlungsverhalten, ruecklage, planposten } = Route.useLoaderData();
+  const {
+    vorschau,
+    szenario,
+    kunden,
+    konten,
+    mindestbestand,
+    hinweise,
+    lohn,
+    zahlungsverhalten,
+    ruecklage,
+    planposten,
+    ohnePlanposten: ohnePlan,
+  } = Route.useLoaderData();
   // Ohne bekannten Kontostand startet die Vorschau bei 0 €; dann warnt sie nicht (wie berichtUnterschreitung am Server)
   const warnenUnter = konten.bekannt ? mindestbestand : null;
   const { user } = Route.useRouteContext();
@@ -81,8 +96,6 @@ function LiquiditaetPage() {
   const tage = suche.tage ?? SZENARIO_TAGE_STANDARD;
   const mit = szenario?.vorschau ?? null;
   const inhaber = darf(user.role, "inhaber");
-  // Eine ID aus einem alten Link gibt es vielleicht nicht mehr; der Server rechnet dann auch kein Szenario
-  const ohnePlan = planposten.some((p) => suche.ohnePlanposten === ALLE_PLANPOSTEN || p.id === suche.ohnePlanposten) ? suche.ohnePlanposten : undefined;
   // replace beim Öffnen und Schließen: Sonst täte das erste „Zurück“ nach dem Dialog nichts
   const planpostenOeffnen = (id: string) => navigate({ search: (s) => ({ ...s, planposten: id as Suche["planposten"] }), replace: true, resetScroll: false });
   const planpostenSchliessen = (id: string) => navigate({ search: (s) => suchePlanpostenZu(s, id), replace: true, resetScroll: false });
@@ -120,6 +133,13 @@ function LiquiditaetPage() {
           <Link className="btn" to="/auswertungen/liquiditaet/rueckblick">
             Rückblick
           </Link>
+          {/* Export (#2539): genau die gezeigte Ansicht als CSV oder PDF (A4 quer), ohne Dialog; beide sind Links zum Download */}
+          <a className="btn" href={liquiditaetExportAdresse("csv", { ...suche, ohnePlanposten: ohnePlan })} download>
+            CSV
+          </a>
+          <a className="btn" href={liquiditaetExportAdresse("pdf", { ...suche, ohnePlanposten: ohnePlan })} download>
+            PDF
+          </a>
         </div>
       </div>
 
@@ -140,7 +160,7 @@ function LiquiditaetPage() {
         <div aria-live="polite" aria-atomic="true">
           {szenario && (
             <SzenarioHinweis
-              kunde={suche.szenario ? { name: szenarioKunde(kunden, suche.szenario), tage } : undefined}
+              kunde={suche.szenario ? { name: szenarioKundeName(kunden, suche.szenario), tage } : undefined}
               ohne={ohnePlan && ohnePlanpostenText(planposten, ohnePlan)}
               bis={vorschau.bis}
               nachDemEnde={szenario.nachDemEnde}

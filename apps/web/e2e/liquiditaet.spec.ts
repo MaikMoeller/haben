@@ -1,4 +1,6 @@
 import { expect, type Page, test } from "@playwright/test";
+import { horizontEnde, zeitraumImDateinamen } from "@haben/core";
+import { readFile } from "node:fs/promises";
 import { currentDay, SESSION, UEBERSICHT_TITEL } from "./daten.ts";
 import { axeVerstoesse } from "./einrichtung.ts";
 import { HANDY } from "./kopfzeile.ts";
@@ -10,7 +12,8 @@ import { gehe } from "./warten.ts";
  * öffnen, Horizont umschalten, einen Zeitraum aufklappen und von einem Posten zu seiner Quelle springen, Überfälliges mit Status
  * und eigentlichem Termin, überfällige Forderungen ausblenden, Verbindlichkeiten zum Skonto-Termin (#2538) ein- und ausschalten;
  * Mindestbestand einstellen mit Hinweis, Linie und Aufgabe in der Übersicht;
- * Lohn in der Vorschau einschalten, vom Posten in den Monat der Abrechnung und von den Beiträgen ins SV-Meldeportal springen.
+ * Lohn in der Vorschau einschalten, vom Posten in den Monat der Abrechnung und von den Beiträgen ins SV-Meldeportal springen;
+ * Export als CSV und PDF mit der gezeigten Auswahl (#2539).
  */
 
 test.use({ storageState: SESSION });
@@ -59,6 +62,25 @@ test("Liquidität: Horizont umschalten, Zeitraum aufklappen, Posten bis zur Quel
   await expect(posten.getByRole("columnheader", { name: "Sicherheit" })).toBeVisible();
   await posten.locator('a[href*="/rechnungen/"], a[href*="/belege/"], a[href*="/dauerbelege/"]').first().click();
   await expect(page).toHaveURL(/\/(rechnungen|belege|dauerbelege)\/[0-9a-f-]{36}$/);
+});
+
+test("Liquidität: Export als CSV und PDF mit der gezeigten Auswahl (#2539)", async ({ page }) => {
+  await gehe(page, "/auswertungen/liquiditaet?horizont=4w&ueberfaellige=false&skonto=true");
+  const kopf = page.locator(".page-head");
+  const heute = currentDay();
+  const zeitraum = zeitraumImDateinamen({ von: heute, bis: horizontEnde(heute, "4w") });
+  const dateiname = `Liquiditätsvorschau-${zeitraum}-Mustermann-IT-Max-Mustermann`;
+  for (const format of ["csv", "pdf"] as const) {
+    const link = kopf.getByRole("link", { name: format.toUpperCase(), exact: true });
+    await expect(link).toHaveAttribute("href", `/api/auswertungen/liquiditaet/${format}?horizont=4w&ueberfaellige=false&skonto=true`);
+    const download = page.waitForEvent("download");
+    await link.click();
+    const datei = await download;
+    expect(datei.suggestedFilename()).toBe(`${dateiname}.${format}`);
+    const inhalt = await readFile((await datei.path())!);
+    if (format === "csv") expect(inhalt.toString("utf8")).toContain("Horizont;4 Wochen (");
+    else expect(inhalt.subarray(0, 5).toString("latin1")).toBe("%PDF-");
+  }
 });
 
 test("Liquidität: Überfälliges steht heute mit Status „Überfällig“ und dem eigentlichen Termin", async ({ page }) => {

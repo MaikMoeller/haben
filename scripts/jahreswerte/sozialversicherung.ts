@@ -1,9 +1,9 @@
 /*
  * Sozialversicherungsrechengrößen-Verordnung des nächsten Jahres. gesetze-im-internet.de legt jede Jahresverordnung
- * unter /svbezgrv_<Jahr>/ ab (2024, 2025, 2026 so vorhanden); das Inhaltsverzeichnis trägt den Titel
- * „SVBezGrV <Jahr> - nichtamtliches Inhaltsverzeichnis“. Ein Jahr, das es noch nicht gibt, antwortet mit 404
- * (svbezgrv_2027 am 05.11.2026). Die Verordnung erscheint zuerst im Bundesgesetzblatt (meist im November),
- * gesetze-im-internet.de folgt einige Tage später.
+ * unter /svbezgrv_<Jahr>/ ab (2023 bis 2027 so vorhanden). Der Titel des Inhaltsverzeichnisses beginnt mit
+ * „SVBezGrV <Jahr>“, 2027 mit „Sozialversicherungsrechengrößen-Verordnung 2027“. Ein Jahr, das es noch nicht gibt,
+ * antwortet mit 404 (svbezgrv_2027 bis 31.12.2026). Die Verordnung erscheint zuerst im Bundesgesetzblatt,
+ * gesetze-im-internet.de folgt später.
  */
 import { abrufen, befund, beschreibe, type Ergebnis, type Holen, LEER, SKILL_JAHRESWERTE, text, warnung, zusammen } from "./abruf.ts";
 
@@ -28,7 +28,7 @@ async function pruefeJahr(jahr: number, holen: Holen): Promise<Ergebnis> {
   const a = await abrufen(holen, svUrl(jahr));
   if (a.art === "antwort" && a.status === 404) return LEER;
   if (a.art === "fehler" || a.status !== 200) return warnung(`Sozialversicherung ${jahr}: ${svUrl(jahr)} nicht erreichbar (${beschreibe(a)})`);
-  if (!new RegExp(`<title>\\s*SVBezGrV ${jahr}\\b`).test(text(a)))
+  if (!new RegExp(`<title>\\s*(SVBezGrV|Sozialversicherungsrechengrößen-Verordnung) ${jahr}\\b`).test(text(a)))
     return warnung(`Sozialversicherung ${jahr}: ${svUrl(jahr)} ist nicht die erwartete Verordnung`);
   return befund({
     schluessel: `sv-${jahr}`,

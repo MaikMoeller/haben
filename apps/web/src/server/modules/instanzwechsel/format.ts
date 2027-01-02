@@ -132,4 +132,5 @@ export const SETTINGS_EXPORT_FORMAT = "haben-einstellungen";
 // Instanz kennt den Slug nicht und lehnte die Datei sonst beim Prüfen ab (belegtexteSchema in stammdaten/belegtexte.ts).
 // 70: E-Mail-Vorlage „Auftragsbestätigung“ (#4386). Eine ältere Datei hat keine; es gilt der Standardtext. Eine ältere Instanz kennt
 // die Art nicht und lehnte die Datei sonst mit „Unbekannte Vorlage“ ab (mailTemplateMapSchema in packages/core).
-export const SETTINGS_EXPORT_VERSION = 70;
+// 71: Position des Logos in der E-Mail-Signatur (#4703). Eine ältere Datei hat sie nicht; die Instanz behält ihre Einstellung.
+export const SETTINGS_EXPORT_VERSION = 71;

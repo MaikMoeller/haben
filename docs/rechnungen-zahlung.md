@@ -45,6 +45,8 @@ Beispiel: In den Firmendaten stehen 14 Tage, ein Kunde zahlt nach 30 Tagen netto
     - beim Wählen des Kunden in einer neuen Rechnung oder [wiederkehrenden Rechnung](rechnungen-wiederkehrend.md#wiederkehrende-rechnungen) und bei **Rechnung schreiben** auf der Seite des Kontakts,
     - für Rechnung, Abschlags- und Schlussrechnung aus einem [Angebot](angebote.md) und die [Rechnung aus einer Auftragsbestätigung](auftragsbestaetigungen.md#rechnungen-zur-auftragsbestätigung),
     - für Entwürfe an die [Store-Gesellschaft](bank-app-stores.md) und das [Abrechnen von Zeiteinträgen](leistungen-abrechnen.md),
+    - für wiederkehrende Rechnungen beim Umzug aus [FastBill](fastbill.md#wiederkehrende-rechnungen) und [MOCO](moco.md#wiederkehrende-zusatzleistungen),
+    - für [Serienvorlagen aus Lexware Office](lexoffice.md#serienvorlagen) und [wiederkehrende Rechnungen aus sevDesk](sevdesk-vorlagen.md#wiederkehrende-rechnungen) ohne eigenes Ziel oder mit einem, das keine ganze Zahl von 0 bis 120 Tagen ist,
     - in der [REST-API](api-kontakte.md#zahlungsziel-am-kontakt), wenn der Aufruf kein eigenes Ziel nennt.
 - **Im Entwurf änderbar:** Hast du das Zahlungsziel selbst eingetragen, bleibt es, wenn du danach den Kunden wechselst. Gespeicherte Entwürfe, Kopien und gespeicherte wiederkehrende Rechnungen behalten ihres.
 

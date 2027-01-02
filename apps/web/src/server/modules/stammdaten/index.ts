@@ -129,6 +129,7 @@ export {
   listContactChoices,
   listCustomerChoicesWithCountry,
   listCustomerChoicesWithDelivery,
+  listCustomerChoicesWithReferences,
   listSupplierChoicesWithEInvoice,
   type ContactChoice,
 } from "./contact-choices.ts";

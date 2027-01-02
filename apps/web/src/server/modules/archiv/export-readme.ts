@@ -80,7 +80,8 @@ angebote/                Nur wenn vorhanden: festgeschriebene Angebote des Jahre
                          unter anhaenge/, Name: Nummer_Dateiname, mit anhaenge.csv.
 auftragsbestaetigungen/  Nur wenn vorhanden: festgeschriebene Auftragsbestätigungen als
                          gespeichertes PDF; auftragsbestaetigungen.csv mit Beträgen,
-                         der Angebotsnummer, sofern vorhanden, und SHA-256.
+                         der Angebotsnummer, sofern vorhanden, Storno (Datum und
+                         Grund) und SHA-256.
 lieferscheine/           Nur wenn vorhanden: festgeschriebene Lieferscheine als
                          gespeichertes PDF; lieferscheine.csv mit Datum, Lieferdatum,
                          Kunde, Auftragsbestätigung, Rechnung, Storno, Ersatz und

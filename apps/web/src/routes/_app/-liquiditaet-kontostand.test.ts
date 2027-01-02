@@ -46,3 +46,9 @@ it("warnt in Hinweis und Tabelle nur mit bekanntem Kontostand", () => {
   expect(seite(false)).not.toContain("Kontostand unterschreitet Mindestbestand");
   expect(seite(false)).not.toContain("Unter Mindestbestand");
 });
+
+it("bietet die gezeigte Ansicht als CSV und PDF zum Herunterladen an (#2539)", () => {
+  const html = seite(true);
+  expect(html).toContain('href="/api/auswertungen/liquiditaet/csv?horizont=13w"');
+  expect(html).toContain('href="/api/auswertungen/liquiditaet/pdf?horizont=13w"');
+});

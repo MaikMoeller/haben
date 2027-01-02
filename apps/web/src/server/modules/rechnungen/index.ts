@@ -188,7 +188,7 @@ export { empfaengerFehlt } from "./beleg-kaeufer.ts";
 export { correctionDetails } from "./correction-remainder.ts";
 export { cancelInvoice, createCorrection } from "./invoice-cancellation.ts";
 export { bezahltMelden } from "./webhook-bezahlt.ts";
-export { rechnungZahlungen, zahlungMelden, type Zahlungszeile } from "./webhook-zahlung.ts";
+export { kontaktZahlungen, rechnungZahlungen, zahlungMelden, type Zahlungszeile } from "./webhook-zahlung.ts";
 export { buyerFrom, draftSeller, enteredLines, sellerFrom } from "./invoice-document.ts";
 export { assertCustomer } from "./draft-kunde.ts";
 export { createDraft, deleteDraft, insertDraft, newDraftDefaults, updateDraft } from "./invoice-drafts.ts";
@@ -215,6 +215,8 @@ export { contactNumbering, numbering, setNextNumber } from "./invoice-numbering.
 export { getInvoice, invoiceSummary, listInvoices, type Invoice, type InvoiceLine, type InvoiceListStatus } from "./invoices.ts";
 export { confirmationPdf, OrderDocumentError } from "./order-documents.ts";
 export { DeliveryNoteError, DeliveryNoteLockedError } from "./delivery-note-error.ts";
+export { cancelConfirmationSchema, cancelOrderConfirmation } from "./confirmation-cancellation.ts";
+export { confirmationCancellations } from "./confirmation-cancelled.ts";
 export { cancelDeliveryNote, correctDeliveryNote } from "./delivery-note-changes.ts";
 export {
   createDeliveryNoteDraft,
@@ -226,8 +228,8 @@ export {
   updateFreeDeliveryNoteDraft,
   type NewDeliveryNote,
 } from "./delivery-notes.ts";
+export { confirmationDeliveryState } from "./confirmation-delivery-state.ts";
 export {
-  confirmationDeliveryState,
   deliveryNoteFile,
   getDeliveryNote,
   getDeliveryNotes,
@@ -241,6 +243,7 @@ export {
   listFinalDeliveryNotes,
   cancellationsAndReplacements,
 } from "./delivery-notes-list.ts";
+export { listConfirmationsWithDelivery } from "./confirmations-list.ts";
 export { billableDeliveryNotes, billingState } from "./delivery-note-billable.ts";
 export { deliveryNoteRefs, hasDeliveryNoteLines, invoicesOfNotes } from "./delivery-note-billed.ts";
 export { deliveryNotesToInvoice } from "./delivery-notes-invoice.ts";
@@ -295,7 +298,7 @@ export {
 export { recurringPreview, type RecurringPreviewInput, recurringPreviewSchema } from "./recurring-preview.ts";
 export { recurringKuendigungAbhaken, recurringKuendigungOeffnen } from "./recurring-kuendigung.ts";
 export { recurringInputSchema, recurringPatchSchema } from "./recurring-schema.ts";
-export { referenceFieldsSchema } from "./order-references.ts";
+export { referenceFieldsSchema, referenceOverridesSchema } from "./order-references.ts";
 export { referenzenFuerNeuenKunden } from "./kontakt-referenzen.ts";
 export { lastFinalizedByCircle, startRunning, type NumberKind } from "./number-counter.ts";
 export {
@@ -323,13 +326,11 @@ export { documentPaymentList, invoicePaymentList, type InvoicePayment } from "./
 export {
   adoptForeignInvoice,
   adoptForeignInvoiceFile,
-  type ForeignArt,
   foreignInvoiceProposal,
-  foreignInvoiceSchema,
-  type ForeignInvoiceInput,
   type ForeignInvoiceProposal,
   readForeignFile,
 } from "./fremdrechnung.ts";
+export { type ForeignArt, foreignInvoiceSchema, type ForeignInvoiceInput } from "./fremdrechnung-eingabe.ts";
 export { UEBERNAHME_ARTEN, uebernahmeVorschau, type UebernahmeArt, type UebernahmeBuchung, type Uebernahmevorschau } from "./fremdrechnung-vorschau.ts";
 export { merkeVorschauDatei, vorschauDatei } from "./vorschau-datei.ts";
 export { rechnungERechnung, rechnungERechnungAnhang } from "./e-rechnung.ts";

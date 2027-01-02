@@ -7,7 +7,9 @@ export const paymentsSchema = z
     z.object({
       id: z.uuid(),
       date: z.iso.date().describe("Wirktag der Zahlung"),
-      amount: inCents(z.number().int()).describe("Cent, mit dem Vorzeichen von paid: Gegenzeile und Rücklastschrift negativ"),
+      amount: inCents(z.number().int()).describe(
+        "Cent mit dem Vorzeichen von paid. Eine Gegenzeile kehrt das Vorzeichen um. Eine Rücklastschrift ist negativ.",
+      ),
       kind: z
         .enum(["bank", "kasse", "verrechnung", "ausbuchung"])
         .describe("Bankzuordnung, Kassenbuch, Verrechnung oder Ausbuchung (Skonto, Forderungsausfall, Kursdifferenz)"),

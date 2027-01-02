@@ -10,7 +10,12 @@ import { kalenderjahr } from "./wirtschaftsjahr.ts";
 /*
  * Umsätze an Privatkunden im EU-Ausland (#3656): Bis zur Schwelle bleibt der Leistungsort in Deutschland, darüber liegt er
  * im Land des Kunden. Eine Schwelle für alle Länder zusammen, netto (Entgelte), im vorangegangenen und im laufenden
- * Kalenderjahr: § 3a Abs. 5 Satz 3 und § 3c Abs. 4 Satz 1 UStG, https://www.gesetze-im-internet.de/ustg_1980/__3a.html
+ * Kalenderjahr: § 3f Satz 1 Nr. 3 UStG, https://www.gesetze-im-internet.de/ustg_1980/__3f_1.html (bis Ende 2026 in
+ * § 3a Abs. 5 Satz 3 und § 3c Abs. 4 Satz 1; zusammengelegt durch Art. 14 Nr. 3 bis 5 JStG 2026, BGBl. 2026 I Nr. 408)
+ *
+ * Seit 2027 zählt Ware nur, wenn sie aus dem Land des Unternehmers verschickt wird (§ 3f Satz 1 Nr. 2; Art. 59c Abs. 1
+ * Buchst. b MwStSystRL in der Fassung der Richtlinie (EU) 2025/516). Danach fragt Haben nicht und zählt jeden Versand in ein
+ * anderes EU-Land mit (docs/rechnungen-eu-privatkunden.md, „Mit der Steuerberatung abstimmen“).
  *
  * Zum Jahr gehört, was darin ausgeführt wurde, bei Ist und Soll gleich: So zählt Abschn. 3a.9a Abs. 1 Satz 1 Nr. 1 Satz 2
  * UStAE die Umsätze der Jahre 2020 und 2021. Schon der Umsatz, der zur Überschreitung führt, liegt im Ausland (dort Satz 3).
@@ -78,7 +83,8 @@ export function euEinordnung(treatment: TaxTreatment, details: OutgoingTaxDetail
       return "schwelle";
     case "virtual_event":
       return leistungstag >= VIRTUELL_AB ? "ohne_schwelle" : "zaehlt_nicht";
-    // Auch Ware, für die § 3c UStG nicht gilt: abgeholt, montiert, mit Differenzbesteuerung (Abs. 5)
+    // Auch Ware, für die § 3c UStG nicht gilt: abgeholt, montiert, mit Differenzbesteuerung (Abs. 5). Nach der Doku ebenso
+    // Ware aus einem Lager in einem anderen EU-Land: § 3c Abs. 1 gilt, sie zählt aber nicht (§ 3f Satz 1 Nr. 2)
     case "other_supply":
       return "zaehlt_nicht";
   }

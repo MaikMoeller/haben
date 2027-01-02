@@ -11,8 +11,11 @@ import {
   listOrderConfirmations,
   loadOrderConfirmationPdf,
   orderConfirmationInputSchema,
+  referenceFieldsSchema,
+  referenceOverridesSchema,
 } from "../rechnungen/index.ts";
 import { notFound, ok, validate, type ApiRequest, type ApiResult } from "./http.ts";
+import { referenzAusgabe, referenzenBeschrieben } from "./referenzen-schemas.ts";
 import type { ApiRoute } from "./routes.ts";
 import { CENTS, isoDate, page, pageQuery, requestSchemas, responseSchemas, timestamp } from "./schemas.ts";
 
@@ -21,7 +24,10 @@ const scopes = { read: "auftragsbestaetigungen:lesen", create: "auftragsbestaeti
 const tag = "Auftragsbestätigungen" as const;
 const { externalSource, externalId } = externalReferenceSchema.shape;
 const inputSchema = z
-  .union([directConfirmationSchema.extend(externalReferenceSchema.shape), confirmationFromQuoteSchema.extend(externalReferenceSchema.shape)])
+  .union([
+    directConfirmationSchema.extend({ ...externalReferenceSchema.shape, ...referenzenBeschrieben(referenceFieldsSchema, "fehlt = keine") }),
+    confirmationFromQuoteSchema.extend({ ...externalReferenceSchema.shape, ...referenzenBeschrieben(referenceOverridesSchema, "fehlt = die des Angebots") }),
+  ])
   .register(requestSchemas, { id: "OrderConfirmationCreate" });
 
 const confirmationSchema = z
@@ -37,6 +43,7 @@ const confirmationSchema = z
     currency: z.string().length(3).describe("Währung der Beträge, etwa CHF; Vorgabe EUR"),
     net: inCents(z.number().int()).describe(CENTS),
     gross: inCents(z.number().int()).describe(CENTS),
+    cancelledOn: isoDate.nullable().describe("Tag des Stornos; null = nicht storniert. Storniert ist, was noch nicht geliefert ist"),
     createdAt: timestamp,
     pdfUrl: z.url().describe("Gespeichertes PDF, Abruf mit API-Token"),
     url: z.url().describe("Seite der Bestätigung in Haben"),
@@ -49,7 +56,7 @@ const confirmationDetailSchema = confirmationSchema
   .extend({
     intro: z.string().describe("Einleitung"),
     note: z.string().describe("Schlusstext"),
-    buyerOrderReference: z.string().describe("Bestellnummer des Kunden (BT-13); leer = keine"),
+    ...referenzAusgabe,
     serviceFrom: isoDate.nullable().describe("Beginn des Leistungszeitraums"),
     serviceTo: isoDate.nullable().describe("Ende des Leistungszeitraums"),
     lines: z
@@ -64,7 +71,7 @@ const confirmationDetailSchema = confirmationSchema
           confirmed: inMillis(z.number().int()).describe("Bestätigte Menge in Tausendsteln"),
           delivered: inMillis(z.number().int()).describe("Auf festgeschriebenen Lieferscheinen geliefert"),
           inDrafts: inMillis(z.number().int()).describe("In Lieferschein-Entwürfen, zählt noch nicht als geliefert"),
-          open: inMillis(z.number().int()).describe("Noch offen: bestätigt minus geliefert, nie unter 0"),
+          open: inMillis(z.number().int()).describe("Noch offen: bestätigt minus geliefert, nie unter 0; nach dem Storno der Bestätigung 0"),
           invoiced: inMillis(z.number().int()).describe(
             "Auf festgeschriebenen, nicht stornierten Rechnungen zur Bestätigung berechnet; kann über confirmed liegen",
           ),
@@ -136,7 +143,7 @@ async function list(request: ApiRequest): Promise<ApiResult> {
 async function get(request: ApiRequest): Promise<ApiResult> {
   const [row, state] = await Promise.all([getOrderConfirmation(request.params.id!), confirmationDeliveryState(request.params.id!)]);
   if (!row || !state) return notFound("Auftragsbestätigung nicht gefunden.");
-  const { texts, lines, ...references } = state;
+  const { texts, lines, cancelled: _cancelled, ...references } = state;
   return ok({ ...responseBody(row, request.baseUrl), ...texts, lines, references } satisfies z.output<typeof confirmationDetailSchema>);
 }
 

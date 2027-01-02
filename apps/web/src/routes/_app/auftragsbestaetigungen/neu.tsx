@@ -8,10 +8,11 @@ import { NewContactDialog } from "../../../components/NewContactDialog.tsx";
 import { NoticeBanner } from "../../../components/NoticeBanner.tsx";
 import { VerlassenNachfragen } from "../../../components/VerlassenNachfragen.tsx";
 import { menueGruppe } from "../../../lib/menue-gruppe.ts";
+import { kontaktReferenzen } from "../../../lib/referenzen.ts";
 import { useFokusNachSperre } from "../../../lib/use-fokus-nach-sperre.ts";
 import { getNewOrderConfirmation } from "../../../server/functions/order-confirmations.ts";
 import { formKey, QuotePositions } from "./-bestaetigung-angebot.tsx";
-import { CONFIRMATION_FORM_ID, ConfirmationAbschnitte, ConfirmationDetails, ConfirmationLines } from "./-bestaetigung-karten.tsx";
+import { CONFIRMATION_FORM_ID, ConfirmationDetails, ConfirmationLines, ConfirmationReferences } from "./-bestaetigung-karten.tsx";
 import { type NewConfirmation, useConfirmation } from "./-bestaetigung-zustand.ts";
 
 export const Route = createFileRoute("/_app/auftragsbestaetigungen/neu")({
@@ -61,9 +62,9 @@ function ConfirmationForm({ data }: { data: NewConfirmation }) {
       <form ref={check.form} id={CONFIRMATION_FORM_ID} className="stack" onSubmit={form.submit} noValidate>
         <fieldset className="stack fieldset-plain" disabled={busy}>
           <ConfirmationDetails form={form} />
+          <ConfirmationReferences form={form} />
           {quote && <QuotePositions quote={quote} selection={form.selection} error={check.error} />}
           {direct && <ConfirmationLines form={form} direct={direct} />}
-          <ConfirmationAbschnitte form={form} />
         </fieldset>
       </form>
       <ConfirmDialog
@@ -80,8 +81,8 @@ function ConfirmationForm({ data }: { data: NewConfirmation }) {
         {quote && quote.existing.length > 0 && (
           <div className="banner banner-warn" role="status">
             Zu diesem Angebot gibt es schon die Auftragsbestätigung{quote.existing.length > 1 ? "en" : ""}{" "}
-            {quote.existing.map((confirmation) => confirmation.number).join(", ")}. Festschreiben legt eine weitere an. Ersetzt sie eine frühere, rechne nur
-            eine von beiden ab.
+            {quote.existing.map((confirmation) => `${confirmation.number}${confirmation.cancelledOn ? " (storniert)" : ""}`).join(", ")}. Festschreiben legt
+            eine weitere an. Ersetzt sie eine frühere, rechne nur eine von beiden ab.
           </div>
         )}
         <p>Haben vergibt eine Bestätigungsnummer und speichert das PDF dauerhaft.</p>
@@ -90,10 +91,11 @@ function ConfirmationForm({ data }: { data: NewConfirmation }) {
         rolle="kunde"
         name={form.newName}
         onClose={() => form.setNewName(null)}
-        onPickExisting={form.setContactId}
+        onPickExisting={(id) => form.chooseContact(id)}
         onSaved={(contact) => {
-          form.setNewContact(savedAsChoice(contact));
-          form.setContactId(contact.id);
+          const chosen = { ...savedAsChoice(contact), ...kontaktReferenzen(contact) };
+          form.setNewContact(chosen);
+          form.chooseContact(contact.id, chosen);
         }}
       />
     </>

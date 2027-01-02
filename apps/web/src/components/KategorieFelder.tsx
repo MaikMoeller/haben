@@ -20,6 +20,7 @@ import { DatumFeld } from "./DatumFeld.tsx";
 import { Icon } from "./Icon.tsx";
 import { Field } from "./Field.tsx";
 import { CategoryCombobox } from "./CategoryCombobox.tsx";
+import { SatzOption } from "./KontoNummerFelder.tsx";
 import { EigenesKontoWahl, passendesKonto, type OwnAccountChoice } from "./EigenesKontoWahl.tsx";
 import { gruppeVon, kategorieRang } from "./KategorieGruppen.ts";
 import { Select } from "./Select.tsx";
@@ -156,9 +157,9 @@ export function KategorieFelder(props: KategorieFelderProps) {
           <Field label="Steuersatz">
             {(control) => (
               <select {...control} value={value.steuersatz} onChange={(e) => onChange(mitPassendemKonto({ ...value, steuersatz: Number(e.target.value) }))}>
-                <option value={1900}>19 %</option>
-                <option value={700}>7 %</option>
-                {(options.kleinunternehmer || ohneSteuer) && <option value={0}>ohne (Kleinunternehmer)</option>}
+                <SatzOption kategorie={value.kategorie} satz={1900} label="19 %" />
+                <SatzOption kategorie={value.kategorie} satz={700} label="7 %" />
+                {(options.kleinunternehmer || ohneSteuer) && <SatzOption kategorie={value.kategorie} satz={0} label="ohne (Kleinunternehmer)" />}
               </select>
             )}
           </Field>

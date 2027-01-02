@@ -2,7 +2,7 @@ import type { BwaZeileBetraege } from "./bwa-ansicht.ts";
 import { sichtbareZeilen } from "./bwa-ansicht.ts";
 import type { BwaForm, BwaKennzahl } from "./bwa-kennzahlen.ts";
 import type { BwaNachweisZeile } from "./bwa-nachweis.ts";
-import { BWA_PLAN_FORM43, type PlanHerkunftBestandteil } from "./bwa-plan-vergleich.ts";
+import { BWA_PLAN_ERKLAERUNG, type PlanHerkunftBestandteil } from "./bwa-plan-vergleich.ts";
 import { bwaKumuliertText, bwaZeitraumText, type Vergleich, type Zeitraum } from "./bwa-zeitraum.ts";
 import type { KleinunternehmerImZeitraum } from "./kleinunternehmer-stand.ts";
 import type { Kontenrahmen, Versteuerung } from "./kontenplan.ts";
@@ -115,9 +115,9 @@ export function bwaKopf(e: BwaExport): { label: string; wert: string }[] {
 /** Hinweise am Ende: zum Vergleich, Unvollständiges im Zeitraum, dann die anteilige AfA */
 export const bwaHinweise = (e: BwaExport): string[] => [...e.vergleichHinweise, ...e.unvollstaendig, ...(e.afaAnteilig ? [BWA_AFA_ANTEILIG] : [])];
 
-/** Die Erläuterung der Form, mit Plan bei Form 43 dazu, was mit ihm vergleichbar ist */
+/** Die Erläuterung der Form, mit Plan dazu, wie der Vergleich zu lesen ist */
 export const bwaErklaerung = (form: BwaForm, mitPlan: boolean): string =>
-  mitPlan && form === "form43" ? `${BWA_ERKLAERUNG.form43} ${BWA_PLAN_FORM43}` : BWA_ERKLAERUNG[form];
+  mitPlan ? `${BWA_ERKLAERUNG[form]} ${BWA_PLAN_ERKLAERUNG[form]}` : BWA_ERKLAERUNG[form];
 
 /** Ob die Auswertung mit dem Plan vergleicht; entfällt der Vergleich, nicht */
 export const mitPlanvergleich = (e: Pick<BwaExport, "vergleichArt" | "vergleich">): boolean => e.vergleichArt === "plan" && e.vergleich !== null;

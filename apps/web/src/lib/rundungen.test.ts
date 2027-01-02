@@ -11,11 +11,9 @@ function festeRundungen(text: string) {
   for (const treffer of text.matchAll(RUNDUNG)) {
     const wert = treffer[1]!.trim();
     // 0 für gemeinsame Kanten, bis 3px für feine Details, 50% für Kreise und 999px für Pillen.
-    // Der Filter-Chip ist bei 36px Höhe eine Pille, bleibt bei mehrzeiligem Text aber bei 18px.
-    if (wert === "18px" && /(?:^|[{}])\s*\.chip\s*\{[^{}]*$/.test(text.slice(0, treffer.index))) continue;
     const teile = wert
       .replace(/calc\(var\(--(?:card|control|item|small)-radius\) \* [\d.]+(?: \/ \d+)?\)/g, "0")
-      .replace(/var\(--(?:(?:card|control|item|small|sheet)-radius|card-radius-inner)\)/g, "0")
+      .replace(/var\(--(?:(?:card|control|item|small|sheet|chip)-radius|card-radius-inner)\)/g, "0")
       .split(/\s+/);
     if (!teile.every((teil) => /^(?:[0-3](?:px)?|50%|999px)$/.test(teil))) {
       funde.push(`${text.slice(0, treffer.index).split("\n").length}: ${treffer[0].trim()}`);

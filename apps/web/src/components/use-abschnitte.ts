@@ -4,8 +4,9 @@ import { fehlerFelder } from "../lib/format.ts";
 import type { Aufklappen } from "./firma/EinklappAbschnitt.tsx";
 
 // Welche Abschnitte im Accordion eines Beleg-Editors offen stehen (DESIGN.md, Beleg-Editoren), für Serie und
-// Auftragsbestätigung. Wie use-invoice-editor-abschnitte im Rechnungseditor: Ein Fehler an einem Feld darin klappt seinen
+// Dauerbeleg. Wie use-invoice-editor-abschnitte im Rechnungseditor: Ein Fehler an einem Feld darin klappt seinen
 // Abschnitt auf, vom Browser vor dem Fokus, vom Server mit dem Fokus aufs Feld, sobald das Formular wieder frei ist.
+// Die Auftragsbestätigung hat keine Abschnitte und nutzt nur den Fokus nach einem Fehler des Servers.
 
 /** Aus `run` von useAction: führt die Arbeit aus, zeigt einen Fehler als Meldung und sagt, ob es geklappt hat */
 export type Aktion = (work: () => Promise<unknown>, success?: string) => Promise<boolean>;

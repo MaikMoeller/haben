@@ -10,7 +10,7 @@ import { aufgeklappt } from "./warten.ts";
  * - „Rechnungsart, E-Rechnung und Sprache“ (Angebot: „Sprache“): Rechnungsart, E-Rechnungsformat, Anhänge in die E-Rechnung, Sprache
  * In derselben Karte (Accordion) „Zahlungsplan“ (Angebot) nach „Zahlung“, zuletzt „Anhänge“ (gespeicherter Entwurf).
  * Die Serie hat „Zahlung“, „Steuer“, „Referenznummern“, „E-Rechnung“, „Am Termin“ und „Laufzeit und Kündigung“, gespeichert dazu „Anhänge an jeder Rechnung“ und
- * „Anhänge an der nächsten Rechnung“, die Auftragsbestätigung „Bestellung“, der Dauerbeleg
+ * „Anhänge an der nächsten Rechnung“, der Dauerbeleg
  * „Laufzeit und Kündigung“, „USt-IdNr. des Lieferanten“ und „Notiz“.
  */
 

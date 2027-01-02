@@ -37,6 +37,20 @@ Ein Hinweis oben nennt:
 - Zahlungsdienstleister ohne Anfangsbestand,
 - noch nicht zugeordnete Umsätze: Deren Rechnung oder Beleg steht sonst noch als offen in der Vorschau.
 
+## Als CSV und PDF herunterladen
+
+**CSV** und **PDF** im Kopf der Seite laden genau die gezeigte Ansicht herunter, ohne Dialog: mit dem gewählten Horizont, den Schaltern und einem offenen Szenario. Die Summen stimmen mit der Seite überein. In der Datei stehen nacheinander:
+
+- im Kopf die Firma, der Horizont, der Stand, die Annahmen (überfällige Forderungen, Skonto-Termin, Zahlungsverhalten) und das Szenario,
+- die Kennzahlen,
+- die Tabelle je Woche oder Monat mit einer Gesamt-Zeile,
+- alle Posten mit Datum, Text, Quelle, Sicherheit und Betrag,
+- die Hinweise.
+
+Das PDF ist quer auf A4, die CSV im [CSV-Format der Exporte](exporte-inhalt.md#csv-format). Auch die [Steuerberatung](steuerberatung.md) kann beide Links abrufen.
+
+Den Export des Rückblicks beschreibt die [Rückblick-Doku](liquiditaet-rueckblick.md#als-csv-und-pdf-herunterladen).
+
 ## Wobei brauchst du Hilfe?
 
 <div class="grid cards" markdown>

@@ -1,7 +1,7 @@
-import { and, eq, isNotNull, ne, sql } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, ne, sql } from "drizzle-orm";
 import { schema, type Db, type Tx } from "../../db/index.ts";
 import { cancelledIds } from "./cancelled-invoices.ts";
-import { lineBillsConfirmation } from "./delivery-note-billed.ts";
+import { confirmationOfLine, lineBillsConfirmation } from "./delivery-note-billed.ts";
 import { correctedQuantities } from "./korrektur-menge.ts";
 import { firstCreated, firstIssueDate } from "./predecessors.ts";
 
@@ -49,4 +49,35 @@ export async function invoicedByPosition(q: Db | Tx, confirmationId: string, exc
     sums.set(position, (sums.get(position) ?? 0) + perInvoice[i]!.quantity);
   });
   return { final, drafts, perInvoice };
+}
+
+/**
+ * Berechnete Menge mehrerer Bestätigungen, Entwürfe eingeschlossen, je `${confirmationId}:${position}` in einer Abfrage. Nur wo
+ * eine festgeschriebene Korrektur Mengen ändern kann, rechnet `invoicedByPosition` einzeln nach.
+ */
+export async function billedByConfirmation(q: Db | Tx, confirmationIds: string[]): Promise<Map<string, number>> {
+  if (confirmationIds.length === 0) return new Map();
+  const l = schema.invoiceLines;
+  const inv = schema.invoices;
+  const rows = await q
+    .select({
+      id: sql<string>`${confirmationOfLine}`.as("confirmation"),
+      position: sql<number>`${l.confirmationPosition}`,
+      quantity: sql<string>`sum(${l.quantity})`,
+      corrected: sql<boolean>`bool_or(exists (select 1 from invoices k where k.corrects_id = invoices.id and k.kind = 'korrektur' and k.status = 'final'))`,
+    })
+    .from(l)
+    .innerJoin(inv, eq(inv.id, l.invoiceId))
+    .where(
+      and(inArray(confirmationOfLine, confirmationIds), eq(inv.kind, "rechnung"), isNotNull(l.confirmationPosition), sql`${inv.id} not in (${cancelledIds})`),
+    )
+    .groupBy(sql`confirmation`, l.confirmationPosition);
+  const billed = new Map(rows.map((row) => [`${row.id}:${row.position}`, Number(row.quantity)]));
+  for (const id of new Set(rows.flatMap((row) => (row.corrected ? row.id : [])))) {
+    const { final, drafts } = await invoicedByPosition(q, id);
+    for (const position of new Set([...final.keys(), ...drafts.keys()])) {
+      billed.set(`${id}:${position}`, (final.get(position) ?? 0) + (drafts.get(position) ?? 0));
+    }
+  }
+  return billed;
 }

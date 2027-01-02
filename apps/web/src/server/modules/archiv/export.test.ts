@@ -93,6 +93,7 @@ describe.skipIf(!testDatabaseUrl)("Jahresarchiv (Postgres)", () => {
       ('AB-2022-001', 2022, 1, '2022-09-05', ${contact.id}, ${confirmation}::jsonb, ${Buffer.from("%PDF-Anderes Jahr")})`;
     // Lieferschein zur Bestätigung (#2479); einer aus 2027 gehört nicht ins Archiv 2026
     const [ab] = await sql`select id from order_confirmations where number = 'AB-2026-001'`;
+    await sql`insert into order_confirmation_cancellations (order_confirmation_id, date, reason) values (${ab!.id}, '2026-09-20', 'Abbestellt')`;
     const lieferschein = JSON.stringify({
       buyer: { name: "Nordwerk Software GmbH" },
       reference: { kind: "auftragsbestaetigung", number: "AB-2026-001" },
@@ -234,7 +235,7 @@ describe.skipIf(!testDatabaseUrl)("Jahresarchiv (Postgres)", () => {
     expect(text(pdf)).toBe("%PDF-Archivtest");
     expect(files["auftragsbestaetigungen/AB-2022-001.pdf"]).toBeUndefined();
     expect(text(files["auftragsbestaetigungen/auftragsbestaetigungen.csv"])).toContain(
-      `AB-2026-001;2026-09-05;Nordwerk Software GmbH;;50,00;9,50;59,50;EUR;${sha256(pdf!)};AB-2026-001.pdf;`,
+      `AB-2026-001;2026-09-05;Nordwerk Software GmbH;;50,00;9,50;59,50;EUR;2026-09-20;Abbestellt;${sha256(pdf!)};AB-2026-001.pdf;`,
     );
   });
 

@@ -20,6 +20,7 @@ vi.mock("@haben/dokumente", async (importOriginal) => {
 describe.skipIf(!testDatabaseUrl)("Lieferscheine (Postgres)", () => {
   let notes: typeof import("./delivery-notes.ts") &
     typeof import("./delivery-notes-read.ts") &
+    typeof import("./confirmation-delivery-state.ts") &
     typeof import("./delivery-note-error.ts") &
     typeof import("./delivery-notes-list.ts");
   let changes: typeof import("./delivery-note-changes.ts");
@@ -43,6 +44,7 @@ describe.skipIf(!testDatabaseUrl)("Lieferscheine (Postgres)", () => {
     notes = {
       ...(await import("./delivery-notes.ts")),
       ...(await import("./delivery-notes-read.ts")),
+      ...(await import("./confirmation-delivery-state.ts")),
       ...(await import("./delivery-note-error.ts")),
       ...(await import("./delivery-notes-list.ts")),
     };

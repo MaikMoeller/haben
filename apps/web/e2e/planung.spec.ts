@@ -601,6 +601,10 @@ test("Planung: Bearbeiten mit Kostenart-Reglern, Hand-0, Quellen-Banner und gepr
     await monatSteuern.fill("0");
     await mitServerAufrufen(page, () => monatSteuern.press("Enter"));
     await expect(monatSteuern).toHaveValue("0,00");
+    // Der ersetzte Monat zählt auch beim ursprünglichen Posten nicht mehr
+    const posten = page.getByRole("table", { name: /^Woraus .* besteht$/ }).getByRole("row", { name: /^Steuern vom Einkommen und Ertrag Bisherige Buchungen/ });
+    await expect(posten).toContainText("0,00 €");
+    await expect(posten).not.toContainText("120,00");
 
     // Eine neue Quelle löst nur den Hinweis aus. Erst die sichtbare Vorschau, danach das Speichern ändert den Plan.
     buchungen.push(await planBuchung(page, `Plan bearbeiten neue Quelle ${JAHR}`, "4360", "60,00"));

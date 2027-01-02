@@ -134,7 +134,7 @@ Auswahl mit Suche nach dem Namen oder dem Code aus zwei Buchstaben (ISO 3166-1),
 
 ### Bestellnummer des Kunden, Vertragsnummer
 
-Vorgabe für neue Rechnungen, Angebote und wiederkehrende Rechnungen (siehe [Bestellung und Vertrag](kontakte-rechnungen.md#bestellung-und-vertrag)).
+Vorgabe für neue Rechnungen, Angebote, Auftragsbestätigungen und wiederkehrende Rechnungen (siehe [Bestellung und Vertrag](kontakte-rechnungen.md#bestellung-und-vertrag)).
 
 ### Standardformat für Rechnungen
 

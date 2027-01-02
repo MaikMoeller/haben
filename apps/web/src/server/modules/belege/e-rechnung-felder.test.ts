@@ -14,6 +14,7 @@ function rechnung(taxes: { rate: number; base: number; tax: number }[]): Incomin
     syntax: "cii",
     typeCode: "380",
     isCreditNote: false,
+    rounding: 0,
     number: "2026/118",
     issueDate: "2026-09-15",
     currency: "EUR",
@@ -85,5 +86,29 @@ describe("überlange Angaben einer E-Rechnung", () => {
   it("lässt übliche Angaben ohne Hinweis stehen", () => {
     const fields = fieldsFromEInvoice(normal);
     expect(fields).toMatchObject({ supplierName: "Hofladen Kramer", invoiceNumber: "2026/118", currency: "EUR", warnings: [] });
+  });
+});
+
+describe("Rundungsbetrag (BT-114, #4610)", () => {
+  const zeile = (description: string, net: number) => ({ description, quantity: 1000, unit: "C62", unitPrice: net, taxRate: 1900, net });
+  const shop = (rounding: number) => ({
+    ...rechnung([{ rate: 1900, base: 3678, tax: 699 }]),
+    rounding,
+    lines: [zeile("Bastelset", 3175), zeile("Versand", 503)],
+  });
+
+  it("zählt zum Netto, zur größten Position und zum Gesamtbetrag laut Beleg", () => {
+    expect(fieldsFromEInvoice(shop(1))).toMatchObject({
+      amounts: [{ taxRate: 1900, net: 3679, tax: 699 }],
+      positionen: [{ net: 3176 }, { net: 503 }],
+      statedGross: 4378,
+      warnings: [],
+    });
+  });
+
+  it("ab einem Euro bleibt er draußen und Haben weist darauf hin", () => {
+    const felder = fieldsFromEInvoice(shop(100));
+    expect(felder).toMatchObject({ amounts: [{ net: 3678 }], statedGross: 4377 });
+    expect(felder.warnings.join()).toContain("BT-114");
   });
 });

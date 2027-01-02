@@ -15,7 +15,7 @@ Diese Seite nennt die Dateien zu Dokumenten, Anlagen und Kasse. Journal, Bank, S
 | --- | --- |
 | `LIESMICH.txt` | Firma, Steuernummer, Zeitraum, Erstellungszeitpunkt, Haben-Version, Erklärung aller Ordner, Prüfanleitung und Hinweise zur Aufbewahrung |
 | `angebote/` | Nur wenn vorhanden: festgeschriebene Angebote als PDF, `angebote.csv` mit Antwort des Kunden, Rechnung, Beträgen in der Währung des Angebots (ohne laufende Positionen), Währung, SHA-256 und Intervall laufender Positionen; ihre [Anhänge](angebote-positionen.md#anhänge) unter `angebote/anhaenge/` (Name: Nummer_Dateiname) mit `anhaenge.csv` (Angebot, ursprünglicher Dateiname, Größe, SHA-256, ID, Angehängt am) |
-| `auftragsbestaetigungen/` | Nur wenn vorhanden: festgeschriebene Auftragsbestätigungen als gespeichertes PDF, `auftragsbestaetigungen.csv` mit Nummer, Belegdatum, Kunde, Angebot (falls aus einem Angebot), Beträgen in der Währung der Bestätigung, Währung und SHA-256 |
+| `auftragsbestaetigungen/` | Nur wenn vorhanden: festgeschriebene Auftragsbestätigungen als gespeichertes PDF, `auftragsbestaetigungen.csv` mit Nummer, Belegdatum, Kunde, Angebot (falls aus einem Angebot), Beträgen in der Währung der Bestätigung, Währung, Storno (Datum und Grund) und SHA-256 |
 | `lieferscheine/` | Nur wenn vorhanden: festgeschriebene [Lieferscheine](lieferscheine.md#lieferscheine) als PDF und `lieferscheine.csv` mit Nummer, Datum, Lieferdatum, Kunde, Auftragsbestätigung, Rechnung, Storno, Ersatz und SHA-256 |
 | `rechnungen/` | Festgeschriebene Rechnungen, Stornos und Korrekturen als PDF und E-Rechnungs-XML (bei ZUGFeRD steckt das XML zusätzlich im PDF, ohne PDF übernommene nur als XML); `rechnungen.csv` mit Beträgen (in Euro; bei Fremdwährung mit Währung und Kurs), Format, Zeitpunkt der Festschreibung und SHA-256. Entwürfe fehlen. Nur wenn vorhanden: [zusätzliche und nachgereichte Anhänge](rechnungen-versenden.md#zusätzliche-anhänge) unter `rechnungen/anhaenge/` (Name: Nummer_Dateiname) mit `anhaenge.csv` (Rechnung, ursprünglicher Dateiname, Größe, SHA-256, ID, Angehängt am). |
 | `rechnungen/verrechnungen.csv` | Nur wenn vorhanden: [Verrechnungen einer Rechnung mit ihrer Korrektur](rechnungen-verrechnen.md#verrechnen-ohne-zahlung) ohne Zahlung, je Verrechnung eine Zeile für jede Seite: Datum, Rechnung, Gegenbeleg, Betrag, Notiz, „Hebt auf“, „Paar“ (verbindet beide Zeilen; die Gegenzeilen einer Aufhebung haben ein eigenes), „Angelegt“ und die IDs von Rechnung und Gegenbeleg; aufgehobene als Gegenzeile, nur dort ist „Hebt auf“ gefüllt |
@@ -35,10 +35,10 @@ Diese Seite nennt die Dateien zu Dokumenten, Anlagen und Kasse. Journal, Bank, S
 
 ## CSV-Format
 
-Alle CSV-Dateien im Archiv, die EÜR, die [Kostenstellenauswertung](buchhaltung-kostenstellen.md#kostenstellen-auswerten) und die [Kunden](auswertungen-kunden.md) als CSV sind gleich aufgebaut:
+Alle CSV-Dateien im Archiv, die EÜR, die [Kostenstellenauswertung](buchhaltung-kostenstellen.md#kostenstellen-auswerten), die [Kunden](auswertungen-kunden.md) und die [Liquidität](liquiditaet.md#als-csv-und-pdf-herunterladen) als CSV sind gleich aufgebaut:
 
 - UTF-8 mit BOM, Trennzeichen Semikolon, Zeilenende CRLF
 - Beträge mit Dezimalkomma und ohne Tausenderpunkt (`1234,56`), negative mit Minus; in Euro, außer `angebote.csv` und `auftragsbestaetigungen.csv`, die den Betrag in der Währung des Belegs nennen
-- Datumsangaben als `JJJJ-MM-TT`, Zeitpunkte in UTC nach ISO 8601
+- Datumsangaben als `JJJJ-MM-TT`, Zeitpunkte in UTC nach ISO 8601; bei der Liquidität gilt das für die Datumsspalten, in Kopf und Texten steht `TT.MM.JJJJ`
 - Felder mit Semikolon, Anführungszeichen oder Zeilenumbruch in Anführungszeichen, Anführungszeichen verdoppelt (RFC 4180)
 - Wahrheitswerte als `ja` bzw. `nein`

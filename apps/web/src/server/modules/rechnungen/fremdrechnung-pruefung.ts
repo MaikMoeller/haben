@@ -3,7 +3,7 @@ import { land } from "../../../lib/land.ts";
 import type { Tx } from "../../db/index.ts";
 import { sellerIssues, type Company, type Contact } from "../stammdaten/index.ts";
 import { sphaereFehlt } from "./fremdrechnung-kostenstellen.ts";
-import type { AdoptInput } from "./fremdrechnung.ts";
+import type { AdoptInput } from "./fremdrechnung-eingabe.ts";
 import { nichtDruckbar, zeichenVerhindern } from "./fremdrechnung-zeichen.ts";
 import { InvoiceError } from "./invoice-error.ts";
 import { kleinunternehmerAmLeistungstag } from "./kleinunternehmer-leistung.ts";

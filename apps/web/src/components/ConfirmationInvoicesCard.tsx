@@ -36,6 +36,7 @@ export function ConfirmationInvoicesCard({
   invoices,
   canCreate,
   blocked,
+  cancelled = false,
 }: {
   confirmationId: string;
   lines: Line[];
@@ -43,6 +44,8 @@ export function ConfirmationInvoicesCard({
   canCreate: boolean;
   /** Grund, warum hier keine Rechnung entsteht (das Angebot wird am Angebot abgerechnet); null = keiner */
   blocked: string | null;
+  /** Nach dem Storno der Bestätigung (#4707) lässt sich nur noch Geliefertes berechnen */
+  cancelled?: boolean;
 }) {
   const navigate = useNavigate();
   const create = useServerFn(invoiceFromConfirmation);
@@ -52,22 +55,27 @@ export function ConfirmationInvoicesCard({
       const invoice = await create({ data: { id: confirmationId, scope } });
       await navigate({ to: "/rechnungen/$id", params: { id: invoice.id } });
     });
-  const open = lines.some((line) => rest(line, line.confirmed) > 0);
   const delivered = lines.some((line) => rest(line, Math.min(line.delivered, line.confirmed)) > 0);
-  const over = lines.filter((line) => line.invoiced + line.invoicedInDrafts > line.confirmed);
+  const open = cancelled ? delivered : lines.some((line) => rest(line, line.confirmed) > 0);
+  const limit = (line: Line) => (cancelled ? line.delivered : line.confirmed);
+  const nothingDelivered = cancelled && lines.every((line) => line.delivered === 0);
+  const over = lines.filter((line) => rest(line, limit(line)) < 0);
   return (
     <section className="card" aria-labelledby="invoices-heading">
       <h2 id="invoices-heading">Rechnungen</h2>
       <NoticeBanner notice={notice} />
       {over.map((line) => (
         <p key={line.position} className="banner">
-          {line.description}: {formatQuantity(line.invoiced + line.invoicedInDrafts)} {line.unit} berechnet, bestätigt sind {formatQuantity(line.confirmed)}{" "}
-          {line.unit}.
+          {line.description}: {formatQuantity(line.invoiced + line.invoicedInDrafts)} {line.unit} berechnet, aber nur {formatQuantity(limit(line))}{" "}
+          {cancelled ? "geliefert" : "bestätigt"}.
         </p>
       ))}
       {invoices.length === 0 ? (
         <p className="small muted" style={{ margin: 0 }}>
-          Noch keine Rechnung. Eine neue übernimmt die Positionen mit der Menge, die noch nicht berechnet ist.
+          Noch keine Rechnung.{" "}
+          {cancelled
+            ? !nothingDelivered && "Eine neue übernimmt nur, was geliefert ist."
+            : "Eine neue übernimmt die Positionen mit der Menge, die noch nicht berechnet ist."}
         </p>
       ) : (
         invoices.map((invoice) => (
@@ -85,27 +93,33 @@ export function ConfirmationInvoicesCard({
           <p className="small muted">{blocked}</p>
         ) : open ? (
           <div className="actions">
-            <div className="split-btn">
+            <div className={cancelled ? "split-btn-solo" : "split-btn"}>
               <button type="button" className="btn" onClick={() => void onCreate("offen")} disabled={busy}>
                 Rechnung erstellen
               </button>
-              <MoreActionsMenu
-                label="Weitere Arten der Rechnung"
-                icon="chevron-down"
-                items={[
-                  {
-                    key: "geliefert",
-                    label: "Nur Geliefertes berechnen",
-                    disabled: busy || !delivered,
-                    hinweis: delivered ? undefined : "Nichts geliefert, das noch nicht berechnet ist",
-                    onSelect: () => void onCreate("geliefert"),
-                  },
-                ]}
-              />
+              {!cancelled && (
+                <MoreActionsMenu
+                  label="Weitere Arten der Rechnung"
+                  icon="chevron-down"
+                  items={[
+                    {
+                      key: "geliefert",
+                      label: "Nur Geliefertes berechnen",
+                      disabled: busy || !delivered,
+                      hinweis: delivered ? undefined : "Nichts geliefert, das noch nicht berechnet ist",
+                      onSelect: () => void onCreate("geliefert"),
+                    },
+                  ]}
+                />
+              )}
             </div>
           </div>
         ) : (
-          <p className="small muted">Alle Positionen stehen schon auf Rechnungen.</p>
+          <p className="small muted">
+            {nothingDelivered
+              ? "Es ist nichts geliefert, das sich berechnen lässt."
+              : `${cancelled ? "Alles Gelieferte steht" : "Alle Positionen stehen"} schon auf Rechnungen.`}
+          </p>
         ))}
     </section>
   );

@@ -296,7 +296,7 @@ async function aufnehmen(actor: string, file: { bytes: Uint8Array; filename: str
           lines,
           parties: partiesOfEInvoice(invoice),
           invoiceNumber: invoice.number,
-          gross: invoice.gross,
+          gross: invoice.gross + invoice.rounding,
           currency: invoice.currency,
           typeCode: invoice.typeCode,
           isCreditNote: invoice.isCreditNote,
