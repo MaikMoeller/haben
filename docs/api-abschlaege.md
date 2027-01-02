@@ -56,7 +56,7 @@ In der Antwort stehen die Abzüge als eigene Zeilen in `lines`, mit der ID der A
 | --- | --- |
 | `id` | Kennung der Zahlung; daran erkennt dein Werkzeug, welche es schon kennt |
 | `date` | Tag, an dem die Zahlung wirkt (`JJJJ-MM-TT`); bei der Bank der Buchungstag des Umsatzes, wenn die Zuordnung keinen eigenen Tag nennt |
-| `amount` | Betrag in Cent; negativ für eine Gegenzeile und eine Rücklastschrift |
+| `amount` | Betrag in Cent. Eine Gegenzeile hat das umgekehrte Vorzeichen der aufgehobenen Zahlung. Eine Rücklastschrift ist negativ. |
 | `kind` | `bank` (Bankabgleich), `kasse` (Kassenbuch), `verrechnung` (mit einer Korrektur) oder `ausbuchung` (Skonto, Forderungsausfall, Kursdifferenz) |
 | `reverses` | bei einer Gegenzeile die `id` der aufgehobenen Zahlung, sonst `null` |
 

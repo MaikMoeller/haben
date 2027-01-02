@@ -4,19 +4,32 @@ import { db, schema } from "../../db/index.ts";
 import { melden, WEBHOOK_ACTOR } from "../webhooks/index.ts";
 import { invoicePaymentGroup, invoicePaymentGroups } from "./advance-payment-group.ts";
 
-/** Art einer Zahlungszeile in GET /rechnungen/{id} */
+/** Art einer Zahlungszeile in der REST-API */
 export type ZahlungsArt = "bank" | "kasse" | "verrechnung" | "ausbuchung";
 
 export interface Zahlungszeile {
   id: string;
   /** Tag, an dem die Zahlung wirkt: bei der Bank der Tag der Zuordnung, sonst der Buchungstag des Umsatzes */
   date: string;
-  /** Mit dem Vorzeichen des bezahlten Betrags: Gegenzeile und Rücklastschrift negativ */
+  /** Mit dem Vorzeichen des bezahlten Betrags. Gegenzeilen kehren das Vorzeichen um, Rücklastschriften sind negativ. */
   amount: number;
   kind: ZahlungsArt;
   /** Gegenzeile: die aufgehobene Zeile */
   reverses: string | null;
 }
+
+// Einmal je Zuordnung, auch wenn Original und Ersatz dieselbe Zahlung anzeigen (#104).
+const ZAHLUNGSZEILEN = sql`(
+  select a.invoice_id, a.id, coalesce(a.date, b.booking_date) as date, a.amount, 'bank' as kind, a.reverses_id as reverses, a.created_at
+    from allocations a join bank_transactions b on b.id = a.transaction_id
+  union all select invoice_id, id, date, amount, 'kasse', reverses_id, created_at from cash_entries
+  union all select invoice_id, id, date, amount, 'verrechnung', reverses_id, created_at from invoice_settlements
+  union all select invoice_id, id, date, amount, 'ausbuchung', reverses_id, created_at from write_offs
+)`;
+const REIHENFOLGE = sql`z.date, z.created_at, z.id`;
+const FELDER = sql`z.id, to_char(z.date, 'YYYY-MM-DD') as date, z.amount, z.kind, z.reverses`;
+
+type Zeile = Omit<Zahlungszeile, "amount"> & { amount: string };
 
 /**
  * Zahlungen auf die Rechnung (#3551) aus Bank, Kasse, Verrechnung und Ausbuchung, mit Gegenzeilen, nach Datum. Beim
@@ -26,15 +39,24 @@ export interface Zahlungszeile {
  */
 export async function rechnungZahlungen(invoiceId: string): Promise<Zahlungszeile[]> {
   const ids = await invoicePaymentGroup(invoiceId);
-  const rows = await db.execute<{ id: string; date: string; amount: string; kind: ZahlungsArt; reverses: string | null }>(sql`
-    select id, to_char(date, 'YYYY-MM-DD') as date, amount, kind, reverses from (
-      select a.id, coalesce(a.date, b.booking_date) as date, a.amount, 'bank' as kind, a.reverses_id as reverses, a.created_at
-        from allocations a join bank_transactions b on b.id = a.transaction_id where a.invoice_id in ${ids}
-      union all select id, date, amount, 'kasse', reverses_id, created_at from cash_entries where invoice_id in ${ids}
-      union all select id, date, amount, 'verrechnung', reverses_id, created_at from invoice_settlements where invoice_id in ${ids}
-      union all select id, date, amount, 'ausbuchung', reverses_id, created_at from write_offs where invoice_id in ${ids}
-    ) z order by z.date, z.created_at, z.id`);
+  const rows = await db.execute<Zeile>(sql`select ${FELDER} from ${ZAHLUNGSZEILEN} z where z.invoice_id in ${ids} order by ${REIHENFOLGE}`);
   return rows.map((r) => ({ ...r, amount: Number(r.amount) }));
+}
+
+/** Zahlungen je Kontakt an der ursprünglich bebuchten Rechnung, ohne Mehrfachzählung beim Rechnungsaustausch. */
+export async function kontaktZahlungen(contactId: string, limit: number, offset: number) {
+  // Der LEFT JOIN liefert die Gesamtzahl im selben Stand auch dann, wenn die Seite hinter dem letzten Treffer liegt.
+  type Treffer = (Zeile & { invoiceId: string }) | { id: null };
+  const rows = await db.execute<Treffer & { total: number }>(sql`
+    with zahlungen as (
+      select z.* from ${ZAHLUNGSZEILEN} z join invoices i on i.id = z.invoice_id where i.contact_id = ${contactId}
+    )
+    select t.total, z.invoice_id as "invoiceId", ${FELDER}
+    from (select count(*)::int as total from zahlungen) t
+    left join (select * from zahlungen z order by ${REIHENFOLGE} limit ${limit} offset ${offset}) z on true
+    order by ${REIHENFOLGE}`);
+  const data = rows.flatMap(({ total, ...r }) => (r.id === null ? [] : [{ ...r, amount: Number(r.amount) }]));
+  return { data, total: rows[0]!.total };
 }
 
 /**

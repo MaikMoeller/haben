@@ -16,6 +16,7 @@ import { INVOICE_ATTACHMENT_ROUTES } from "./invoice-attachments.ts";
 import { INVOICE_FINALIZE_ROUTES } from "./invoice-finalize.ts";
 import { DELIVERY_NOTE_FINALIZE_ROUTES } from "./delivery-note-finalize.ts";
 import { INVOICE_DUNNING_ROUTES } from "./invoice-dunning.ts";
+import { CONTACT_PAYMENTS_ROUTE } from "./kontakt-zahlungen.ts";
 import { MANDATE_ROUTES } from "./mandate.ts";
 import { NUMBERING_ROUTES } from "./nummernkreise.ts";
 import { TAG_ROUTES } from "./tags.ts";
@@ -141,6 +142,7 @@ export const API_ROUTES: ApiRoute[] = [
   },
   ...TAG_ROUTES,
   ...MANDATE_ROUTES,
+  CONTACT_PAYMENTS_ROUTE,
   {
     method: "GET",
     path: "/rechnungen",

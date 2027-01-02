@@ -188,7 +188,7 @@ export { empfaengerFehlt } from "./beleg-kaeufer.ts";
 export { correctionDetails } from "./correction-remainder.ts";
 export { cancelInvoice, createCorrection } from "./invoice-cancellation.ts";
 export { bezahltMelden } from "./webhook-bezahlt.ts";
-export { rechnungZahlungen, zahlungMelden, type Zahlungszeile } from "./webhook-zahlung.ts";
+export { kontaktZahlungen, rechnungZahlungen, zahlungMelden, type Zahlungszeile } from "./webhook-zahlung.ts";
 export { buyerFrom, draftSeller, enteredLines, sellerFrom } from "./invoice-document.ts";
 export { assertCustomer } from "./draft-kunde.ts";
 export { createDraft, deleteDraft, insertDraft, newDraftDefaults, updateDraft } from "./invoice-drafts.ts";
