@@ -2947,7 +2947,7 @@ button.fund-eintrag { cursor: pointer; }
   :where(:root:not([data-nav="collapsed"])) .recurring-cols > * { min-width: 0; overflow-wrap: anywhere; }
 }
 /* Verkaufslisten neben der ausgeklappten Seitenleiste zweizeilig wie am Handy (siehe .invoice-cols bis 760 px), bis die Liste
-   720 px breit ist (#4704). Medien- statt Containerabfrage wie beim Mahnwesen. Der Selektor steht bewusst ohne :where,
+   mit der Seitenleiste ab Werk (232 px) 720 px breit ist (#4704). Medien- statt Containerabfrage wie beim Mahnwesen. Der Selektor steht bewusst ohne :where,
    damit er die schmalen Spalten aus zeilen-aktionen.css und dokument-vorschau.css schlägt, die danach laden */
 @media (min-width: 861px) and (max-width: 1073px) {
   :root:not([data-nav="collapsed"]) .table-row.invoice-cols {
@@ -2965,7 +2965,7 @@ button.fund-eintrag { cursor: pointer; }
     .status-label { flex: none; }
     .status-urgent .status-label { margin-left: 0; margin-right: -8px; }
     .status-detail { padding-left: 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .mail-mark { margin-left: 0; }
+    > :nth-child(5) .mail-mark { margin-left: 0; }
   }
 }
 

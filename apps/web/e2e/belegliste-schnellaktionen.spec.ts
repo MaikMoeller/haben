@@ -1,4 +1,5 @@
 import { expect, type Locator, type Page, test } from "@playwright/test";
+import { testClient } from "../src/server/test-db-client.ts";
 import { SESSION } from "./daten.ts";
 import { axeVerstoesse, bestaetigen, editorMenue, kundeWaehlen } from "./einrichtung.ts";
 import { HANDY, LAPTOP } from "./kopfzeile.ts";
@@ -481,3 +482,28 @@ for (const { ort, width } of [
     expect(fehler).toEqual([]);
   });
 }
+
+test("Auftragsbestätigungen: Das Brief-Symbol steht neben der Seitenleiste mit Abstand hinter der Nummer (#4704)", async ({ page }) => {
+  await gehe(page, "/auftragsbestaetigungen");
+  const href = await festgeschrieben(page).locator("a.table-row").getAttribute("href");
+  // Der Durchlauf hat keinen Mailserver: Der Versand steht nur in der Datenbank
+  const sql = testClient(process.env.E2E_DATABASE_URL!, { max: 1 });
+  try {
+    await sql`insert into mail_log (kind, recipient, subject, ok, order_confirmation_id)
+      values ('auftragsbestaetigung', 'probe@example.com', 'Auftragsbestätigung', true, ${href!.split("/").pop()!})`;
+  } finally {
+    await sql.end();
+  }
+  for (const width of [390, 900, 1100]) {
+    await page.setViewportSize({ width, height: 800 });
+    await gehe(page, "/auftragsbestaetigungen");
+    const nummer = page.locator(`a.confirmation-cols[href="${href}"] > :first-child`);
+    await expect(nummer.locator(".mail-mark svg")).toBeVisible();
+    const abstand = await nummer.evaluate((zelle) => {
+      const bereich = document.createRange();
+      bereich.selectNodeContents(zelle.firstChild!);
+      return zelle.querySelector(".mail-mark svg")!.getBoundingClientRect().left - [...bereich.getClientRects()].at(-1)!.right;
+    });
+    expect(abstand, `Abstand bei ${width} px`).toBeGreaterThanOrEqual(4);
+  }
+});
