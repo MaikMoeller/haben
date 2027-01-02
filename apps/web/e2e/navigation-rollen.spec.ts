@@ -5,7 +5,7 @@ import { THEMES } from "../src/lib/theme.ts";
 /**
  * Ist die Navigation höher als das Fenster, rollen am Desktop nur die Menüpunkte (.nav-body); die Marke mit dem
  * Firmennamen bleibt stehen. Die Leiste ist schmal, sitzt an der Kante der Navigation und hebt sich mit mindestens
- * 3 : 1 von --nav ab (WCAG 2.2, 1.4.11). Mit dem CSS der App in einer eigenen Seite, braucht keinen Server.
+ * 3 : 1 von --nav-background-color ab (WCAG 2.2, 1.4.11). Mit dem CSS der App in einer eigenen Seite, braucht keinen Server.
  */
 
 /** Ein Menüpunkt wie in NavMenu.tsx: 18px-Symbol vor dem Text, auf Wunsch der aktive */
@@ -155,7 +155,7 @@ test("der aktive Menüpunkt wird nur fetter, nicht kleiner (Linux, hintslight)",
       // Nur das „R“: 12px Innenabstand, 18px Symbol und 12px Abstand vor dem Text, das „h“ reicht in beiden Stärken gleich hoch
       const bild = await page.screenshot({ clip: { x: box.x + 42, y: box.y, width: 8, height: box.height } });
       // Pixelzeilen mit Schrift: heller als die Mitte zwischen Fläche (links oben) und hellstem Pixel, so zählt die graue
-      // Schrift auf --nav wie die weiße auf --nav-active
+      // Schrift auf --nav-background-color wie die weiße auf --nav-surface
       return page.evaluate(async (png) => {
         const pixel = await createImageBitmap(await (await fetch(`data:image/png;base64,${png}`)).blob());
         const leinwand = new OffscreenCanvas(pixel.width, pixel.height).getContext("2d")!;

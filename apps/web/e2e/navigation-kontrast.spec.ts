@@ -6,7 +6,7 @@ const CSS = readFileSync(new URL("../src/styles.css", import.meta.url), "utf8");
 
 /**
  * Die blassen Texte der Navigation (Gruppennamen, Rolle unter dem Namen, Version) tragen `opacity`; axe übergeht
- * den Gruppennamen (aria-hidden). Der Test rechnet den Kontrast selbst: Schriftfarbe mit Deckkraft auf `--nav`,
+ * den Gruppennamen (aria-hidden). Der Test rechnet den Kontrast selbst: Schriftfarbe mit Deckkraft auf `--nav-background-color`,
  * WCAG 2.2, 1.4.3, mindestens 4,5 : 1, in jeder Farbe hell und dunkel. Braucht keinen Server.
  */
 const TEXTE = [".nav-group-label", ".nav-user-meta", ".nav-version", ".nav-link", ".nav-foot"];
@@ -106,14 +106,14 @@ for (const { id } of THEMES) {
       const html = page.locator("html");
       const beleg = page.locator(".beleg-ansicht");
       // Das Papier bleibt weiß. Auch im dunklen Modus gelten die Akzente des hellen Themes.
-      const akzente = await farben(html, ["--accent", "--accent-ink", "--accent-soft"]);
+      const akzente = await farben(html, ["--accent", "--accent-text", "--accent-surface"]);
       await html.evaluate((el, modus) => el.setAttribute("data-mode", modus), mode);
-      expect(await farben(beleg, ["--finding", "--finding-ink", "--finding-soft"])).toEqual(akzente);
+      expect(await farben(beleg, ["--finding", "--finding-text", "--finding-surface"])).toEqual(akzente);
       await expect(page.locator(".brand")).toHaveCSS("color", "rgb(255, 255, 255)");
 
       const farbe = "rgb(171, 205, 239)";
       const fund = "rgb(18, 52, 86)";
-      await page.addStyleTag({ content: `:root { --nav-ink-strong: ${farbe}; --finding: ${fund}; --finding-ink: #234567; --finding-soft: #fedcba; }` });
+      await page.addStyleTag({ content: `:root { --nav-text-strong: ${farbe}; --finding: ${fund}; --finding-text: #234567; --finding-surface: #fedcba; }` });
       for (const ziel of [".brand", ".brand-firma-voll", ".nav-mark-preview", ".nav-link[data-status]", ".nav-avatar", ".nav-user-name"]) {
         await expect(page.locator(ziel)).toHaveCSS("color", farbe);
       }

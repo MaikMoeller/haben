@@ -24,7 +24,7 @@ function EintragZeile({ eintrag: e, busy, onStornieren }: { eintrag: TripLogEntr
   const storniert = e.reversedOn !== null;
   const angaben = [e.purpose, e.partner, e.detour && `Umweg: ${e.detour}`].filter(Boolean).join(" · ");
   return (
-    <tr style={storniert ? { color: "var(--muted)" } : undefined}>
+    <tr style={storniert ? { color: "var(--text-subtle)" } : undefined}>
       <td data-label="Datum">{tage(e)}</td>
       <td data-label="Eintrag" style={{ overflowWrap: "anywhere" }}>
         <span style={{ fontWeight: 500, textDecoration: storniert ? "line-through" : undefined }}>{titelDer(e)}</span>

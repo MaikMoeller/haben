@@ -512,7 +512,7 @@ test("Farbe und Modus wechseln, Version unten in der Navigation", async () => {
   await expect(html).toHaveAttribute("data-mode", "dark");
   // Die Browserleiste am Handy nimmt die Farbe der Navigation, auch nach einem Seitenwechsel
   const themeColor = page.locator('meta[name="theme-color"]');
-  const navFarbe = () => page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--nav").trim());
+  const navFarbe = () => page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--nav-background-color").trim());
   expect(await navFarbe()).not.toBe("#16211c");
   await expect(themeColor).toHaveAttribute("content", await navFarbe());
   await nav.getByRole("link", { name: "Rechnungen", exact: true }).filter({ visible: true }).click();

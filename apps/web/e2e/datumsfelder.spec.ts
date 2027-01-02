@@ -304,7 +304,7 @@ test("Rechnungsdatum: ungültiger Tag, Höhe und deutsche Schreibweise, kurzes D
     const rahmen = () => feld.evaluate((el) => getComputedStyle(el).borderTopColor);
     const rot = await feld.evaluate((el) => {
       const probe = document.createElement("span");
-      probe.style.color = "var(--danger-ink)";
+      probe.style.color = "var(--danger)";
       el.parentElement?.append(probe);
       const farbe = getComputedStyle(probe).color;
       probe.remove();

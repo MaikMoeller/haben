@@ -44,23 +44,33 @@ const regeln = (text: string) => [...text.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map
 describe("Stellschrauben für Betreiber", () => {
   it("haben in @layer tokens die Vorgaben von vorher", () => {
     const vorgaben = block(":root", ebene);
-    expect(vorgaben["--ground-image"]).toBe("none");
+    expect(vorgaben["--background-image"]).toBe("none");
     expect(vorgaben["--card-shadow"]).toBe("var(--shadow-xs)");
-    expect(vorgaben["--surface-blur"]).toBe("none");
-    expect(vorgaben["--focus"]).toBe("var(--accent)");
+    expect(vorgaben["--overlay-backdrop-filter"]).toBe("none");
+    expect(vorgaben["--focus-ring-color"]).toBe("var(--accent)");
+    expect(vorgaben["--tab-indicator-color"]).toBe("var(--accent)");
     // Links im Inhalt unterstreicht schon der Browser, in der Farbe der Schrift; der Rand der Karten ist die Linie von vorher
-    expect(vorgaben["--link-decoration"]).toBe("underline");
+    expect(vorgaben["--link-decoration-line"]).toBe("underline");
     expect(vorgaben["--link-decoration-color"]).toBe("currentColor");
-    expect(vorgaben["--card-border"]).toBe("1px solid var(--line)");
-    // Nur unter :root, damit --focus, --card-shadow und --card-border jedem Modus und jedem Theme folgen
+    expect(vorgaben["--card-border-color"]).toBe("var(--border-color)");
+    // Nur unter :root, damit --focus-ring-color, --card-shadow und --card-border-color jedem Modus und jedem Theme folgen
     for (const selektor of THEMES.flatMap(({ id }) => [`[data-theme="${id}"]`, `[data-theme="${id}"][data-mode="dark"]`]).concat('[data-mode="dark"]'))
-      for (const name of ["--ground-image", "--card-shadow", "--surface-blur", "--focus", "--link-decoration", "--link-decoration-color", "--card-border"])
+      for (const name of [
+        "--background-image",
+        "--card-shadow",
+        "--overlay-backdrop-filter",
+        "--focus-ring-color",
+        "--tab-indicator-color",
+        "--link-decoration-line",
+        "--link-decoration-color",
+        "--card-border-color",
+      ])
         expect(ebene.includes(`\n${selektor} {`) ? block(selektor, ebene)[name] : undefined, `${name} in ${selektor}`).toBeUndefined();
   });
 
-  // Als Ebenen der Kurzschrift, damit ein Betreiber Lage, Größe und `fixed` je Ebene mitgeben kann; die Farbe bleibt --ground
+  // Als Ebenen der Kurzschrift, damit ein Betreiber Lage, Größe und `fixed` je Ebene mitgeben kann; die Farbe bleibt --background-color
   it("legen ein Bild über die Farbe des Grunds", () => {
-    expect(block("body").background).toBe("var(--ground-image) var(--ground)");
+    expect(block("body").background).toBe("var(--background-image) var(--background-color)");
   });
 
   // Klebende Leisten verdecken den Grund beim Rollen; in reiner Farbe stünden sie als Streifen über dem Bild. Mit `fixed`
@@ -71,7 +81,7 @@ describe("Stellschrauben für Betreiber", () => {
         .filter((regel) => regel.selektor === selektor)
         .flatMap((regel) => [...regel.deklarationen.matchAll(/(?:^|[;\s])background:\s*([^;]+);/g)].map((m) => m[1]!.trim()));
     const leisten = [...hintergrund(css, ".page-head"), ...hintergrund(css, ".action-bar")];
-    expect(leisten).toEqual(Array(2).fill("var(--ground-image) var(--ground)"));
+    expect(leisten).toEqual(Array(2).fill("var(--background-image) var(--background-color)"));
   });
 
   // Glas nur über der Seite: Eine Karte mit backdrop-filter wäre ein eigener Stapelkontext, die nächste Karte verdeckte
@@ -87,8 +97,8 @@ describe("Stellschrauben für Betreiber", () => {
     );
     expect(klein).toEqual(["styles.css: .btn"]);
     expect(css).toMatch(/@keyframes hervorheben \{[^@]*100% \{[^}]*box-shadow: var\(--card-shadow\)/);
-    const glas = regeln(css).filter((regel) => regel.deklarationen.includes("backdrop-filter"));
-    expect(glas.map((regel) => regel.deklarationen.trim())).toEqual(["backdrop-filter: var(--surface-blur);"]);
+    const glas = regeln(css).filter((regel) => /(?<![\w-])backdrop-filter:/.test(regel.deklarationen));
+    expect(glas.map((regel) => regel.deklarationen.trim())).toEqual(["backdrop-filter: var(--overlay-backdrop-filter);"]);
     // Das Positionsblatt hält Menüs mit position: fixed (MoreActionsMenu schwebend über LineHeader). Mit backdrop-filter
     // würde es deren Containing Block: Das Menü rutschte um die Lage des Blatts und würde abgeschnitten
     expect(glas[0]!.selektor).toBe(
@@ -106,38 +116,38 @@ describe("Stellschrauben für Betreiber", () => {
     ).toEqual([]);
   });
 
-  it("zeigen Fokusring und aktiven Reiter in --focus", () => {
-    expect(block(":focus-visible").outline).toBe("2px solid var(--focus)");
-    expect(block(".tab.active")["border-bottom-color"]).toBe("var(--focus)");
+  it("zeigen den Fokusring in --focus-ring-color, den aktiven Reiter in --tab-indicator-color", () => {
+    expect(block(":focus-visible").outline).toBe("2px solid var(--focus-ring-color)");
+    expect(block(".tab.active")["border-bottom-color"]).toBe("var(--tab-indicator-color)");
     // Die Schritte des Umzugs sind eine Leiste wie .tab, ihr aktueller Schritt trägt dieselbe Farbe
     const archiv = ohneKommentare(readFileSync(new URL("../styles/archiv.css", import.meta.url), "utf8"));
-    expect(block('.umzug-schritt[aria-current="step"]', archiv)["border-bottom-color"]).toBe("var(--focus)");
-    expect(block(".option-list-keyboard .combobox-option.active").outline).toBe("2px solid var(--focus)");
+    expect(block('.umzug-schritt[aria-current="step"]', archiv)["border-bottom-color"]).toBe("var(--tab-indicator-color)");
+    expect(block(".option-list-keyboard .combobox-option.active").outline).toBe("2px solid var(--focus-ring-color)");
     const mitAkzent = stylesheets().flatMap(([datei, text]) =>
       regeln(text)
         .filter((regel) => /:focus/.test(regel.selektor) && regel.deklarationen.includes("var(--accent)"))
         .map((regel) => `${datei}: ${regel.selektor}`),
     );
     expect(mitAkzent).toEqual([]);
-    expect(css).toMatch(/--pdf-viewer-focus: var\(--focus\);/);
+    expect(css).toMatch(/--pdf-viewer-focus: var\(--focus-ring-color\);/);
   });
 
   // Mit Spezifität 0, damit jede Klasse mit eigenem text-decoration gewinnt (Navigation, Knöpfe, Zeilen, Kacheln). Nur
   // :any-link: Ein Anker ohne href unterstreicht der Browser nicht, und so bleibt es ab Werk
   it("unterstreichen Links im Inhalt mit Spezifität 0", () => {
     expect(block(":where(a:any-link)")).toEqual({
-      "text-decoration-line": "var(--link-decoration)",
+      "text-decoration-line": "var(--link-decoration-line)",
       "text-decoration-color": "var(--link-decoration-color)",
     });
     expect(block("a").color).toBe("var(--link)");
     // Knöpfe im Linkstil stehen neben Links (etwa im Banner) und tragen denselben Strich
     const knopf = block(".link-button");
-    expect(knopf["text-decoration-line"]).toBe("var(--link-decoration)");
+    expect(knopf["text-decoration-line"]).toBe("var(--link-decoration-line)");
     expect(knopf["text-decoration-color"]).toBe("var(--link-decoration-color)");
     expect(knopf["text-decoration"]).toBeUndefined();
     const mitStrich = stylesheets().flatMap(([datei, text]) =>
       regeln(text)
-        .filter((regel) => regel.deklarationen.includes("var(--link-decoration"))
+        .filter((regel) => regel.deklarationen.includes("var(--link-decoration-line"))
         .map((regel) => `${datei}: ${regel.selektor}`),
     );
     expect(mitStrich).toEqual(["styles.css: :where(a:any-link)", "styles.css: .link-button"]);
@@ -148,14 +158,14 @@ describe("Stellschrauben für Betreiber", () => {
     expect(bannerLink["text-decoration-color"]).toBe("currentColor");
   });
 
-  // Nur Karten und Kontokarten; Trenner, Tabellenlinien, Dialoge und Gruppen behalten --line
-  it("geben Karten und Kontokacheln den Rand aus --card-border", () => {
+  // Nur Karten und Kontokarten; Trenner, Tabellenlinien, Dialoge und Gruppen behalten --border-color
+  it("geben Karten und Kontokacheln den Rand aus --card-border-color", () => {
     const bank = ohneKommentare(readFileSync(new URL("../styles/bank.css", import.meta.url), "utf8"));
-    expect(block(".card").border).toBe("var(--card-border)");
-    expect(block(".konto-kachel", bank).border).toBe("var(--card-border)");
+    expect(block(".card").border).toBe("1px solid var(--card-border-color)");
+    expect(block(".konto-kachel", bank).border).toBe("1px solid var(--card-border-color)");
     const mitRand = stylesheets().flatMap(([datei, text]) =>
       regeln(text)
-        .filter((regel) => regel.deklarationen.includes("var(--card-border)"))
+        .filter((regel) => regel.deklarationen.includes("var(--card-border-color)"))
         .map((regel) => `${datei}: ${regel.selektor}`),
     );
     expect(mitRand).toEqual(["styles.css: .card", "styles/bank.css: .konto-kachel"]);

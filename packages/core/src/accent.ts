@@ -43,7 +43,7 @@ export function contrast(a: string, b: string): number {
 
 /**
  * Hintergrund der Navigation in den vier Farben (Wald, Ozean, Pflaume, Graphit) im hellen Modus und im dunklen Modus,
- * der für alle Farben gleich ist. Muss mit `--nav` in apps/web/src/styles.css übereinstimmen; navigation.test.ts prüft das.
+ * der für alle Farben gleich ist. Muss mit `--nav-background-color` in apps/web/src/styles.css übereinstimmen; navigation.test.ts prüft das.
  */
 export const NAV_BACKGROUNDS = ["#16211C", "#131C2B", "#1F1624", "#15191D", "#111113"] as const;
 

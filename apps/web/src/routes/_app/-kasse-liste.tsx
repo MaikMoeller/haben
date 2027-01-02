@@ -108,7 +108,7 @@ function KassenZeile({
         </span>
         <KassenzeileDateien files={e.files} />
       </div>
-      <div className="num" style={{ fontWeight: 600, color: e.amount < 0 ? "var(--ink)" : "var(--accent-ink)" }}>
+      <div className="num" style={{ fontWeight: 600, color: e.amount < 0 ? "var(--text)" : "var(--accent-text)" }}>
         {e.amount > 0 ? "+" : ""}
         {formatEuro(e.amount)}
       </div>

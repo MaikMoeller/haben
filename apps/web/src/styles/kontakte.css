@@ -11,7 +11,7 @@
 .contact-topup-nummer { position: relative; overflow-wrap: anywhere; }
 /* Am Desktop steht „Rest“ im Spaltenkopf; der Link auf die Aufladung nennt das Wort trotzdem (Regeln wie .visually-hidden) */
 .contact-topup-rest { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-.table-row.selected { background: var(--accent-tint); font-weight: 600; }
+.table-row.selected { background: var(--accent-surface-subtle); font-weight: 600; }
 .table-row.total { font-weight: 600; }
 @media (max-width: 760px) {
   /* Jahr, Netto, Brutto; Anzahl und Altbestand stehen in der Liste darunter */
@@ -20,7 +20,7 @@
   /* Datum klein über der Nummer, Brutto und Status rechts */
   .contact-entry-cols { grid-template-columns: minmax(0, 1fr) auto; row-gap: 2px; padding-top: 8px; padding-bottom: 8px; }
   .contact-entry-cols > :nth-child(3), .contact-entry-cols > :nth-child(4) { display: none; }
-  .contact-entry-cols > :nth-child(1) { grid-column: 1; grid-row: 1; font-size: 12px; color: var(--muted); }
+  .contact-entry-cols > :nth-child(1) { grid-column: 1; grid-row: 1; font-size: 12px; color: var(--text-subtle); }
   .contact-entry-art { display: inline; }
   .contact-entry-cols > :nth-child(2) { grid-column: 1; grid-row: 2; }
   .contact-entry-cols > :nth-child(5) { grid-column: 2; grid-row: 1; }
@@ -28,7 +28,7 @@
   .table-row.head.contact-entry-cols { display: none; }
   /* Datum klein über dem Vorgang, rechts der Betrag und darunter der Rest mit seinem Namen */
   .contact-topup-cols { grid-template-columns: minmax(0, 1fr) auto; row-gap: 4px; padding-top: 8px; padding-bottom: 8px; }
-  .contact-topup-cols > :nth-child(1) { grid-column: 1; grid-row: 1; font-size: 12px; color: var(--muted); }
+  .contact-topup-cols > :nth-child(1) { grid-column: 1; grid-row: 1; font-size: 12px; color: var(--text-subtle); }
   .contact-topup-cols > :nth-child(2) { grid-column: 1; grid-row: 2; }
   .contact-topup-cols > :nth-child(3) { grid-column: 2; grid-row: 1; }
   .contact-topup-cols > :nth-child(4) { grid-column: 2; grid-row: 2; }
@@ -38,11 +38,11 @@
 }
 /* Säulen je Jahr über der Tabelle; Achsen, Balkenfarben und Tooltip aus styles/auswertungen.css */
 .year-bars .year { cursor: pointer; outline: none; }
-.year-bars .year.selected .hit { fill: var(--accent-tint); }
-.year-bars .year.active .hit { fill: var(--ground); }
-.year-bars .year:focus-visible .hit { stroke: var(--focus); stroke-width: 2; }
+.year-bars .year.selected .hit { fill: var(--accent-surface-subtle); }
+.year-bars .year.active .hit { fill: var(--background-color); }
+.year-bars .year:focus-visible .hit { stroke: var(--focus-ring-color); stroke-width: 2; }
 /* Bestätigung beim BZSt (#1385): Vergleich von Name und Anschrift, Angabe links, Ergebnis rechts */
 .ustid-vergleich { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; margin: 4px 0 0; }
 .ustid-vergleich > div { display: contents; }
-.ustid-vergleich dt { color: var(--muted); }
+.ustid-vergleich dt { color: var(--text-subtle); }
 .ustid-vergleich dd { margin: 0; }

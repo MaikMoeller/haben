@@ -285,7 +285,7 @@ function CandidateRow({ candidate: c, selected, onSelect }: { candidate: Candida
       </div>
       <div className="small" style={{ minWidth: 0, overflowWrap: "anywhere" }}>
         {c.problem ? (
-          <span style={{ color: "var(--danger-ink)" }}>{c.problem}</span>
+          <span style={{ color: "var(--danger)" }}>{c.problem}</span>
         ) : (
           <>
             <span className="mono">{c.mandateReference}</span>

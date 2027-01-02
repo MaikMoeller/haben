@@ -123,7 +123,7 @@ function Betraege({
 
 /**
  * Gleichrangig mit den Arten (fette Legende wie .fieldset-plain), die Nutzungsänderungen als Untergruppe wie im Vordruck.
- * `kaestchen-liste` setzt die Texte der Kästchen in --ink statt im --muted der .field.
+ * `kaestchen-liste` setzt die Texte der Kästchen in --text statt im --text-subtle der .field.
  */
 function Gruende({
   formular,

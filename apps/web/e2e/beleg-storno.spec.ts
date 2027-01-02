@@ -205,7 +205,7 @@ test("gebuchter Beleg: alle gesperrten Felder sehen gleich aus, der Status steht
       return { schrift: stil.color, flaeche: stil.backgroundColor, deckkraft: stil.opacity };
     });
   for (const feld of felder) await expect(feld).toBeDisabled();
-  // Textfeld, Suchfeld und Auswahlliste gleich: Schrift wie der Feldname (--muted) auf dem Grund der Seite (--ground)
+  // Textfeld, Suchfeld und Auswahlliste gleich: Schrift wie der Feldname (--text-subtle) auf dem Grund der Seite (--background-color)
   const erwartet = {
     schrift: await page
       .locator(".field-label")

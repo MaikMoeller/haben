@@ -36,7 +36,7 @@ export function BankDuplicateNotice({ tx, reviews, busy, onDecision }: Props) {
       <h3 style={{ fontSize: 14, margin: 0 }}>{confirmed ? "Bestätigte Dublette" : pending ? "Mögliche Dublette" : "Keine Dublette"}</h3>
       <dl
         style={{
-          color: "var(--ink)",
+          color: "var(--text)",
           display: "grid",
           gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 160px), 1fr))",
           gap: 12,

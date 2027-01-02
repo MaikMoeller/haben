@@ -8,8 +8,8 @@
 .liq-szenario-wahl:not(:has(> :nth-child(2))) { grid-template-columns: minmax(0, 240px); }
 .liq-szenarien { display: flex; flex-wrap: wrap; gap: 12px; align-items: start; }
 .liq-szenarien > .field { flex: 0 1 240px; }
-.liq-im-szenario { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line-soft); }
-.liq-table .liq-tief > th, .liq-table .liq-tief > td { background: var(--warn-soft); }
+.liq-im-szenario { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--border-color-subtle); }
+.liq-table .liq-tief > th, .liq-table .liq-tief > td { background: var(--warning-surface); }
 .liq-umschalter { display: inline-flex; align-items: center; gap: 4px; }
 .liq-umschalter .small { margin-left: 4px; white-space: nowrap; }
 .liq-ohne, .liq-unter { padding-left: 20px; }
@@ -51,15 +51,15 @@
 @media (max-width: 720px) {
   :is(.liq-table, .liq-posten) > thead, .liq-table td[data-label="Anfang"] { display: none; }
   :is(.liq-table, .liq-posten) > :is(tbody, tfoot) { display: block; }
-  :is(.liq-table, .liq-posten) > :is(tbody, tfoot) > tr { display: grid; gap: 8px; padding: 12px 8px; border-top: 1px solid var(--line-soft); }
+  :is(.liq-table, .liq-posten) > :is(tbody, tfoot) > tr { display: grid; gap: 8px; padding: 12px 8px; border-top: 1px solid var(--border-color-subtle); }
   :is(.liq-table, .liq-posten) > tbody > tr:first-child, .liq-table > tbody > tr.liq-aufgeklappt { border-top: 0; }
   :is(.liq-table, .liq-posten) > :is(tbody, tfoot) > tr > :is(th, td) { padding: 0; border-top: 0; }
   .liq-table > :is(tbody, tfoot) > tr { grid-template-columns: repeat(3, minmax(min-content, 1fr)); }
-  .liq-table > tfoot > tr { border-top: 2px solid var(--ink); }
+  .liq-table > tfoot > tr { border-top: 2px solid var(--text); }
   .liq-table > :is(tbody, tfoot) > tr > th { grid-column: 1 / 3; }
   .liq-table > :is(tbody, tfoot) > tr > td[data-label="Ende"] { grid-area: 1 / 3; }
   .liq-table > :is(tbody, tfoot) > tr > td[data-label] { white-space: normal; }
-  .liq-table > :is(tbody, tfoot) > tr > td[data-label]::before { content: attr(data-label); display: block; font-size: 12px; font-weight: 400; color: var(--muted); }
+  .liq-table > :is(tbody, tfoot) > tr > td[data-label]::before { content: attr(data-label); display: block; font-size: 12px; font-weight: 400; color: var(--text-subtle); }
   .liq-ohne-posten > :is([data-label="Eingänge"], [data-label="Ausgänge"]), .liq-ohne-posten:not(.liq-tief) > [data-label="Tiefster Stand"] { display: none; }
   .liq-ohne-posten > [data-label="Tiefster Stand"] { grid-column: 3; }
   /* Verbreitert die Spalten nicht: Der Tag bricht unter den Status um, statt unter das Ende zu reichen */
@@ -67,7 +67,7 @@
   .liq-unter .status { flex-wrap: wrap; gap: 0; }
   .liq-unter .status-detail { padding-left: 16px; }
   .liq-umschalter { flex-wrap: wrap; }
-  .liq-tief { background: var(--warn-soft); }
+  .liq-tief { background: var(--warning-surface); }
   .liq-table > tbody > tr.liq-aufgeklappt { display: block; padding: 0 0 12px 20px; }
   .liq-table > tbody > tr.liq-aufgeklappt > td { display: block; }
   .liq-posten > tbody > tr { grid-template-columns: minmax(0, 1fr) auto; gap: 4px 16px; }
@@ -76,12 +76,12 @@
   /* Rückblick (#2539): Name des Zeitraums bzw. der Gruppe über die ganze Breite, darunter die drei Beträge */
   .liq-vergleich > thead, .liq-vergleich > tfoot > tr > td:empty { display: none; }
   .liq-vergleich > :is(tbody, tfoot) { display: block; }
-  .liq-vergleich > :is(tbody, tfoot) > tr { display: grid; grid-template-columns: repeat(auto-fit, minmax(max(88px, (100% - 16px) / 3), 1fr)); gap: 8px; padding: 12px 8px; border-top: 1px solid var(--line-soft); }
+  .liq-vergleich > :is(tbody, tfoot) > tr { display: grid; grid-template-columns: repeat(auto-fit, minmax(max(88px, (100% - 16px) / 3), 1fr)); gap: 8px; padding: 12px 8px; border-top: 1px solid var(--border-color-subtle); }
   .liq-vergleich > tbody > tr:first-child { border-top: 0; }
-  .liq-vergleich > tfoot > tr { border-top: 2px solid var(--ink); }
+  .liq-vergleich > tfoot > tr { border-top: 2px solid var(--text); }
   .liq-vergleich > :is(tbody, tfoot) > tr > :is(th, td) { padding: 0; border-top: 0; }
   .liq-vergleich > tbody > tr > th { grid-column: 1 / -1; }
   .liq-vergleich > tfoot > tr > th { grid-column: 1 / 3; }
   .liq-vergleich > :is(tbody, tfoot) > tr > td { white-space: normal; }
-  .liq-vergleich td[data-label]::before { content: attr(data-label); display: block; font-size: 12px; font-weight: 400; color: var(--muted); }
+  .liq-vergleich td[data-label]::before { content: attr(data-label); display: block; font-size: 12px; font-weight: 400; color: var(--text-subtle); }
 }

@@ -270,7 +270,7 @@ export function erinnerungsAufgaben({ bereit, nichtGesendet }: { bereit: number;
   ];
 }
 
-const DOT = { info: "var(--info-ink)", warn: "var(--warn-dot)", neutral: "var(--muted)" };
+const DOT = { info: "var(--info)", warn: "var(--warning)", neutral: "var(--text-subtle)" };
 
 const RANG = { warn: 0, info: 1, neutral: 2 };
 /** Eine Frist gilt als nah, wenn sie in so vielen Tagen endet oder schon vorbei ist */

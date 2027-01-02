@@ -81,7 +81,7 @@ export function DatevDownload({
 
   return (
     <>
-      <div className="form-grid" style={{ borderTop: "1px solid var(--line)", paddingTop: 16 }}>
+      <div className="form-grid" style={{ borderTop: "1px solid var(--border-color)", paddingTop: 16 }}>
         <Field label="Jahr">
           {(control) => (
             <select {...control} value={year} onChange={(e) => setYear(Number(e.target.value))}>

@@ -181,6 +181,7 @@ describe("Struktur der Module", () => {
         "auth.ts",
         "auth-transaction.ts",
         "auth-session.ts",
+        "betreiber-css-namen.ts",
         "betreiber-verzeichnis.ts",
         "body-limit.ts",
         "change-password.ts",

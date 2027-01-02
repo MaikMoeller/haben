@@ -45,7 +45,7 @@ function Zeile(props: { zahlung: Zahlung; selected: boolean; onSelect: (on: bool
         <span className="ellipsis">{z.name}</span>
         {letzte && (
           <>
-            <span id={vermerk} className="small" style={{ color: "var(--warn-ink)" }}>
+            <span id={vermerk} className="small" style={{ color: "var(--warning-text)" }}>
               Überweisung erzeugt am {formatDateTime(letzte.createdAt)} ({formatEuro(letzte.amount)})
             </span>
             <a
@@ -62,7 +62,7 @@ function Zeile(props: { zahlung: Zahlung; selected: boolean; onSelect: (on: bool
       </div>
       <div className="small" style={{ minWidth: 0, overflowWrap: "anywhere" }}>
         {z.problem ? (
-          <span style={{ color: "var(--danger-ink)" }}>
+          <span style={{ color: "var(--danger)" }}>
             {z.problem}
             {!isValidIban(z.iban) && (
               <>
@@ -77,7 +77,7 @@ function Zeile(props: { zahlung: Zahlung; selected: boolean; onSelect: (on: bool
           <span className="mono">{groupedIban(z.iban)}</span>
         )}
         {z.warning && (
-          <span id={warnung} style={{ display: "block", color: "var(--warn-ink)" }} role="note">
+          <span id={warnung} style={{ display: "block", color: "var(--warning-text)" }} role="note">
             {z.warning}
           </span>
         )}

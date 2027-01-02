@@ -149,7 +149,7 @@ export function Liste({ data }: { data: Data }) {
           </thead>
           <tbody>
             {data.entries.map((e) => (
-              <tr key={e.id} style={e.storniert ? { color: "var(--muted)" } : undefined}>
+              <tr key={e.id} style={e.storniert ? { color: "var(--text-subtle)" } : undefined}>
                 <td data-label="Datum">{pauschaleDatum(e)}</td>
                 <td data-label="Pauschale">
                   <span style={{ fontWeight: 500, textDecoration: e.storniert ? "line-through" : undefined }}>

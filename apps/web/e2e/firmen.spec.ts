@@ -562,7 +562,7 @@ test.describe("mit 20 anderen Firmen", () => {
         await expect(login.locator("html")).toHaveAttribute("data-mode", colorScheme);
         const farben = await login.evaluate(() => {
           const stil = getComputedStyle(document.documentElement);
-          return ["--link", "--accent", "--accent-fg"].map((name) => stil.getPropertyValue(name).trim());
+          return ["--link", "--accent", "--accent-contrast"].map((name) => stil.getPropertyValue(name).trim());
         });
         expect(farben).toEqual(colorScheme === "light" ? ["#006666", "#0b6e99", "#ffffff"] : ["#80eeee", "#5cc8f2", "#0c0d10"]);
       }

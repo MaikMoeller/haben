@@ -22,7 +22,7 @@ export type GebuehrZeilen<T extends Parameters<typeof useGebuehrZeilen>[0][numbe
 /** Betrag des Umsatzes mit Vorzeichen, bei einer Zahlung mit Gebühr darunter die Gebühr */
 export function UmsatzBetrag({ betrag, gebuehr, vorgemerkt = false }: { betrag: number; gebuehr: number | null; vorgemerkt?: boolean }) {
   return (
-    <div className="num" style={{ color: betrag > 0 && !vorgemerkt ? "var(--accent-ink)" : undefined }}>
+    <div className="num" style={{ color: betrag > 0 && !vorgemerkt ? "var(--accent-text)" : undefined }}>
       {betrag > 0 ? "+" : "−"}
       {formatEuro(Math.abs(betrag))}
       {gebuehr !== null && (

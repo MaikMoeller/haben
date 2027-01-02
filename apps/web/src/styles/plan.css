@@ -8,7 +8,7 @@
 }
 /* Geöffnete Position (DESIGN.md › Grundsätze): Tönung und eine Kontur um die Zeile, je Zelle gezeichnet, weil die erste Spalte steht */
 .plan-tabelle tr[aria-current] > * {
-  background: var(--accent-soft);
+  background: var(--accent-surface);
   box-shadow: inset 0 1px var(--accent), inset 0 -1px var(--accent), inset var(--seite, 0) 0 var(--accent);
 }
 .plan-tabelle tr[aria-current] > :first-child { --seite: 1px; }

@@ -35,7 +35,7 @@ export function UebersichtKennzahlen({ data, stand }: { data: UebersichtDaten; s
       <Link to="/auswertungen" hash="receivables" className="card card-link">
         <div className="kpi-label">Offene Forderungen</div>
         <div className="kpi-value">{formatEuro(data.invoices.openTotal)}</div>
-        <div className="small" style={{ color: data.invoices.overdueCount ? "var(--warn-ink)" : "var(--muted)" }}>
+        <div className="small" style={{ color: data.invoices.overdueCount ? "var(--warning-text)" : "var(--text-subtle)" }}>
           {data.invoices.openCount} {data.invoices.openCount === 1 ? "Rechnung" : "Rechnungen"}
           {data.invoices.overdueCount ? ` · ${data.invoices.overdueCount} überfällig` : ""}
         </div>
@@ -43,7 +43,7 @@ export function UebersichtKennzahlen({ data, stand }: { data: UebersichtDaten; s
       <Link to="/auswertungen" hash="payables" className="card card-link">
         <div className="kpi-label">Offene Verbindlichkeiten</div>
         <div className="kpi-value">{formatEuro(data.invoices.payables.total)}</div>
-        <div className="small" style={{ color: data.invoices.payables.overdueCount ? "var(--warn-ink)" : "var(--muted)" }}>
+        <div className="small" style={{ color: data.invoices.payables.overdueCount ? "var(--warning-text)" : "var(--text-subtle)" }}>
           {data.invoices.payables.count} {data.invoices.payables.count === 1 ? "Beleg" : "Belege"}
           {data.invoices.payables.overdueCount
             ? ` · ${data.invoices.payables.overdueCount} überfällig`
@@ -62,7 +62,7 @@ export function UebersichtKennzahlen({ data, stand }: { data: UebersichtDaten; s
           <div className="kpi-label">USt-Zahllast {periodLabel(data.period)}</div>
           <div className="kpi-value">{formatEuro(data.current?.status === "sent" ? data.current.kz83 : data.computedKz83)}</div>
           {/* Wie bei den Rechnungen: Überfälliges steht als Wort in der Farbe der Warnung */}
-          <div className="small" style={{ color: ueberfaellig ? "var(--warn-ink)" : "var(--muted)" }}>
+          <div className="small" style={{ color: ueberfaellig ? "var(--warning-text)" : "var(--text-subtle)" }}>
             {sent
               ? `gesendet ${formatDate(data.current!.sentAt!)} · ${periodOpen === 0 ? "ausgeglichen" : `${periodOpen > 0 ? "offen" : "Erstattung offen"} ${formatEuro(Math.abs(periodOpen))}`}`
               : vatRequired
@@ -78,7 +78,7 @@ export function UebersichtKennzahlen({ data, stand }: { data: UebersichtDaten; s
         <div className="card">
           <div className="kpi-label">{taxAccount.name}</div>
           <div className="kpi-value">{formatEuro(taxAccount.balance)}</div>
-          <div className="small" style={{ color: taxShortfall > 0 ? "var(--warn-ink)" : "var(--muted)" }}>
+          <div className="small" style={{ color: taxShortfall > 0 ? "var(--warning-text)" : "var(--text-subtle)" }}>
             Steuerkonto ·{" "}
             {zahllast <= 0 && zahllastOffen === 0
               ? "keine Zahllast offen"

@@ -27,7 +27,7 @@ export function CertificateStatus({ certificate }: { certificate: ElsterSetup["c
         gap: 12,
         alignItems: "center",
         padding: "12px 14px",
-        background: "var(--ground)",
+        background: "var(--background-color)",
         borderRadius: "calc(var(--card-radius) * 5 / 6)",
       }}
     >

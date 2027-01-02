@@ -254,7 +254,7 @@ export function IntegrityCard({ head }: { head: Head }) {
       <form
         noValidate
         className="actions"
-        style={{ alignItems: "flex-end", borderTop: "1px solid var(--line)", paddingTop: 16 }}
+        style={{ alignItems: "flex-end", borderTop: "1px solid var(--border-color)", paddingTop: 16 }}
         onSubmit={nachPruefung(onCompare)}
       >
         <Field label="Prüfwert aus Mail oder Jahresarchiv" style={{ flex: 1, minWidth: 0 }}>

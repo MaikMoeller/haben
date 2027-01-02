@@ -308,11 +308,11 @@ function SentMails({ last }: { last: Data["last"] }) {
         <li key={i}>
           {formatDateTime(m.createdAt)}: {m.subject}{" "}
           {!m.ok ? (
-            <span style={{ color: "var(--danger-ink)" }} title={m.error ?? ""}>
+            <span style={{ color: "var(--danger)" }} title={m.error ?? ""}>
               · nicht gesendet ({errorKind(m.error ?? "")})
             </span>
           ) : m.sentFolderError ? (
-            <span style={{ color: "var(--danger-ink)" }} title={m.sentFolderError}>
+            <span style={{ color: "var(--danger)" }} title={m.sentFolderError}>
               · gesendet, nicht abgelegt
             </span>
           ) : (

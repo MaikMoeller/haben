@@ -131,7 +131,7 @@ function FintsAdresse({ url, fehler, onChange }: { url: string; fehler: string |
           rows={2}
           inputMode="url"
           autoComplete="off"
-          style={{ fieldSizing: "content", minHeight: "var(--control-h)" }}
+          style={{ fieldSizing: "content", minHeight: "var(--control-height)" }}
           value={url}
           onChange={(e) => onChange(e.target.value)}
           placeholder="https://"

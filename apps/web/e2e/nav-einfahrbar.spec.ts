@@ -274,7 +274,7 @@ test("eingeklappt liegen Hinweis und Flyout über dem stehenden Seitenkopf", asy
   const flaeche = () =>
     suche.evaluate((knopf) => {
       const probe = document.createElement("div");
-      probe.style.background = "var(--nav-active)";
+      probe.style.background = "var(--nav-surface)";
       knopf.closest("nav")!.append(probe);
       const soll = getComputedStyle(probe).backgroundColor;
       probe.remove();

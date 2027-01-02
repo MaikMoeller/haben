@@ -276,7 +276,7 @@ test("Beleg prüfen: Die Wahl der Kategorie schlägt die Privatanteil-Vorgabe vo
             violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`),
             `Privatanteil-Zeile, ${modus}, ${width} px`,
           ).toEqual([]);
-          // Dieselbe Zeile mit der Meldung am Prozentfeld: Ihre Farbe (`--danger-ink`) muss in beiden Modi und Breiten genug Kontrast haben
+          // Dieselbe Zeile mit der Meldung am Prozentfeld: Ihre Farbe (`--danger`) muss in beiden Modi und Breiten genug Kontrast haben
           const bereich = handy ? positionBlatt(page) : karte;
           const feld = bereich.getByLabel("Prozent privat Position 1", { exact: true });
           await feld.fill("81,6339");

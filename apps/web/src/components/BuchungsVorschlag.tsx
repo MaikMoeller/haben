@@ -21,7 +21,7 @@ export function BuchungsVorschlag({ wahl, amount, kontenrahmen, jahr }: Props) {
   const zeilen = kategorieVorschlag(wahl, amount, kontenrahmen, jahr);
   const zelle = {
     padding: "6px 8px 6px 0",
-    borderBottom: "1px solid var(--line-soft)",
+    borderBottom: "1px solid var(--border-color-subtle)",
     textAlign: "left",
     verticalAlign: "baseline",
     fontWeight: 400,

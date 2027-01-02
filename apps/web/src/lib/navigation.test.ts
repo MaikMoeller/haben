@@ -175,12 +175,12 @@ describe("firmaInNavigation", () => {
   });
 });
 
-// Die Kontrastregel für die Innenkante rechnet mit den Hintergründen der Navigation; sie müssen mit --nav der Themes in
+// Die Kontrastregel für die Innenkante rechnet mit den Hintergründen der Navigation; sie müssen mit --nav-background-color der Themes in
 // styles.css übereinstimmen, sonst stimmt die Entscheidung für ein Theme nicht
 describe("NAV_BACKGROUNDS", () => {
-  it("entspricht --nav aller Themes in styles.css", () => {
+  it("entspricht --nav-background-color aller Themes in styles.css", () => {
     const css = readFileSync(new URL("../styles.css", import.meta.url), "utf8");
-    const imCss = [...css.matchAll(/--nav:\s*(#[0-9a-fA-F]{6})/g)].map((m) => m[1]!.toUpperCase());
+    const imCss = [...css.matchAll(/--nav-background-color:\s*(#[0-9a-fA-F]{6})/g)].map((m) => m[1]!.toUpperCase());
     expect([...new Set(imCss)].sort()).toEqual([...NAV_BACKGROUNDS].sort());
   });
 });

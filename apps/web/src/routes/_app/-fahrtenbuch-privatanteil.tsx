@@ -16,7 +16,7 @@ const DOKU = "https://haben.app/fahrtenbuch.html#privatanteil-buchen";
 
 function Zeile({ buchung: p, busy, onStornieren }: { buchung: PrivateUseListEntry; busy: boolean; onStornieren: () => void }) {
   return (
-    <tr style={p.reversedOn ? { color: "var(--muted)" } : undefined}>
+    <tr style={p.reversedOn ? { color: "var(--text-subtle)" } : undefined}>
       <td data-label="Zeitraum" style={{ overflowWrap: "anywhere" }}>
         <span style={{ fontWeight: 500, textDecoration: p.reversedOn ? "line-through" : undefined }}>{zeitraumName(p)}</span>
         <div className="small muted">{[p.isSettlement && "Ausgleich zu den Zeiträumen", p.partner, p.note].filter(Boolean).join(" · ")}</div>

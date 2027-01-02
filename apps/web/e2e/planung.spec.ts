@@ -313,7 +313,7 @@ test("Planung: Die geöffnete Position ist getönt, auch in der stehenden Spalte
   const flaechen = await zeile.locator("th, td").evaluateAll((zellen) => [...new Set(zellen.map((z) => getComputedStyle(z).backgroundColor))]);
   const soft = await page.evaluate(() => {
     const probe = document.body.appendChild(document.createElement("i"));
-    probe.style.background = "var(--accent-soft)";
+    probe.style.background = "var(--accent-surface)";
     return getComputedStyle(probe).backgroundColor;
   });
   expect(flaechen).toEqual([soft]);

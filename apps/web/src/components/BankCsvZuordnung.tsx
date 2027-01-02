@@ -331,7 +331,7 @@ export function Vorschau({ result, ok }: { result: ReturnType<typeof parseMapped
                   <span className="small muted">{[transaction.counterpartyName, transaction.purpose].filter(Boolean).join(" · ") || `Zeile ${line}`}</span>
                 </>
               ) : (
-                <span className="small" style={{ color: "var(--danger-ink)" }}>
+                <span className="small" style={{ color: "var(--danger)" }}>
                   Zeile {line}: {errors.join(" ")}
                 </span>
               )}

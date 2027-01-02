@@ -9,8 +9,8 @@ import { gehe } from "./warten.ts";
  * styles.css auch ohne Daten.
  */
 const EIGENE = {
-  light: { "--accent": "#010203", "--ground": "#fefdfc" },
-  dark: { "--accent": "#fcfdfe", "--ground": "#030201" },
+  light: { "--accent": "#010203", "--background-color": "#fefdfc" },
+  dark: { "--accent": "#fcfdfe", "--background-color": "#030201" },
 } as const;
 const regel = (selektor: string, werte: Record<string, string>) =>
   `${selektor} { ${Object.entries(werte)
@@ -29,7 +29,7 @@ for (const { id, label } of THEMES)
   for (const mode of ["light", "dark"] as const) {
     const modus = mode === "dark" ? "dunkel" : "hell";
 
-    test(`${label} ${modus}: color-scheme folgt dem Modus, eigenes CSS ohne Ebene setzt --accent und --ground`, async ({ page }) => {
+    test(`${label} ${modus}: color-scheme folgt dem Modus, eigenes CSS ohne Ebene setzt --accent und --background-color`, async ({ page }) => {
       const html = await seiteIn(page, id, mode);
       // Stünde `color-scheme: light` neben der Ebene, zeichnete der Browser Datumswähler und Listen auch im dunklen Modus hell
       await expect(html).toHaveCSS("color-scheme", mode);
@@ -49,13 +49,14 @@ for (const { id, label } of THEMES)
  * Die Vorgaben in styles.css prüft src/lib/stellschrauben.test.ts.
  */
 const STELLSCHRAUBEN = {
-  "--ground-image": "linear-gradient(rgb(1, 2, 3), rgb(4, 5, 6)) fixed",
+  "--background-image": "linear-gradient(rgb(1, 2, 3), rgb(4, 5, 6)) fixed",
   "--card-shadow": "rgb(7, 8, 9) 0px 2px 4px 0px",
-  "--surface-blur": "blur(6px)",
-  "--focus": "rgb(10, 11, 12)",
-  "--link-decoration": "none",
+  "--overlay-backdrop-filter": "blur(6px)",
+  "--focus-ring-color": "rgb(10, 11, 12)",
+  "--tab-indicator-color": "rgb(16, 17, 18)",
+  "--link-decoration-line": "none",
   "--link-decoration-color": "rgb(13, 14, 15)",
-  "--card-border": "none",
+  "--card-border-color": "rgb(19, 20, 21)",
 } as const;
 
 /** Was die Stellschrauben auf der Anmeldung steuern, dazu Akzent und kleiner Schatten als Vergleich ab Werk */
@@ -70,7 +71,10 @@ async function gezeichnet(page: Page) {
     const vergleich = document.createElement("div");
     vergleich.style.color = "var(--accent)";
     vergleich.style.boxShadow = "var(--shadow-xs)";
-    document.body.append(menue, vergleich);
+    vergleich.style.borderTop = "1px solid var(--border-color)";
+    const reiter = document.createElement("button");
+    reiter.className = "tab active";
+    document.body.append(menue, vergleich, reiter);
     // Ein Link im Inhalt, einer der Navigation (setzt text-decoration selbst) und ein Anker ohne href
     const link = document.createElement("a");
     link.href = "#";
@@ -95,7 +99,9 @@ async function gezeichnet(page: Page) {
       fokus: knopf.outlineColor,
       akzent: ab.color,
       klein: ab.boxShadow,
-      karteRand: karte.borderTopWidth,
+      reiter: getComputedStyle(reiter).borderBottomColor,
+      karteRand: `${karte.borderTopWidth} ${karte.borderTopStyle} ${karte.borderTopColor}`,
+      linie: ab.borderTopColor,
       link: imInhalt.textDecorationLine,
       linkFarbe: imInhalt.textDecorationColor,
       linkSchrift: imInhalt.color,
@@ -105,7 +111,7 @@ async function gezeichnet(page: Page) {
       linkKnopfFarbe: getComputedStyle(linkKnopf).textDecorationColor,
       linkKnopfSchrift: getComputedStyle(linkKnopf).color,
     };
-    for (const element of [menue, vergleich, link, navLink, ohneHref, linkKnopf]) element.remove();
+    for (const element of [menue, vergleich, reiter, link, navLink, ohneHref, linkKnopf]) element.remove();
     return werte;
   });
 }
@@ -120,7 +126,8 @@ for (const mode of ["light", "dark"] as const)
       glas: "none",
       karteGlas: "none",
       fokus: abWerk.akzent,
-      karteRand: "1px",
+      reiter: abWerk.akzent,
+      karteRand: `1px solid ${abWerk.linie}`,
       // Wie der Browser: unterstrichen in der Farbe der Schrift, Navigation und Anker ohne href ohne Strich
       link: "underline",
       linkFarbe: abWerk.linkSchrift,
@@ -133,13 +140,14 @@ for (const mode of ["light", "dark"] as const)
     await testStylesheet(page, regel(":root", STELLSCHRAUBEN));
 
     expect(await gezeichnet(page)).toMatchObject({
-      grund: STELLSCHRAUBEN["--ground-image"],
+      grund: STELLSCHRAUBEN["--background-image"],
       schatten: STELLSCHRAUBEN["--card-shadow"],
-      glas: STELLSCHRAUBEN["--surface-blur"],
+      glas: STELLSCHRAUBEN["--overlay-backdrop-filter"],
       // Karten bleiben ohne Glas, sonst verdeckte die nächste Karte ihre Menüs (stellschrauben.test.ts)
       karteGlas: "none",
-      fokus: STELLSCHRAUBEN["--focus"],
-      karteRand: "0px",
+      fokus: STELLSCHRAUBEN["--focus-ring-color"],
+      reiter: STELLSCHRAUBEN["--tab-indicator-color"],
+      karteRand: `1px solid ${STELLSCHRAUBEN["--card-border-color"]}`,
       link: "none",
       linkFarbe: STELLSCHRAUBEN["--link-decoration-color"],
       navLink: "none",

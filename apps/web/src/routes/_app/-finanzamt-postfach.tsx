@@ -148,7 +148,7 @@ function Bescheide({ data, abrufbar }: { data: Data; abrufbar: boolean }) {
                 <td>{d.veranlagungszeitraum || "–"}</td>
                 <td className="small">
                   {d.frist ? (
-                    <span style={d.frist.fristende >= data.today ? { fontWeight: 600 } : { color: "var(--muted)" }}>{formatDate(d.frist.fristende)}</span>
+                    <span style={d.frist.fristende >= data.today ? { fontWeight: 600 } : { color: "var(--text-subtle)" }}>{formatDate(d.frist.fristende)}</span>
                   ) : (
                     "–"
                   )}

@@ -410,7 +410,7 @@ describe("Übersicht: offene Belege (#3401)", () => {
     const html = render();
     expect(aufgabe(html, "3 Belege zu prüfen")).toEqual({ href: "/belege?status=pruefen", detail: "Noch nicht gebucht" });
     expect(html).toContain(
-      '<span class="todo-dot" style="background:var(--muted);"></span><span class="todo-body"><span class="todo-title">3 Belege zu prüfen</span>',
+      '<span class="todo-dot" style="background:var(--text-subtle);"></span><span class="todo-body"><span class="todo-title">3 Belege zu prüfen</span>',
     );
     expect(html).toMatch(/3 Belege zu prüfen<\/span>(?:(?!<\/a>).)*?<span class="todo-action">Öffnen<\/span>/);
   });
@@ -551,7 +551,7 @@ describe("Übersicht: überfällige Voranmeldung", () => {
   it("die Karte zur Zahllast sagt „überfällig“ in der Farbe der Warnung", () => {
     data.dueDate = inTagen(-1);
     data.invoices.openCount = 1;
-    expect(render()).toContain(`<div class="small" style="color:var(--warn-ink);">Voranmeldung überfällig seit ${formatDayMonth(inTagen(-1))}</div>`);
+    expect(render()).toContain(`<div class="small" style="color:var(--warning-text);">Voranmeldung überfällig seit ${formatDayMonth(inTagen(-1))}</div>`);
   });
 
   // Eine Berichtigung (§ 153 AO) ist ein neuer Entwurf im schon abgegebenen Zeitraum (vat.ts: berichtigt, correctsId);
@@ -563,7 +563,7 @@ describe("Übersicht: überfällige Voranmeldung", () => {
     const html = render();
     expect(aufgabe(html, "Voranmeldung Oktober 2026 senden")?.detail).not.toMatch(/Überfällig/);
     expect(html).not.toMatch(/Voranmeldung überfällig/);
-    expect(html).not.toContain("color:var(--warn-ink);");
+    expect(html).not.toContain("color:var(--warning-text);");
   });
 
   it("am Tag der Frist und davor bleibt es bei „fällig“", () => {
@@ -571,7 +571,7 @@ describe("Übersicht: überfällige Voranmeldung", () => {
     data.invoices.openCount = 1;
     const html = render();
     expect(aufgabe(html, "Voranmeldung Oktober 2026 senden")?.detail).toBe(`Fällig ${formatLongDate(germanDay())}`);
-    expect(html).toContain(`<div class="small" style="color:var(--muted);">Voranmeldung fällig ${formatDate(germanDay())}</div>`);
+    expect(html).toContain(`<div class="small" style="color:var(--text-subtle);">Voranmeldung fällig ${formatDate(germanDay())}</div>`);
   });
 });
 

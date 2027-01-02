@@ -131,7 +131,7 @@ function BeschlussForm({ year, stichtag, stand, report, kontenrahmen, onClose }:
 function BeschlussVerlauf({ vorlage: v, blockiert }: { vorlage: Stand["vorlagen"][number]; blockiert: string | null }) {
   const [offen, setOffen] = useState(false);
   return (
-    <div className="stack" style={{ borderTop: "1px solid var(--line)", paddingTop: 16 }}>
+    <div className="stack" style={{ borderTop: "1px solid var(--border-color)", paddingTop: 16 }}>
       <div className="actions">
         <strong>Beschluss vom {formatDate(v.snapshot.datum)}</strong>
         <Status tone={v.dateien.length ? "ok" : "neutral"} draft={!v.dateien.length} inline>

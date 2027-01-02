@@ -225,8 +225,8 @@ function IbanSuggestionHint({ suggestion, onTake }: { suggestion: IbanSuggestion
       Vorschlag vom Beleg: <span className="mono">{suggestion.iban.replace(/(.{4})/g, "$1 ").trim()}</span>,{" "}
       {suggestion.source === "e-rechnung" ? "aus der E-Rechnung (BT-84)" : suggestion.source === "girocode" ? "aus dem GiroCode" : "aus der KI-Auslesung"}
       {suggestion.fundstelle && <> („{suggestion.fundstelle}“)</>}.{" "}
-      {suggestion.valid ? "Prüfziffer stimmt." : <strong style={{ color: "var(--danger-ink)" }}>Prüfziffer stimmt nicht.</strong>} Prüfe die IBAN beim
-      Lieferanten, bevor du sie übernimmst.{" "}
+      {suggestion.valid ? "Prüfziffer stimmt." : <strong style={{ color: "var(--danger)" }}>Prüfziffer stimmt nicht.</strong>} Prüfe die IBAN beim Lieferanten,
+      bevor du sie übernimmst.{" "}
       <button type="button" className="link-button" onClick={onTake}>
         IBAN übernehmen
       </button>

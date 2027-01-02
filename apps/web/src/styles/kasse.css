@@ -3,7 +3,7 @@
 .zaehlen-gruppen { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); gap: 16px 40px; align-items: start; }
 .zaehlen-zeile { display: grid; grid-template-columns: 56px minmax(72px, 1fr) minmax(88px, auto); gap: 4px 12px; align-items: center; padding: 4px 0; font-size: 14px; font-variant-numeric: tabular-nums; }
 .zaehlen-zeile > .field-error { grid-column: 1 / -1; }
-.zaehlen-summe { display: flex; justify-content: space-between; gap: 12px; margin-top: 4px; padding-top: 12px; border-top: 1px solid var(--line); font-size: 14px; font-weight: 600; }
+.zaehlen-summe { display: flex; justify-content: space-between; gap: 12px; margin-top: 4px; padding-top: 12px; border-top: 1px solid var(--border-color); font-size: 14px; font-weight: 600; }
 .zaehlen-ergebnis dt { align-self: center; }
 .zaehlen-ergebnis .kpi-value { font-size: 18px; }
 /* Die Liste richtet sich nach der Breite der Karte, nicht des Fensters (DESIGN.md): feste Spalten und Abstände brauchen gut 640 px, dazu mindestens 160 px für den Namen */

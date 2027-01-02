@@ -168,12 +168,12 @@ function Zeile({
           { key: "loeschen", label: "Löschen …", danger: true, disabled: busy, onSelect: () => onAktion("loeschen") },
         ];
   return (
-    <tr style={a.cancelledAt ? { color: "var(--muted)" } : undefined}>
+    <tr style={a.cancelledAt ? { color: "var(--text-subtle)" } : undefined}>
       <td data-label="Auszug" style={{ overflowWrap: "anywhere" }}>
         <NewTabLink href={`/api/bankauszug/${a.id}`}>{auszugName(a)}</NewTabLink>
         <div className="small muted">{a.filename}</div>
         {hinweise.map((h) => (
-          <div key={h} className="small" style={{ color: "var(--warn-ink)" }}>
+          <div key={h} className="small" style={{ color: "var(--warning-text)" }}>
             {h}
           </div>
         ))}

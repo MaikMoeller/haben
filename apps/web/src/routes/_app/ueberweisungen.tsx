@@ -209,7 +209,7 @@ function CandidateRow(props: {
       </div>
       <div className="small" style={{ minWidth: 0, overflowWrap: "anywhere" }}>
         {c.problem ? (
-          <span style={{ color: "var(--danger-ink)" }}>
+          <span style={{ color: "var(--danger)" }}>
             {c.problem}
             {c.ibanDecisionNeeded && (
               <>
@@ -236,7 +236,7 @@ function CandidateRow(props: {
           </>
         )}
         {c.warning && (
-          <span style={{ display: "block", color: "var(--warn-ink)" }} role="note">
+          <span style={{ display: "block", color: "var(--warning-text)" }} role="note">
             {c.warning}
           </span>
         )}

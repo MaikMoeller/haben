@@ -160,7 +160,7 @@ export function BelegWeiterberechnenFormular({
         }}
       >
         <fieldset className="fieldset-plain" disabled={busy}>
-          <div ref={felder} className="stack" style={weitere && !zeile ? { borderTop: "1px solid var(--line)", paddingTop: 16 } : undefined}>
+          <div ref={felder} className="stack" style={weitere && !zeile ? { borderTop: "1px solid var(--border-color)", paddingTop: 16 } : undefined}>
             {(zeile || weitere) && (
               <h3 className="small muted" style={{ margin: 0 }}>
                 {zeile ? `Weiterberechnung an ${zeile.contactName} ändern` : "Weiterer Teil"}

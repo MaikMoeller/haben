@@ -2,7 +2,7 @@ import { readFile } from "node:fs/promises";
 import { expect, type Locator, type Page, test } from "@playwright/test";
 
 /**
- * Ein Feld mit Fehler (`aria-invalid`) trägt den Rahmen in --danger-ink, gleich welches Bauteil; mit Fokus den Ring in
+ * Ein Feld mit Fehler (`aria-invalid`) trägt den Rahmen in --danger, gleich welches Bauteil; mit Fokus den Ring in
  * --accent auf dem eigenen Rahmen, gesperrt den blassen Rahmen (DESIGN.md › Felder, #2917). Braucht keinen Server: die Regeln kommen direkt aus
  * styles.css wie in knoepfe.spec.ts, das Markup so, wie die Bauteile es ausgeben.
  */
@@ -46,13 +46,13 @@ async function zeigen(page: Page, css: string, mode: string, html: string): Prom
 }
 
 for (const mode of ["light", "dark"]) {
-  test(`Felder mit Fehler: Rahmen in --danger-ink, mit Fokus der Ring in --accent, gesperrt blass (Modus ${mode})`, async ({ page }) => {
+  test(`Felder mit Fehler: Rahmen in --danger, mit Fokus der Ring in --accent, gesperrt blass (Modus ${mode})`, async ({ page }) => {
     const css = await readFile(new URL("../src/styles.css", import.meta.url), "utf8");
     for (const { name, html } of FELDER) {
       const feld = await zeigen(page, css, mode, html);
-      expect(await rahmen(feld), `${name}: ohne Fehler`).toBe(await tokenFarbe(feld, "--control-border"));
+      expect(await rahmen(feld), `${name}: ohne Fehler`).toBe(await tokenFarbe(feld, "--control-border-color"));
       await feld.evaluate((el) => el.setAttribute("aria-invalid", "true"));
-      expect(await rahmen(feld), `${name}: mit Fehler`).toBe(await tokenFarbe(feld, "--danger-ink"));
+      expect(await rahmen(feld), `${name}: mit Fehler`).toBe(await tokenFarbe(feld, "--danger"));
 
       // Mit der Tastatur, damit :focus-visible sicher greift
       await page.keyboard.press("Tab");
@@ -66,12 +66,12 @@ for (const mode of ["light", "dark"]) {
       expect(ring, `${name}: Ring mit Fokus`).toEqual({ farbe: akzent, art: "solid", breite: "2px", abstand: "-1px", rahmen: akzent });
 
       await feld.evaluate((el) => el.setAttribute("disabled", ""));
-      expect(await rahmen(feld), `${name}: gesperrt mit Fehler`).toBe(await tokenFarbe(feld, "--line"));
+      expect(await rahmen(feld), `${name}: gesperrt mit Fehler`).toBe(await tokenFarbe(feld, "--border-color"));
     }
   });
 }
 
-test("ausgelesener Wert mit Fehler: durchgezogen in --danger-ink statt gestrichelt, gesperrt wie ohne Fehler", async ({ page }) => {
+test("ausgelesener Wert mit Fehler: durchgezogen in --danger statt gestrichelt, gesperrt wie ohne Fehler", async ({ page }) => {
   const css = await readFile(new URL("../src/styles.css", import.meta.url), "utf8");
   const feld = await zeigen(
     page,
@@ -80,9 +80,9 @@ test("ausgelesener Wert mit Fehler: durchgezogen in --danger-ink statt gestriche
     `<table class="summen-tabelle"><tbody><tr><td><input class="zeilen-feld num summen-feld ausgelesen" aria-label="Gesamt laut Beleg" data-ziel></td></tr></tbody></table>`,
   );
   const stil = () => feld.evaluate((el) => ({ farbe: getComputedStyle(el).borderTopColor, art: getComputedStyle(el).borderTopStyle }));
-  expect(await stil()).toEqual({ farbe: await tokenFarbe(feld, "--extracted-line"), art: "dashed" });
+  expect(await stil()).toEqual({ farbe: await tokenFarbe(feld, "--extracted-border-color"), art: "dashed" });
   await feld.evaluate((el) => el.setAttribute("aria-invalid", "true"));
-  expect(await stil()).toEqual({ farbe: await tokenFarbe(feld, "--danger-ink"), art: "solid" });
+  expect(await stil()).toEqual({ farbe: await tokenFarbe(feld, "--danger"), art: "solid" });
   // Gesperrt, etwa während „Neu auslesen“ nach einem Rest beim Buchen: wie gesperrt ohne Fehler, getönt und gestrichelt
   await feld.evaluate((el) => el.removeAttribute("aria-invalid"));
   await feld.evaluate((el) => el.setAttribute("disabled", ""));

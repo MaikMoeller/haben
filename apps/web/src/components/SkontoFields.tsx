@@ -137,7 +137,7 @@ export function SkontoFields({
         </span>
       )}
       {problem && (
-        <span id={`${id}-problem`} className="small" role="alert" style={{ color: "var(--danger-ink)" }}>
+        <span id={`${id}-problem`} className="small" role="alert" style={{ color: "var(--danger)" }}>
           {problem}
         </span>
       )}

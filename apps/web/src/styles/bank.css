@@ -2,29 +2,29 @@
 
 /* Konten als Kacheln in einer Zeile, gleich breit, bei vielen seitlich rollbar mit der schmalen Leiste; der Rand innen lässt Platz für den Fokusring */
 .konten-kacheln { display: flex; gap: 8px; overflow-x: auto; margin: -4px; padding: 4px; scroll-padding: 4px; }
-.konto-kachel { position: relative; flex: 1 0 184px; max-width: 280px; box-sizing: border-box; display: flex; flex-direction: column; padding: 12px; border: var(--card-border); border-radius: var(--control-radius); background: var(--surface); color: var(--ink); text-decoration: none; transition: background var(--fade); }
+.konto-kachel { position: relative; flex: 1 0 184px; max-width: 280px; box-sizing: border-box; display: flex; flex-direction: column; padding: 12px; border: 1px solid var(--card-border-color); border-radius: var(--control-radius); background: var(--surface); color: var(--text); text-decoration: none; transition: background var(--fade); }
 /* Als Knopf (Anlage EÜR je Betrieb auf der Jahreserklärung): Schrift und Ausrichtung wie beim Link */
 button.konto-kachel { font: inherit; text-align: left; cursor: pointer; }
 /* Die Betriebe sind alle zu sehen, nicht seitlich zu rollen: sie brechen um, am Handy stehen sie untereinander */
 .betriebe-liste { flex-wrap: wrap; overflow: visible; }
 @media (max-width: 520px) { .betriebe-liste { flex-direction: column; flex-wrap: nowrap; } .betriebe-liste > .konto-kachel { flex: none; max-width: none; min-width: 0; } .betriebe-liste .ellipsis { min-width: 0; } }
-.konto-kachel:hover { background: var(--hover); color: var(--ink); }
-.konto-kachel:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.konto-kachel:hover { background: var(--surface-hover); color: var(--text); }
+.konto-kachel:focus-visible { outline: 2px solid var(--focus-ring-color); outline-offset: 2px; }
 /* Gewählt: Fläche und Rand in Akzent */
-.konto-kachel[aria-current="page"], .konto-kachel[aria-current="page"]:hover { background: var(--accent-soft); border-color: var(--accent); }
+.konto-kachel[aria-current="page"], .konto-kachel[aria-current="page"]:hover { background: var(--accent-surface); border-color: var(--accent); }
 /* Im Kontrastmodus fallen Fläche und Randfarbe weg */
 @media (forced-colors: active) { .konto-kachel[aria-current="page"] { border-color: Highlight; box-shadow: none; outline: 2px solid Highlight; } }
-.konto-kachel-zeile { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; font-size: 13px; line-height: 20px; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.konto-kachel-zeile { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; font-size: 13px; line-height: 20px; color: var(--text-subtle); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .konto-kachel-zeile + .konto-kachel-zeile { line-height: 24px; }
 /* Das Merkmal gehört zum Namen, nicht in die Mitte zwischen Name und Zeit */
 .konto-kachel-zeile > .badge { margin-right: auto; }
-.konto-kachel[aria-current="page"] .badge { border-color: var(--line-strong); }
+.konto-kachel[aria-current="page"] .badge { border-color: var(--border-color-strong); }
 /* Mit Status, Vorbehalt oder Merkmal ist die Kachel so breit, dass Name und Text ganz zu lesen sind */
 .konto-kachel:has(.status, .konto-vorbehalt, .badge) { flex-basis: max-content; max-width: min(440px, 100%); }
 .konto-saldo + .konto-vorbehalt { margin-right: auto; }
 /* Der Saldo ist die Hauptsache */
-.konto-saldo { font-size: 18px; font-weight: 600; color: var(--ink); }
-.konto-saldo.betrag-negativ { color: var(--danger-ink); }
+.konto-saldo { font-size: 18px; font-weight: 600; color: var(--text); }
+.konto-saldo.betrag-negativ { color: var(--danger); }
 .konto-aktionen > .small { text-align: right; overflow-wrap: anywhere; }
 
 /* Hinweis zum gewählten Konto unter den Kacheln, nur bei einem Status */
@@ -37,7 +37,7 @@ button.konto-kachel { font: inherit; text-align: left; cursor: pointer; }
 .tx-filter-zeile { padding: 12px var(--card-pad); }
 .tx-filter-zeile .filter-leiste { flex-wrap: nowrap; gap: 8px; }
 .tx-suche { position: relative; flex: 1 1 120px; min-width: 88px; max-width: 320px; margin-right: auto; }
-.tx-suche > svg { position: absolute; z-index: 1; left: 12px; top: calc((var(--control-h) - 16px) / 2); color: var(--muted); pointer-events: none; }
+.tx-suche > svg { position: absolute; z-index: 1; left: 12px; top: calc((var(--control-height) - 16px) / 2); color: var(--text-subtle); pointer-events: none; }
 .tx-suche input { padding-left: 36px; text-overflow: ellipsis; }
 /* Zählt für Screenreader; zu sehen ist die Zahl am Stand */
 .tx-filter-zeile .filter-zaehler { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
@@ -48,17 +48,17 @@ button.konto-kachel { font: inherit; text-align: left; cursor: pointer; }
 .tx-filter-zeile .tx-menue .btn { max-width: 100%; box-sizing: border-box; font-weight: 400; }
 .tx-menue > .more-actions-menu > .split-menu { left: auto; right: 0; width: max-content; min-width: 208px; }
 .tx-menue .split-menu > [role^="menuitem"] { gap: 8px; padding: 0 12px; }
-.tx-menue .split-menu > [role^="menuitem"][aria-checked] > svg:last-child:not(:first-child) { margin-left: auto; color: var(--accent-ink); }
+.tx-menue .split-menu > [role^="menuitem"][aria-checked] > svg:last-child:not(:first-child) { margin-left: auto; color: var(--accent-text); }
 @media (pointer: fine) { .tx-menue .split-menu > [role^="menuitem"] { min-height: 36px; } }
 
 /* Ohne Wahl nur der Kalender, sein Name bleibt für Screenreader; gewählt steht der Zeitraum da */
 .tx-filter-zeile .filter-leiste > .zeitraum-picker { flex: none; width: auto; }
 .tx-filter-zeile .month-picker-trigger { white-space: nowrap; }
-.zeitraum-picker.compact > .month-picker-trigger:not([aria-label]) { width: var(--control-h); padding: 0; justify-content: center; }
+.zeitraum-picker.compact > .month-picker-trigger:not([aria-label]) { width: var(--control-height); padding: 0; justify-content: center; }
 .tx-filter-zeile .month-picker-popup { left: auto; right: 0; }
 
 /* Kopf der Tabelle: Kästchen und Spalten oder, mit Markierung, Zahl und „bestätigen“; beides gleich hoch */
-.tx-kopf.tx-wrap, .card:has(.tx-check) .tx-kopf.tx-wrap:hover { min-height: 40px; align-items: center; background: var(--ground); border-block: 1px solid var(--line); }
+.tx-kopf.tx-wrap, .card:has(.tx-check) .tx-kopf.tx-wrap:hover { min-height: 40px; align-items: center; background: var(--background-color); border-block: 1px solid var(--border-color); }
 .tx-kopf > .tx-check { align-self: center; padding-top: 0; }
 .tx-kopf > :last-child { grid-column: -2; min-height: 40px; }
 .card:has(.tx-check) .tx-kopf > .table-row.head.tx-cols { padding-left: 4px; }
@@ -78,13 +78,13 @@ button.konto-kachel { font: inherit; text-align: left; cursor: pointer; }
 .card.tx-karte .tx-row.tx-cols { min-height: 40px; align-items: center; padding-top: 4px; padding-bottom: 4px; font-size: 14px; }
 .card.tx-karte .tx-row .status { min-height: 0; vertical-align: middle; }
 /* Offen ist hier der Normalfall: Die Farbe trägt nur der Punkt, das Wort bleibt ruhig; ein Vorschlag hebt sich ab */
-.card.tx-karte .tx-row .status-warn:not(.status-urgent) .status-label { color: var(--ink); }
+.card.tx-karte .tx-row .status-warn:not(.status-urgent) .status-label { color: var(--text); }
 .card.tx-karte .tx-wrap:not(.tx-kopf) > .tx-check { align-self: center; padding-top: 0; }
 .tx-row > :is(.tx-name, .tx-zweck) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tx-row > .tx-name { font-weight: 500; }
 .tx-row > .tx-zweck { font-size: 13px; }
 /* Vorgemerkt (#1394): grau und ohne Reaktion auf den Zeiger, denn es gibt nichts zu wählen */
-.tx-vorgemerkt.tx-row, .tx-vorgemerkt.tx-row .status-label { color: var(--muted); }
+.tx-vorgemerkt.tx-row, .tx-vorgemerkt.tx-row .status-label { color: var(--text-subtle); }
 .card:has(.tx-check) .tx-wrap:has(> .tx-vorgemerkt):hover { background: none; }
 .tx-vorgemerkt .tx-tag { display: none; }
 
@@ -121,33 +121,33 @@ button.konto-kachel { font: inherit; text-align: left; cursor: pointer; }
 .tx-panel > .card { padding: 0; gap: 0; box-sizing: border-box; min-height: calc(100dvh - 242px); }
 .tx-panel > .card > :not(.tx-detail) { margin: 0 var(--card-pad) 20px; }
 /* Kopfleiste mit Name und Betrag, so hoch wie die Filterzeile der Liste daneben */
-.tx-detail-kopf { display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: 64px; box-sizing: border-box; padding: 8px var(--card-pad); border-bottom: 1px solid var(--line); font-size: 16px; line-height: 24px; font-weight: 600; }
+.tx-detail-kopf { display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: 64px; box-sizing: border-box; padding: 8px var(--card-pad); border-bottom: 1px solid var(--border-color); font-size: 16px; line-height: 24px; font-weight: 600; }
 /* Darunter jede Angabe eine Zeile: Name links, Wert rechts */
 .tx-fakten { display: flex; flex-direction: column; gap: 12px; padding: 20px var(--card-pad); }
 .tx-panel > .card > .tx-leer { margin-top: 20px; }
 .tx-handeln { display: flex; flex-direction: column; gap: 12px; }
 /* Vorschlag für einen Dauerbeleg (#4063): gehört nicht zur Zuordnung darüber, deshalb die Linie; Knöpfe so breit wie „Zuordnen“ */
 .tx-reihe { display: flex; flex-direction: column; gap: 12px; }
-.tx-handeln > .tx-reihe:not(:first-child) { margin-top: 8px; padding-top: 20px; border-top: 1px solid var(--line); }
+.tx-handeln > .tx-reihe:not(:first-child) { margin-top: 8px; padding-top: 20px; border-top: 1px solid var(--border-color); }
 .tx-reihe > .actions { flex-direction: column; align-items: stretch; }
 .tx-detail-kopf > h2 { margin: 0; font: inherit; overflow-wrap: anywhere; }
-.tx-detail-kopf > .zugang { color: var(--accent-ink); }
+.tx-detail-kopf > .zugang { color: var(--accent-text); }
 /* Die Liste zählt für Screenreader; den Abstand der Zeilen setzt der Behälter */
 .fact-list { display: contents; }
 .fact-row > dd { margin: 0; }
 .fact-row { position: relative; display: flex; justify-content: space-between; gap: 16px; font-size: 14px; line-height: 20px; }
-.fact-row > :first-child { flex: none; color: var(--muted); }
+.fact-row > :first-child { flex: none; color: var(--text-subtle); }
 .fact-row > :last-child { min-width: 0; text-align: right; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
 .fact-row .erklaerung { margin: -8px 0 -8px 4px; vertical-align: middle; }
-.fact-row .erklaerung > .btn { color: var(--muted); }
-.match-note { display: block; margin-top: 4px; color: var(--muted); }
+.fact-row .erklaerung > .btn { color: var(--text-subtle); }
+.match-note { display: block; margin-top: 4px; color: var(--text-subtle); }
 /* Erste Seite des Belegs im freien Platz, ganz zu sehen; auf Papier wie die Vorschau der Editoren */
-.tx-miniatur { position: relative; flex: 1 1 0; min-height: 220px; box-sizing: border-box; padding: 0; border: 0; border-radius: var(--control-radius); background: var(--ground); cursor: zoom-in; }
-.tx-miniatur:hover { background: var(--hover); }
-.tx-miniatur:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.tx-miniatur { position: relative; flex: 1 1 0; min-height: 220px; box-sizing: border-box; padding: 0; border: 0; border-radius: var(--control-radius); background: var(--background-color); cursor: zoom-in; }
+.tx-miniatur:hover { background: var(--surface-hover); }
+.tx-miniatur:focus-visible { outline: 2px solid var(--focus-ring-color); outline-offset: 2px; }
 .tx-miniatur > img { position: absolute; inset: 12px; width: calc(100% - 24px); height: calc(100% - 24px); object-fit: contain; }
-.tx-miniatur-xml { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; font: inherit; font-size: 13px; color: var(--ink); cursor: pointer; }
-.tx-miniatur-leer, .tx-miniatur-leer:hover { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; background: var(--ground); color: var(--muted); font-size: 13px; cursor: default; }
+.tx-miniatur-xml { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; font: inherit; font-size: 13px; color: var(--text); cursor: pointer; }
+.tx-miniatur-leer, .tx-miniatur-leer:hover { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; background: var(--background-color); color: var(--text-subtle); font-size: 13px; cursor: default; }
 /* Name des Felds und Betrag in einer Zeile wie die Angaben */
 .tx-betrag { display: grid; grid-template-columns: 1fr 148px; align-items: center; font-size: 14px; }
 .tx-betrag > .field-label { align-self: center; }
@@ -234,8 +234,8 @@ button.konto-kachel { font: inherit; text-align: left; cursor: pointer; }
 .verbindungen-tabelle .spalte-abruf { width: 18%; }
 .verbindungen-tabelle .spalte-offen { width: 6%; }
 .verbindungen-tabelle .spalte-aktionen { width: 212px; }
-.verbindungen-tabelle th { padding: 8px 12px; font-size: 12px; font-weight: 500; color: var(--muted); text-align: left; border-top: 1px solid var(--line-soft); border-bottom: 1px solid var(--line-soft); }
-.verbindungen-tabelle td { padding: 12px; border-bottom: 1px solid var(--line-soft); vertical-align: baseline; }
+.verbindungen-tabelle th { padding: 8px 12px; font-size: 12px; font-weight: 500; color: var(--text-subtle); text-align: left; border-top: 1px solid var(--border-color-subtle); border-bottom: 1px solid var(--border-color-subtle); }
+.verbindungen-tabelle td { padding: 12px; border-bottom: 1px solid var(--border-color-subtle); vertical-align: baseline; }
 .verbindungen-tabelle tr:last-child > td { border-bottom: 0; }
 .verbindungen-tabelle :is(th, td):first-child { padding-left: var(--card-pad); }
 .verbindungen-tabelle :is(th, td):last-child { padding-right: 16px; }
@@ -247,15 +247,15 @@ button.konto-kachel { font: inherit; text-align: left; cursor: pointer; }
 .verbindungen-tabelle .spalte-status .status-detail { white-space: normal; overflow-wrap: anywhere; }
 .verbindung-name { display: flex; gap: 12px; align-items: center; min-width: 0; }
 .verbindung-name > div { min-width: 0; }
-.verbindung-link { color: var(--ink); font-weight: 600; text-decoration: none; text-align: left; overflow-wrap: anywhere; }
-.verbindung-link:hover { color: var(--ink); text-decoration: underline; }
+.verbindung-link { color: var(--text); font-weight: 600; text-decoration: none; text-align: left; overflow-wrap: anywhere; }
+.verbindung-link:hover { color: var(--text); text-decoration: underline; }
 /* Gesperrt bleibt der Name lesbar, er bezeichnet die Zeile; der Grund steht unter dem Abruf */
 .verbindung-link:disabled { text-decoration: none; cursor: not-allowed; }
-.verbindung-kachel { flex: none; width: 32px; height: 32px; border-radius: calc(var(--small-radius) * 2); display: flex; align-items: center; justify-content: center; font-size: 13px; font-weight: 600; background: var(--line-soft); color: var(--ink); }
-.verbindung-kennung { font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.verbindung-kachel { flex: none; width: 32px; height: 32px; border-radius: calc(var(--small-radius) * 2); display: flex; align-items: center; justify-content: center; font-size: 13px; font-weight: 600; background: var(--border-color-subtle); color: var(--text); }
+.verbindung-kennung { font-size: 12px; color: var(--text-subtle); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .verbindung-aktionen { display: flex; gap: 4px; justify-content: flex-end; align-items: center; margin: -8px 0; padding-left: 12px; }
 .verbindung-aktionen > .btn:not(.btn-icon) { margin-right: 4px; white-space: nowrap; }
-.verbindung-grund { display: block; font-size: 12px; color: var(--muted); white-space: normal; max-width: 280px; }
+.verbindung-grund { display: block; font-size: 12px; color: var(--text-subtle); white-space: normal; max-width: 280px; }
 .verbindung-symbole { display: inline-flex; gap: 4px; align-items: center; }
 /* Schmal und am Handy: jede Zeile als Liste. Oben Name und rechts Abruf und `⋯`, darunter Weg, unten Status und
    rechts der Knopf, der ihn löst; ohne Status bleibt die letzte Zeile leer und nimmt keinen Platz. Maßgeblich ist die
@@ -268,7 +268,7 @@ button.konto-kachel { font: inherit; text-align: left; cursor: pointer; }
   .verbindungen-tabelle thead { display: none; }
   .verbindungen-tabelle, .verbindungen-tabelle tbody { display: block; }
   .verbindungen-tabelle tr {
-    display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; padding: 12px var(--card-pad); border-bottom: 1px solid var(--line-soft);
+    display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; padding: 12px var(--card-pad); border-bottom: 1px solid var(--border-color-subtle);
     grid-template-areas: "konto symbole" "abruf abruf" "status knopf";
   }
   .verbindungen-tabelle tr:last-child { border-bottom: 0; }
@@ -288,23 +288,23 @@ button.konto-kachel { font: inherit; text-align: left; cursor: pointer; }
 }
 
 /* „Wie verbinden?“, „Anbieter wählen“ und „Konten wählen“: was hier nicht geht, steht ausgegraut mit seinem Grund */
-.choice-group > [data-gesperrt] > .checkbox { color: var(--muted); cursor: default; }
+.choice-group > [data-gesperrt] > .checkbox { color: var(--text-subtle); cursor: default; }
 
 /* Geführte Einrichtung: Schrittleiste über der Karte des Schritts */
 .einrichtung-schritte { display: flex; gap: 12px; margin: 0 0 16px; padding: 0; list-style: none; max-width: 960px; }
-.einrichtung-schritte > li { flex: 1; min-width: 0; padding-top: 8px; border-top: 4px solid var(--line); font-size: 13px; color: var(--muted); }
+.einrichtung-schritte > li { flex: 1; min-width: 0; padding-top: 8px; border-top: 4px solid var(--border-color); font-size: 13px; color: var(--text-subtle); }
 .einrichtung-schritte > li[data-erledigt] { border-top-color: var(--accent); }
-.einrichtung-schritte > li[aria-current="step"] { color: var(--accent-ink); font-weight: 600; }
+.einrichtung-schritte > li[aria-current="step"] { color: var(--accent-text); font-weight: 600; }
 .einrichtung-schritt { max-width: 960px; gap: 16px; }
 .einrichtung-schritt-kopf { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
 /* Schritt „Datei“ (#2008): links die Anleitung, rechts die Auswahl der Dateien; am Handy untereinander */
 .einrichtung-datei { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 24px; align-items: start; }
-.einrichtung-datei-wahl { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 24px; border: 2px dashed var(--line); border-radius: var(--card-radius); text-align: center; }
+.einrichtung-datei-wahl { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 24px; border: 2px dashed var(--border-color); border-radius: var(--card-radius); text-align: center; }
 .datei-anleitung ol { display: flex; flex-direction: column; gap: 4px; }
 @media (max-width: 720px) {
   .einrichtung-datei { grid-template-columns: minmax(0, 1fr); }
 }
-.einrichtung-ergebnis { display: flex; flex-direction: column; gap: 8px; padding: 16px 0 0; border-top: 1px solid var(--line); }
+.einrichtung-ergebnis { display: flex; flex-direction: column; gap: 8px; padding: 16px 0 0; border-top: 1px solid var(--border-color); }
 .einrichtung-ergebnis-kopf { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
 @media (max-width: 640px) { .einrichtung-schritte { gap: 8px; } .einrichtung-schritte > li { font-size: 12px; } }
 
@@ -325,7 +325,7 @@ button.konto-kachel { font: inherit; text-align: left; cursor: pointer; }
   overscroll-behavior: contain;
   scrollbar-gutter: stable;
 }
-.abrufprotokoll-zeile { border-top: 1px solid var(--line); }
+.abrufprotokoll-zeile { border-top: 1px solid var(--border-color); }
 /* Zeile aufklappen über einen Knopf mit aria-expanded (DESIGN.md › Aufklappen); der Pfeil › dreht sich beim Öffnen */
 .abrufprotokoll-knopf {
   display: flex;
@@ -340,8 +340,8 @@ button.konto-kachel { font: inherit; text-align: left; cursor: pointer; }
   text-align: left;
   cursor: pointer;
 }
-.abrufprotokoll-knopf:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; border-radius: var(--small-radius); }
-.abrufprotokoll-pfeil { flex: none; width: 12px; color: var(--muted); transition: transform var(--fade); }
+.abrufprotokoll-knopf:focus-visible { outline: 2px solid var(--focus-ring-color); outline-offset: -2px; border-radius: var(--small-radius); }
+.abrufprotokoll-pfeil { flex: none; width: 12px; color: var(--text-subtle); transition: transform var(--fade); }
 .abrufprotokoll-pfeil.offen { transform: rotate(90deg); }
 .abrufprotokoll-kopf {
   display: grid;

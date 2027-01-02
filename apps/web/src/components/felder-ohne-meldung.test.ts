@@ -28,7 +28,7 @@ const { InvoiceDateFields } = await import("./InvoiceEditorFields.tsx");
 const { EditorLineRow } = await import("./InvoiceEditorLineRow.tsx");
 
 /*
- * Ein Feld mit aria-invalid trägt den Rahmen in --danger-ink (styles.css, #2917); rot ohne Text am Feld hieße, den Fehler
+ * Ein Feld mit aria-invalid trägt den Rahmen in --danger (styles.css, #2917); rot ohne Text am Feld hieße, den Fehler
  * nur über die Farbe zu zeigen (WCAG 1.4.1, F81). Bauteile, die während des Tippens selbst prüfen, setzen aria-invalid
  * deshalb nur, wenn eine Meldung oder die Regel als Text am Feld steht (DESIGN.md, Felder).
  */

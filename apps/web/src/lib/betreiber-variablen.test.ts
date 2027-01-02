@@ -3,13 +3,14 @@ import { expect, it } from "vitest";
 
 /** Maße und Stellschrauben für Betreiber (#3241, #3395); ihre Vorgaben prüft stellschrauben.test.ts */
 const STELLSCHRAUBEN = [
-  "--control-h",
-  "--ground-image",
+  "--control-height",
+  "--background-image",
   "--card-shadow",
-  "--card-border",
-  "--surface-blur",
-  "--focus",
-  "--link-decoration",
+  "--card-border-color",
+  "--overlay-backdrop-filter",
+  "--focus-ring-color",
+  "--tab-indicator-color",
+  "--link-decoration-line",
   "--link-decoration-color",
 ];
 
@@ -18,10 +19,8 @@ it("hält die zugesagten Variablen in der Installationsanleitung und styles.css 
   const tabelle = doku.split("| Einsatz | Zusammengehörige Variablen |")[1]!.split("\n\n")[0]!;
   const css = readFileSync(new URL("../styles.css", import.meta.url), "utf8");
   const farben =
-    /^--(ink|muted|ground|surface|line(?:-soft|-strong)?$|hover|control-border|nav-control-border|accent|link|brand|nav-ink|warn|info|danger|extracted|finding)(-|$)/;
-  const variablen = Array.from(css.matchAll(/(--[\w-]+)\s*:/g), (m) => m[1]!).filter(
-    (name) => farben.test(name) || name === "--nav" || name === "--nav-active",
-  );
+    /^--(text|background-color|surface|border-color|control-border-color|accent|link|nav-(?:accent|background-color|surface|text|control-border-color)|warning|info|danger|extracted|finding)(-|$)/;
+  const variablen = Array.from(css.matchAll(/(--[\w-]+)\s*:/g), (m) => m[1]!).filter((name) => farben.test(name));
   // Nur die Radien auf :root sind Vorgaben. Einzelne Bauteile leiten daraus eigene Maße ab.
   const radien = Array.from(css.matchAll(/:root\s*\{([^{}]*)\}/g), (block) => Array.from(block[1]!.matchAll(/(--[\w-]+-radius)\s*:/g), (m) => m[1]!)).flat();
   // Bis #3280 ist nur der Radius des Blatts verfügbar. Sobald weitere Radien dazukommen, gilt die ganze Gruppe.

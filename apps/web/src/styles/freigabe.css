@@ -55,7 +55,7 @@
 }
 .freigabe-summe dt {
   font-size: 13px;
-  color: var(--muted);
+  color: var(--text-subtle);
 }
 .freigabe-summe dd {
   margin: 0;

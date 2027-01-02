@@ -27,7 +27,7 @@ describe("Nicht-Text-Kontrast im Firmenportal (WCAG 1.4.11)", () => {
     ["hell", hell],
     ["dunkel", dunkel],
   ])("%s: Rahmen des Suchfelds und Fokusring mindestens 3 : 1 auf --surface", (_modus, t) => {
-    expect(contrast(t["--control-border"]!, t["--surface"]!)).toBeGreaterThanOrEqual(3);
+    expect(contrast(t["--control-border-color"]!, t["--surface"]!)).toBeGreaterThanOrEqual(3);
     expect(contrast(t["--accent"]!, t["--surface"]!)).toBeGreaterThanOrEqual(3);
   });
 
@@ -37,8 +37,8 @@ describe("Nicht-Text-Kontrast im Firmenportal (WCAG 1.4.11)", () => {
   ])("%s: Angaben zu Rechnungen und Fristen mindestens 4,5 : 1, auch beim Überfahren der Zeile (#4220)", (_modus, t) => {
     const flaechen = [t["--surface"]!, t[/var\((--[\w-]+)\)/.exec(t["--firma-hover"]!)![1]!]!];
     for (const flaeche of flaechen) {
-      expect(contrast(t["--warn-ink"]!, flaeche)).toBeGreaterThanOrEqual(4.5);
-      expect(contrast(t["--muted"]!, flaeche)).toBeGreaterThanOrEqual(4.5);
+      expect(contrast(t["--warning-text"]!, flaeche)).toBeGreaterThanOrEqual(4.5);
+      expect(contrast(t["--text-subtle"]!, flaeche)).toBeGreaterThanOrEqual(4.5);
     }
   });
 
@@ -46,8 +46,8 @@ describe("Nicht-Text-Kontrast im Firmenportal (WCAG 1.4.11)", () => {
     expect([hell["--surface"], dunkel["--surface"]]).toEqual(["#ffffff", "#1a1a1d"]);
   });
 
-  it("das Suchfeld nimmt --control-border, die Knöpfe behalten --line", () => {
-    expect(block(".suche input").border).toBe("1px solid var(--control-border)");
-    expect(block(".btn").border).toBe("1px solid var(--line)");
+  it("das Suchfeld nimmt --control-border-color, die Knöpfe behalten --border-color", () => {
+    expect(block(".suche input").border).toBe("1px solid var(--control-border-color)");
+    expect(block(".btn").border).toBe("1px solid var(--border-color)");
   });
 });

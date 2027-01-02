@@ -52,7 +52,7 @@ Nach Änderungen an den Dateien genügt `docker compose restart app`. Geänderte
 
 Mit `theme` legst du die Basis für alle fest. Dann entfällt die Farbwahl unter „Darstellung“. Ohne diese Vorgabe können alle ihre Farbe wählen, anfangs ist es Wald. Mit `mode` unter `[appearance]` gibst du Hell (`light`), Dunkel (`dark`) oder System (`system`) bis zur ersten eigenen Wahl vor. „System“ folgt dem Gerät und ist der Standard. Eine gespeicherte Wahl hat Vorrang.
 
-Lege `betreiber.css` neben `betreiber.toml` ab. Die Datei folgt im Seitenkopf auf die Stile von Haben. Eine Rundung unter `:root` gilt in beiden Modi. Setze Farben getrennt für helle und dunkle Flächen. Fehlende Werte kommen aus dem gewählten Theme. Die Navigation bleibt in beiden Modi dunkel. Die Browserleiste übernimmt ihre Farbe aus `--nav`.
+Lege `betreiber.css` neben `betreiber.toml` ab. Die Datei folgt im Seitenkopf auf die Stile von Haben. Eine Rundung unter `:root` gilt in beiden Modi. Setze Farben getrennt für helle und dunkle Flächen. Fehlende Werte kommen aus dem gewählten Theme. Die Navigation bleibt in beiden Modi dunkel. Die Browserleiste übernimmt ihre Farbe aus `--nav-background-color`.
 
 ```css
 :root {
@@ -60,42 +60,42 @@ Lege `betreiber.css` neben `betreiber.toml` ab. Die Datei folgt im Seitenkopf au
 }
 :root[data-mode="light"] {
   --accent: #0b6e99;
-  --accent-fg: #ffffff;
+  --accent-contrast: #ffffff;
 }
 :root[data-mode="dark"] {
   --accent: #5cc8f2;
-  --accent-fg: #0c0d10;
+  --accent-contrast: #0c0d10;
 }
 ```
 
 Du verantwortest Inhalt und Lesbarkeit. Prüfe [Text nach WCAG 2.2](https://www.w3.org/TR/WCAG22/#contrast-minimum) mit mindestens 4,5 zu 1 gegen seinen Hintergrund, große Schrift mit 3 zu 1. Für [erkennbare Bedienelemente und Zustände](https://www.w3.org/TR/WCAG22/#non-text-contrast) sind mindestens 3 zu 1 zur Nachbarfarbe nötig.
 
-Prüfe auch die Schrift auf dem Akzent beim Überfahren und die Navigation in beiden Modi. Gruppennamen verwenden `--nav-ink` mit 70 % Deckkraft auf `--nav`.
+Prüfe auch die Schrift auf dem Akzent beim Überfahren und die Navigation in beiden Modi. Gruppennamen verwenden `--nav-text` mit 70 % Deckkraft auf `--nav-background-color`.
 
 Haben prüft nur Größe und Lesbarkeit der Datei. Andere CSS-Regeln können mit jedem Update brechen. Fremde Adressen blockiert der Browser erst mit `HABEN_CSP=enforce`. In der Voreinstellung meldet er Verstöße nur.
 
-Für diese Variablen gibt es Unterstützung. Umbenennungen stehen in den Versionshinweisen.
+Für diese Variablen gibt es Unterstützung. Umbenennungen stehen in den Versionshinweisen, alte Namen wirken nicht mehr. Verwendet deine Datei noch einen, nennt ihn das Log beim Start zusammen mit dem neuen.
 
 | Einsatz | Zusammengehörige Variablen |
 | --- | --- |
-| Text auf Flächen | `--ink`, `--muted` auf `--ground` und `--surface` |
-| Linien und Tönung | `--line`, `--line-soft`, `--line-strong`, `--hover` |
-| Rahmen von Feldern | `--control-border`, `--control-border-flaeche`, `--nav-control-border` |
-| Akzent | `--accent-fg` auf `--accent` und `--accent-hover`, `--accent-ink` auf `--accent-soft` und `--accent-tint` |
-| Links | `--link`, `--link-hover`. Für Links im Inhalt und Knöpfe im Stil eines Links `--link-decoration` als `text-decoration-line` (ab Werk `underline`, mit `none` ohne Strich) und `--link-decoration-color` als Farbe des Strichs (ab Werk die Farbe der Schrift). Navigation, übrige Knöpfe, Zeilen und Kacheln bleiben ohne Strich, Links in Hinweis-Bannern bleiben in ihrer Textfarbe unterstrichen |
-| Navigation | `--brand`, `--nav-ink` und `--nav-ink-strong` auf `--nav` und `--nav-active` |
-| Warnung | `--warn-ink`, `--warn-dot`, `--warn-soft` |
-| Hinweis | `--info-ink`, `--info-line`, `--info-soft` |
-| Fehler | `--danger-ink`, `--danger-soft` |
-| Ausgelesene Werte | `--extracted-line`, `--extracted-soft` |
-| Fundstellen im Beleg | `--finding`, `--finding-ink`, `--finding-soft` auf weißem Papier in beiden Modi |
+| Text auf Flächen | `--text`, `--text-subtle` auf `--background-color` und `--surface` |
+| Linien und Tönung | `--border-color`, `--border-color-subtle`, `--border-color-strong`, `--surface-hover` |
+| Rahmen von Feldern | `--control-border-color`, `--control-border-color-strong`, `--nav-control-border-color` |
+| Akzent | `--accent-contrast` auf `--accent` und `--accent-hover`, `--accent-text` auf `--accent-surface` und `--accent-surface-subtle` |
+| Links | `--link`, `--link-hover`. Für Links im Inhalt und Knöpfe im Stil eines Links `--link-decoration-line` als `text-decoration-line` (ab Werk `underline`, mit `none` ohne Strich) und `--link-decoration-color` als Farbe des Strichs (ab Werk die Farbe der Schrift). Navigation, übrige Knöpfe, Zeilen und Kacheln bleiben ohne Strich, Links in Hinweis-Bannern bleiben in ihrer Textfarbe unterstrichen |
+| Navigation | `--nav-accent`, `--nav-text` und `--nav-text-strong` auf `--nav-background-color` und `--nav-surface` |
+| Warnung | `--warning-text`, `--warning`, `--warning-surface` |
+| Hinweis | `--info`, `--info-border-color`, `--info-surface` |
+| Fehler | `--danger`, `--danger-surface` |
+| Ausgelesene Werte | `--extracted-border-color`, `--extracted-surface` |
+| Fundstellen im Beleg | `--finding`, `--finding-text`, `--finding-surface` auf weißem Papier in beiden Modi |
 | Blatt am Handy | `--sheet-radius` |
 | Weitere Rundungen ab [#3280](https://github.com/Speicherstadt/haben/issues/3280) | `--card-radius` für Karten und Dialoge, `--control-radius` für Felder und Knöpfe, `--item-radius` für Einträge, `--small-radius` für Kästchen und kleine Zeichen |
-| Höhe von Feldern und Knöpfen | `--control-h`, ab Werk 40 px, mit Touch 44 px. Ein eigener Wert gilt auch mit Touch |
-| Seite | `--ground-image` als Bild über der Farbe des Grunds, etwa ein Verlauf. Wie in `background` mit Lage, Größe und `fixed` je Ebene, ohne Farbe. Seitenkopf und Aktionsleiste zeigen es mit, nahtlos nur mit `fixed`. Safari auf iPhone und iPad behandelt `fixed` wie `scroll` |
-| Karten | `--card-shadow` als Schatten, `--card-border` als Rand der Karten und Kontokacheln, ab Werk `1px solid var(--line)`. Alles andere behält seine Linie, auch Dialoge, Vorschauen und die Kacheln der Layouts. Mit `none` zeigt eine gewählte Kontokachel nur ihre Fläche, eine Kachel der Übersicht beim Überfahren keinen Rand, und im dunklen Modus trennt ohne eigenen Schatten nur noch die Fläche der Karte sie vom Grund |
-| Schwebende Flächen | `--surface-blur` als `backdrop-filter` für Menüs, Auswahllisten, Blätter am Handy, Dialoge, Formatleiste, Hilfe-Blasen und den Tooltip der Diagramme, sichtbar nur mit durchscheinender Fläche. Das Blatt einer Position bleibt ohne Glas, sonst verrutschen seine Menüs |
-| Fokus | `--focus` für Fokusring und aktiven Reiter (auch den aktuellen Schritt des Umzugs), ab Werk der Akzent. In der Navigation bleibt der Ring in der Markenfarbe |
+| Höhe von Feldern und Knöpfen | `--control-height`, ab Werk 40 px, mit Touch 44 px. Ein eigener Wert gilt auch mit Touch |
+| Seite | `--background-image` als Bild über der Farbe des Grunds, etwa ein Verlauf. Wie in `background` mit Lage, Größe und `fixed` je Ebene, ohne Farbe. Seitenkopf und Aktionsleiste zeigen es mit, nahtlos nur mit `fixed`. Safari auf iPhone und iPad behandelt `fixed` wie `scroll` |
+| Karten | `--card-shadow` als Schatten, `--card-border-color` als Farbe des Rands der Karten und Kontokacheln, ab Werk `var(--border-color)`. Alles andere behält seine Linie, auch Dialoge, Vorschauen und die Kacheln der Layouts. Mit `transparent` bleibt der Rand unsichtbar, außer an einer gewählten Kontokachel und beim Überfahren einer Kachel der Übersicht. Im dunklen Modus trennt dann ohne eigenen Schatten nur noch die Fläche der Karte sie vom Grund |
+| Schwebende Flächen | `--overlay-backdrop-filter` als `backdrop-filter` für Menüs, Auswahllisten, Blätter am Handy, Dialoge, Formatleiste, Hilfe-Blasen und den Tooltip der Diagramme, sichtbar nur mit durchscheinender Fläche. Das Blatt einer Position bleibt ohne Glas, sonst verrutschen seine Menüs |
+| Fokus und Reiter | `--focus-ring-color` für den Fokusring, `--tab-indicator-color` für den aktiven Reiter und den aktuellen Schritt des Umzugs, beide ab Werk der Akzent. In der Navigation bleibt der Ring im Akzent der Navigation |
 
 Für die Textauswahl gibt es keine Variable. Eine eigene Farbe setzt du mit `::selection` direkt in `betreiber.css`, ohne sie zeichnet der Browser die Auswahl. Eine Variable bräuchte ab Werk eine Regel für `::selection`, und sobald eine solche Regel greift, zeichnet WebKit die Auswahl nicht mehr selbst, auch mit `revert`. In Safari wäre sie dann unsichtbar.
 

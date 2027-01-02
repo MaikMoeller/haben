@@ -266,7 +266,7 @@ export function saveMode(mode: ModeId) {
 export function syncThemeColor(): () => void {
   const root = document.documentElement;
   const update = () => {
-    const nav = getComputedStyle(root).getPropertyValue("--nav").trim();
+    const nav = getComputedStyle(root).getPropertyValue("--nav-background-color").trim();
     if (nav) document.querySelector('meta[name="theme-color"]')?.setAttribute("content", nav);
   };
   update();

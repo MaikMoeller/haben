@@ -315,7 +315,7 @@ for (const theme of THEMES.filter((t) => t !== "wald")) {
 /** Seiten mit mehrzeiligen Feldern, Auswahlen und Eingaben; in dunklen Themes malt der Browser Felder ohne eigene Farbe grau */
 const FIELD_PAGES = ["/rechnungen/neu", "/dauerbelege/neu", "/anlagen/neu", "/finanzamt", "/einstellungen", "/einstellungen?bereich=email"];
 
-/** Sichtbare Felder, deren Hintergrund nicht ihre Theme-Fläche ist: offen `--surface`, gesperrt `--ground` */
+/** Sichtbare Felder, deren Hintergrund nicht ihre Theme-Fläche ist: offen `--surface`, gesperrt `--background-color` */
 function fieldsOffSurface(p: Page) {
   return p.evaluate(() => {
     const farbe = (token: string) => {
@@ -326,7 +326,7 @@ function fieldsOffSurface(p: Page) {
       probe.remove();
       return wert;
     };
-    const [surface, ground] = [farbe("--surface"), farbe("--ground")];
+    const [surface, ground] = [farbe("--surface"), farbe("--background-color")];
     return (
       [...document.querySelectorAll<HTMLElement>("main input, main select, main textarea")]
         .filter((el) => !["checkbox", "radio", "hidden", "file", "range", "color"].includes((el as HTMLInputElement).type))

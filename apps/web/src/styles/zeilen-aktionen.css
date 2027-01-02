@@ -5,7 +5,7 @@
 .doc-wrap:has(> .zeilen-aktionen) {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
-  border-top: 1px solid var(--line-soft);
+  border-top: 1px solid var(--border-color-subtle);
 }
 .doc-wrap:has(> .zeilen-aktionen) > .table-row {
   grid-column: 1;
@@ -37,11 +37,11 @@
   min-width: 32px;
   min-height: 32px;
   padding: 0;
-  color: var(--muted);
+  color: var(--text-subtle);
 }
 .doc-wrap:hover .zeilen-aktionen .btn-icon,
 .doc-wrap:focus-within .zeilen-aktionen .btn-icon {
-  color: var(--ink);
+  color: var(--text);
 }
 .zeilen-aktionen-menue-mobil {
   display: none;

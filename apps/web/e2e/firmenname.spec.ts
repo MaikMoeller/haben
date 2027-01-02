@@ -80,7 +80,7 @@ async function nameGemessen(page: Page): Promise<{ zeilen: number; gekuerzt: boo
 }
 
 // „Haben“ bleibt so groß und weiß wie ohne Firmennamen (18px, halbfett); der Name steht kleiner darunter, voll deckend
-// und im Grau der Navigation (--nav-ink), damit „Haben“ die Hauptzeile bleibt
+// und im Grau der Navigation (--nav-text), damit „Haben“ die Hauptzeile bleibt
 test("„Haben“ bleibt, wie es ist, der Name steht kleiner darunter", async ({ page }) => {
   for (const breite of [1280, 375]) {
     await page.setViewportSize({ width: breite, height: 812 });
@@ -104,7 +104,7 @@ test("„Haben“ bleibt, wie es ist, der Name steht kleiner darunter", async ({
           farbeFirma: getComputedStyle(firma).color,
           navInk: (() => {
             const probe = document.createElement("span");
-            probe.style.color = "var(--nav-ink)";
+            probe.style.color = "var(--nav-text)";
             el.append(probe);
             const farbe = getComputedStyle(probe).color;
             probe.remove();
@@ -326,7 +326,7 @@ test("ein langer Name klappt mit Tastaturfokus und beim Überfahren ganz auf, oh
         hintergrund: getComputedStyle(el).backgroundColor,
         navAktiv: (() => {
           const probe = document.createElement("span");
-          probe.style.backgroundColor = "var(--nav-active)";
+          probe.style.backgroundColor = "var(--nav-surface)";
           document.querySelector(".nav")!.append(probe);
           const farbe = getComputedStyle(probe).backgroundColor;
           probe.remove();

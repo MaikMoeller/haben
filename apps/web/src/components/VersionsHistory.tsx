@@ -11,7 +11,7 @@ export function VersionsHistory({ versions }: { versions: AppVersionEntry[] }) {
   return (
     <section
       aria-labelledby="versions-heading"
-      style={{ display: "flex", flexDirection: "column", gap: 12, minWidth: 0, borderTop: "1px solid var(--line)", paddingTop: 16 }}
+      style={{ display: "flex", flexDirection: "column", gap: 12, minWidth: 0, borderTop: "1px solid var(--border-color)", paddingTop: 16 }}
     >
       <h3 id="versions-heading" style={{ margin: 0 }}>
         Eingesetzte Versionen

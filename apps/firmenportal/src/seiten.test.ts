@@ -60,7 +60,7 @@ describe("Seiten", () => {
     expect(STIL).toMatch(/\.firma-name \{[^}]*[^-]hyphens: auto/);
     expect(STIL).toMatch(/\.firma:hover \{ background: var\(--firma-hover\)/);
     const dunkel = STIL.slice(STIL.indexOf("prefers-color-scheme: dark"));
-    expect(dunkel).toMatch(/--firma-hover: var\(--line\)/);
+    expect(dunkel).toMatch(/--firma-hover: var\(--border-color\)/);
   });
 });
 

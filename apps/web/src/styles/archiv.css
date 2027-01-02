@@ -1,23 +1,23 @@
 .step-head { display: flex; align-items: baseline; gap: 10px; }
-.step-num { display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 26px; border-radius: 50%; background: var(--accent-soft); color: var(--accent-ink); font-size: 13px; font-weight: 600; flex: none; }
-.step-done .step-num { background: var(--accent); color: var(--accent-fg); }
+.step-num { display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 26px; border-radius: 50%; background: var(--accent-surface); color: var(--accent-text); font-size: 13px; font-weight: 600; flex: none; }
+.step-done .step-num { background: var(--accent); color: var(--accent-contrast); }
 .checks { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
-.checks li { display: grid; grid-template-columns: 22px minmax(0, 1fr) minmax(0, max-content); gap: 4px 10px; align-items: center; min-height: 40px; padding: 6px 0; border-top: 1px solid var(--line-soft); font-size: 14px; }
+.checks li { display: grid; grid-template-columns: 22px minmax(0, 1fr) minmax(0, max-content); gap: 4px 10px; align-items: center; min-height: 40px; padding: 6px 0; border-top: 1px solid var(--border-color-subtle); font-size: 14px; }
 .checks li > :last-child { text-align: right; }
 .checks li:first-child { border-top: 0; }
 .checks .ok { color: var(--link); }
-.checks .open { color: var(--warn-ink, #8a5a12); }
+.checks .open { color: var(--warning-text, #8a5a12); }
 .progress-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 12px; }
 .progress-facts div { display: flex; flex-direction: column; gap: 2px; }
 .progress-facts strong { font-size: 18px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .data-table { width: 100%; border-collapse: collapse; font-size: 13px; }
-.data-table th { text-align: left; font-weight: 500; font-size: 13px; color: var(--muted); padding: 8px 12px 8px 0; border-bottom: 1px solid var(--line); white-space: nowrap; }
-.data-table td { padding: 8px 10px 8px 0; border-bottom: 1px solid var(--line-soft); vertical-align: top; }
+.data-table th { text-align: left; font-weight: 500; font-size: 13px; color: var(--text-subtle); padding: 8px 12px 8px 0; border-bottom: 1px solid var(--border-color); white-space: nowrap; }
+.data-table td { padding: 8px 10px 8px 0; border-bottom: 1px solid var(--border-color-subtle); vertical-align: top; }
 .data-table .num { text-align: right; white-space: nowrap; }
-.data-table tr.unmatched td { background: var(--warn-soft); }
+.data-table tr.unmatched td { background: var(--warning-surface); }
 /* Aufladung ohne Bezug: eigene Gruppe im Abgleich, kein offener Punkt (#1356) */
-.data-table tr.aufladung td { background: var(--accent-soft); }
-.data-table a { color: var(--accent-ink); }
+.data-table tr.aufladung td { background: var(--accent-surface); }
+.data-table a { color: var(--accent-text); }
 .archive-fingerprint, .archive-download { overflow-wrap: anywhere; }
 .archive-proof { margin: 0; font-family: var(--mono); font-size: 13px; white-space: pre-wrap; overflow-wrap: anywhere; }
 /*
@@ -61,7 +61,7 @@
 /* Kennzahlen einer archivierten Voranmeldung (LegacyVatReports.tsx) */
 .vat-report-values { display: grid; gap: 4px 16px; margin: 0; }
 .vat-report-values > div { display: flex; justify-content: space-between; gap: 16px; }
-.vat-report-values dt { color: var(--muted); }
+.vat-report-values dt { color: var(--text-subtle); }
 .vat-report-values dd { margin: 0; }
 /* Hinweise und nicht Übernommenes eines Umzugslaufs (PunkteListe): offen unter einer kleinen Überschrift, je Punkt eine
    Zeile; „n weitere“ und „Alle n …“ von TrimmedList stehen bündig mit dem Text */
@@ -74,10 +74,10 @@
 .punkte-liste > .trimmed-more { min-height: 32px; }
 .punkte-liste > .trimmed-more:hover { background: none; text-decoration: underline; }
 /* Schritte des Umzugs (Migration.tsx): Leiste wie .tab, der aktuelle mit aria-current="step"; die Karten tragen ihre eigene Nummer, die Leiste keine */
-.umzug-schritte { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 4px; border-bottom: 1px solid var(--line); }
-.umzug-schritt { display: inline-flex; align-items: center; min-height: 44px; padding: 0 12px; background: none; border: 0; border-bottom: 2px solid transparent; color: var(--muted); font: inherit; font-size: 14px; font-weight: 500; cursor: pointer; }
-.umzug-schritt:hover { color: var(--ink); }
-.umzug-schritt[aria-current="step"] { color: var(--ink); border-bottom-color: var(--focus); }
-.umzug-schritt:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; border-radius: var(--small-radius); }
+.umzug-schritte { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 4px; border-bottom: 1px solid var(--border-color); }
+.umzug-schritt { display: inline-flex; align-items: center; min-height: 44px; padding: 0 12px; background: none; border: 0; border-bottom: 2px solid transparent; color: var(--text-subtle); font: inherit; font-size: 14px; font-weight: 500; cursor: pointer; }
+.umzug-schritt:hover { color: var(--text); }
+.umzug-schritt[aria-current="step"] { color: var(--text); border-bottom-color: var(--tab-indicator-color); }
+.umzug-schritt:focus-visible { outline: 2px solid var(--focus-ring-color); outline-offset: -2px; border-radius: var(--small-radius); }
 .umzug-schritt-inhalt:focus { outline: none; }
 .umzug-schritt-knoepfe { align-items: center; }

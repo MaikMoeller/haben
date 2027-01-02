@@ -315,7 +315,7 @@ export function FormatCheck({ simuliert }: { simuliert: boolean }) {
 
   const failed = result?.results.filter((r) => !r.ok).length ?? 0;
   return (
-    <div className="stack" style={{ gap: 8, borderTop: "1px solid var(--line)", paddingTop: 12 }} aria-label="Formate prüfen" role="group">
+    <div className="stack" style={{ gap: 8, borderTop: "1px solid var(--border-color)", paddingTop: 12 }} aria-label="Formate prüfen" role="group">
       <p className="small muted" style={{ margin: 0 }}>
         Die Nachrichten des Postfachs baut Haben nach freien Vorlagen, nicht nach der amtlichen Jahresdokumentation. Hier prüft ERiC sie gegen seine Schemas;
         gesendet wird nichts.

@@ -257,7 +257,7 @@ function BerichtSeite({ bericht }: { bericht: Awaited<ReturnType<typeof getRepor
         <div className="card">
           <div className="kpi-label">Offene Forderungen</div>
           <div className="kpi-value">{formatEuro(open.receivablesTotal)}</div>
-          <div className="small" style={{ color: overdueCount ? "var(--warn-ink)" : "var(--muted)" }}>
+          <div className="small" style={{ color: overdueCount ? "var(--warning-text)" : "var(--text-subtle)" }}>
             {receivables.length} Posten
             {overdueCount ? ` · ${overdueCount} überfällig` : ""} · Stand {formatDate(stand)}
           </div>
