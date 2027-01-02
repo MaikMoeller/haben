@@ -39,17 +39,26 @@ const FELDER_MIT_FEHLER =
 const FELDER_MIT_FOKUS =
   '.field input:focus-visible, select:focus-visible, textarea:focus-visible, .combobox input:focus-visible, .month-picker-trigger:focus-visible, .select-button:focus-visible, .line-row input:focus-visible, .line-row .line-detail:focus-visible, .zeilen-feld:focus-visible, .kz-row input:focus-visible, .select-button[aria-expanded="true"]';
 
-/** Tokens einer Farbe in einem Modus, in der Reihenfolge der Kaskade, var() aufgelöst */
-function tokens(farbe: (typeof FARBEN)[number], dunkel: boolean): Record<string, string> {
+const FARBNAMEN: Record<string, string> = { black: "#000000", white: "#ffffff" };
+
+/**
+ * Tokens einer Farbe in einem Modus, in der Reihenfolge der Kaskade, var() und color-mix() aufgelöst; `eigene` steht wie
+ * das CSS eines Betreibers ohne Ebene über allen
+ */
+function tokens(farbe: (typeof FARBEN)[number], dunkel: boolean, eigene: Record<string, string> = {}): Record<string, string> {
   const t: Record<string, string> = {
     ...block(":root", ebene),
     ...(farbe === "wald" ? {} : block(`[data-theme="${farbe}"]`, ebene)),
     ...(dunkel ? block('[data-mode="dark"]', ebene) : {}),
     ...(dunkel && farbe !== "wald" ? block(`[data-theme="${farbe}"][data-mode="dark"]`, ebene) : {}),
+    ...eigene,
   };
   const aufloesen = (wert: string, tiefe = 0): string => {
     const ref = wert.match(/^var\((--[\w-]+)\)$/);
-    return ref && tiefe < 5 ? aufloesen(t[ref[1]!] ?? "", tiefe + 1) : wert;
+    if (ref && tiefe < 5) return aufloesen(t[ref[1]!] ?? "", tiefe + 1);
+    const mix = wert.match(/^color-mix\(in srgb, (\S+) (\d+)%, (\S+)\)$/);
+    if (!mix) return FARBNAMEN[wert] ?? wert;
+    return mischen(aufloesen(mix[1]!, tiefe + 1), aufloesen(mix[3]!, tiefe + 1), Number(mix[2]) / 100);
   };
   return Object.fromEntries(Object.entries(t).map(([name, wert]) => [name, aufloesen(wert)]));
 }
@@ -100,6 +109,7 @@ const PAARE: [string, string[]][] = [
   // --accent-surface: Nebentexte der gewählten Kontokachel
   ["--text-subtle", [...FLAECHEN, "--accent-surface"]],
   ["--link", FLAECHEN],
+  ["--link-hover", FLAECHEN],
   ["--accent-text", [...FLAECHEN, "--accent-surface", "--accent-surface-subtle"]],
   ["--accent-contrast", ["--accent", "--accent-hover"]],
   ["--nav-text", ["--nav-background-color", "--nav-surface"]],
@@ -119,6 +129,72 @@ describe("Farbkontraste der Themes (WCAG 1.4.3)", () => {
         const blass = kontrast(mischen(t["--nav-text"]!, t["--nav-background-color"]!, 0.7), t["--nav-background-color"]!);
         expect(zuWenig).toEqual([]);
         expect(blass, "--nav-text mit 0.7 auf --nav-background-color").toBeGreaterThanOrEqual(4.5);
+      });
+
+  // Das Beispiel der Anleitung setzt nur --accent und --accent-contrast, die Töne folgen in jedem Theme (#4540)
+  const beispiel = readFileSync(new URL("../../../../docs/installation-marke.md", import.meta.url), "utf8").match(/```css\n([\s\S]*?)```/)![1]!;
+  for (const farbe of FARBEN)
+    for (const dunkel of [false, true])
+      it(`${farbe}${dunkel ? " dunkel" : ""}: eigener Akzent aus der Anleitung mit seinen Tönen mindestens 4,5 : 1`, () => {
+        const eigene = block(`:root[data-mode="${dunkel ? "dark" : "light"}"]`, `\n${ohneEinzug(beispiel)}`);
+        expect(Object.keys(eigene)).toEqual(["--accent", "--accent-contrast"]);
+        const t = tokens(farbe, dunkel, eigene);
+        const abWerk = tokens(farbe, dunkel);
+        for (const ton of ["--accent-hover", "--accent-text", "--accent-surface", "--accent-surface-subtle"]) expect(t[ton], ton).not.toBe(abWerk[ton]);
+        expect(unterGrenze(t, PAARE, 4.5)).toEqual([]);
+      });
+
+  // Die Schwellen der Anleitung (docs/installation-marke.md › Farben und Rundungen), über ein Raster aller Farben: Wer sie
+  // mit seinem Akzent einhält, braucht keinen eigenen Ton
+  const STUFEN = [0, 36, 73, 109, 146, 182, 219, 255].map((wert) => wert.toString(16).padStart(2, "0"));
+  const RASTER = STUFEN.flatMap((r) => STUFEN.flatMap((g) => STUFEN.map((b) => `#${r}${g}${b}`)));
+  for (const farbe of FARBEN) {
+    it(`${farbe}: jeder Akzent mit mindestens 5 : 1 gegen Weiß hält mit seinen Tönen 4,5 : 1`, () => {
+      const akzente = RASTER.filter((akzent) => kontrast("#ffffff", akzent) >= 5);
+      expect(akzente.length).toBeGreaterThan(100);
+      const zuBlass = akzente.flatMap((akzent) => unterGrenze(tokens(farbe, false, { "--accent": akzent, "--accent-contrast": "#ffffff" }), PAARE, 4.5));
+      expect(zuBlass).toEqual([]);
+    });
+    it(`${farbe} dunkel: jeder Akzent mit 4,5 bis 11 : 1 gegen #111113 hält mit seinen Tönen 4,5 : 1`, () => {
+      const akzente = RASTER.filter((akzent) => kontrast("#111113", akzent) >= 4.5 && kontrast("#111113", akzent) <= 11);
+      expect(akzente.length).toBeGreaterThan(100);
+      const zuBlass = akzente.flatMap((akzent) => unterGrenze(tokens(farbe, true, { "--accent": akzent, "--accent-contrast": "#111113" }), PAARE, 4.5));
+      expect(zuBlass).toEqual([]);
+    });
+  }
+
+  // Ohne eigenen Anteil für beide Tönungen drehte sich die Stufe in Graphit dunkel um
+  for (const farbe of FARBEN)
+    for (const dunkel of [false, true])
+      it(`${farbe}${dunkel ? " dunkel" : ""}: --accent-surface-subtle ist blasser als --accent-surface`, () => {
+        const t = tokens(farbe, dunkel);
+        expect(kontrast(t["--accent-surface-subtle"]!, t["--background-color"]!)).toBeLessThan(kontrast(t["--accent-surface"]!, t["--background-color"]!));
+      });
+
+  // Folgte --link-hover dem Akzent, würde ein für die Lesbarkeit dunkler gesetzter Link beim Überfahren wieder hell
+  it("ein eigener --link bleibt im hellen Modus auch beim Überfahren lesbar, ab Werk wie --accent-hover", () => {
+    const orange = { "--accent": "#ff8c00", "--link": "#8a4b00" };
+    for (const farbe of FARBEN) {
+      expect(unterGrenze(tokens(farbe, false, orange), [["--link-hover", FLAECHEN]], 4.5), farbe).toEqual([]);
+      const abWerk = tokens(farbe, false);
+      expect(abWerk["--link-hover"], farbe).toBe(abWerk["--accent-hover"]);
+    }
+  });
+
+  // Setzte ein Theme einen Ton als feste Farbe, folgte er dort dem eigenen --accent eines Betreibers nicht mehr
+  it("Töne aus Akzent und Fundstelle sind in keinem Theme eine feste Farbe", () => {
+    const themes = [...ebene.matchAll(/^(\[data-theme="\w+"\](?:\[data-mode="dark"\])?) \{([^}]*)\}/gm)];
+    expect(themes).toHaveLength(2 * (FARBEN.length - 1));
+    const fest = /--(accent|finding)-(?:hover|text|surface|surface-subtle): (?!color-mix\(in srgb, var\(--\1\))/;
+    expect(themes.filter(([, , inhalt]) => fest.test(inhalt!)).map(([, selektor]) => selektor)).toEqual([]);
+  });
+
+  // Mit 75 % Akzent wechselte der fast weiße Hauptknopf in Graphit dunkel kaum sichtbar; 1,2 : 1 wie mit den festen Farben zuvor
+  for (const farbe of FARBEN)
+    for (const dunkel of [false, true])
+      it(`${farbe}${dunkel ? " dunkel" : ""}: Hauptknopf beim Überfahren erkennbar anders`, () => {
+        const t = tokens(farbe, dunkel);
+        expect(kontrast(t["--accent-hover"]!, t["--accent"]!)).toBeGreaterThanOrEqual(1.2);
       });
 
   // Gebuchte Werte muss man lesen können: Schrift und Fläche aus der Regel für gesperrte Felder, ohne Deckkraft darüber
@@ -230,7 +306,8 @@ describe("Farbkontraste der Themes (WCAG 1.4.3)", () => {
 
   it("liest die Kaskade aus styles.css: Ozean dunkel mit eigenem Akzent, Links hell und dunkel", () => {
     expect(tokens("ozean", true)["--accent"]).toBe("#6aa8f0");
-    expect(tokens("ozean", true)["--link"]).toBe("#93bdf0");
+    // --link → --accent-text → 75 % von --accent mit Weiß
+    expect(tokens("ozean", true)["--link"]).toBe("#8fbef4");
     expect(tokens("ozean", true)["--background-color"]).toBe("#111113");
     expect(tokens("wald", false)["--link"]).toBe("#1f6f5c");
   });

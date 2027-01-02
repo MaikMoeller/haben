@@ -15,7 +15,10 @@ export const STIL = `${schriften}
 :root {
   color-scheme: light dark;
   --text: #16211c; --text-subtle: #56625c; --background-color: #f4f5f2; --surface: #ffffff; --border-color: #dde2de; --border-color-subtle: #eef0ee;
-  --accent: #1f6f5c; --accent-hover: #174f42; --accent-text: #17574a; --accent-surface: #e5f1ec; --accent-contrast: #fff;
+  --accent: #1f6f5c; --accent-contrast: #fff;
+  /* Töne aus dem Akzent wie in Haben (#4540) */
+  --accent-hover: color-mix(in srgb, var(--accent) 75%, black); --accent-text: color-mix(in srgb, var(--accent) 80%, black);
+  --accent-surface: color-mix(in srgb, var(--accent) 12%, var(--surface));
   --nav-accent: #3fa284; --info: #1d4e89; --info-surface: #e6eef8; --danger: #9b1c1c; --danger-surface: #fbe4e4; --warning-text: #8a3f05;
   /* Rahmen des Suchfelds wie --control-border-color in Haben (Wald): 3 : 1 auf --surface, stil.test.ts (WCAG 1.4.11, #2234) */
   --control-border-color: #87908b;
@@ -24,7 +27,9 @@ export const STIL = `${schriften}
 @media (prefers-color-scheme: dark) {
   :root {
     --text: #f4f4f5; --text-subtle: #a1a1aa; --background-color: #111113; --surface: #1a1a1d; --border-color: #2c2c31; --border-color-subtle: #232327; --control-border-color: #66666b;
-    --accent: #4cc29a; --accent-hover: #6dd0ad; --accent-text: #7fd3b5; --accent-surface: #193a2f; --accent-contrast: #111113;
+    --accent: #4cc29a; --accent-contrast: #111113;
+    --accent-hover: color-mix(in srgb, var(--accent) 75%, white); --accent-text: color-mix(in srgb, var(--accent) 75%, white);
+    --accent-surface: color-mix(in srgb, var(--accent) 28%, black);
     --info: #a3c4ee; --info-surface: #1a2536; --danger: #f2a8a8; --danger-surface: #371d1e; --warning-text: #f0bd8c; --shadow-xs: 0 1px 2px rgb(0 0 0 / 0.3);
     /* Ganze Zeilen sind der einzige Inhalt der Karte: #232327 auf #1a1a1d wäre kaum zu sehen (Rückmeldung in #1006) */
     --firma-hover: var(--border-color);

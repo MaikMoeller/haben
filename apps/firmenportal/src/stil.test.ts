@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { contrast } from "@haben/core";
 import { describe, expect, it } from "vitest";
 import { STIL } from "./stil.ts";
@@ -40,6 +41,15 @@ describe("Nicht-Text-Kontrast im Firmenportal (WCAG 1.4.11)", () => {
       expect(contrast(t["--warning-text"]!, flaeche)).toBeGreaterThanOrEqual(4.5);
       expect(contrast(t["--text-subtle"]!, flaeche)).toBeGreaterThanOrEqual(4.5);
     }
+  });
+
+  // Die Portalseiten laden styles.css nicht, die Anteile stehen deshalb ein zweites Mal hier (#4540)
+  it("mischt die Töne des Akzents mit denselben Anteilen wie Haben", () => {
+    const haben = readFileSync(new URL("../../web/src/styles.css", import.meta.url), "utf8");
+    const toene = (text: string) => [...text.matchAll(/--accent-(?:hover|text|surface): color-mix\([^;]+;/g)].map((m) => m[0]);
+    const [, habenHell, habenDunkel] = /@layer tokens \{\n {2}:root \{([^}]*)\}[\s\S]*?\n {2}\[data-mode="dark"\] \{([^}]*)\}/.exec(haben)!;
+    expect(toene(css)).toEqual([...toene(habenHell!), ...toene(habenDunkel!)]);
+    expect(toene(css)).toHaveLength(6);
   });
 
   it("liest hell und dunkel getrennt: Karte weiß und #1a1a1d", () => {

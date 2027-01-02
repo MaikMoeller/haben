@@ -44,6 +44,49 @@ for (const { id, label } of THEMES)
     });
   }
 
+/** Die Farbe der Variablen als [r, g, b, Deckkraft], wie der Browser sie malt; der Text der Farbe hängt an der Engine */
+const gemalt = (page: Page, namen: string[]) =>
+  page.evaluate((namen) => {
+    const stift = document.createElement("canvas").getContext("2d", { willReadFrequently: true })!;
+    const probe = document.body.appendChild(document.createElement("i"));
+    const farben = namen.map((name) => {
+      probe.style.color = `var(${name})`;
+      stift.clearRect(0, 0, 1, 1);
+      stift.fillStyle = getComputedStyle(probe).color;
+      stift.fillRect(0, 0, 1, 1);
+      return [...stift.getImageData(0, 0, 1, 1).data];
+    });
+    probe.remove();
+    return farben;
+  }, namen);
+
+// Ein reines Rot, Grün und Blau als Akzent: Jeder Ton daraus hat dort seinen stärksten Kanal, kein Theme kommt dem nahe (#4540)
+test("Nur --accent gesetzt: Überfahren, Akzentschrift und Tönungen folgen in jedem Theme", async ({ page }) => {
+  const toene = ["--accent-hover", "--accent-text", "--accent-surface", "--accent-surface-subtle"];
+  const html = await seiteIn(page, "wald", "light");
+  for (const [kanal, farbe] of ["#ff0000", "#00ff00", "#0000ff"].entries()) {
+    // Am Wurzelelement statt als <style>, den die CSP sperrt; gewinnt genauso gegen die Ebene
+    await html.evaluate((el, farbe) => el.style.setProperty("--accent", farbe), farbe);
+    for (const { id } of THEMES)
+      for (const mode of ["light", "dark"]) {
+        await html.evaluate((el, wahl) => Object.assign(el.dataset, wahl), { theme: id, mode });
+        for (const [i, ton] of (await gemalt(page, toene)).entries()) {
+          const andere = ton.slice(0, 3).filter((_, k) => k !== kanal);
+          expect(andere[0], `${farbe} ${id} ${mode}: ${toene[i]} ${ton}`).toBe(andere[1]);
+          expect(ton[kanal]! - andere[0]!, `${farbe} ${id} ${mode}: ${toene[i]} ${ton}`).toBeGreaterThan(12);
+        }
+      }
+  }
+});
+
+test("Ein eigener Ton gewinnt gegen den aus --accent, die übrigen folgen weiter", async ({ page }) => {
+  await seiteIn(page, "ozean", "dark");
+  await testStylesheet(page, regel(":root", { "--accent": "#ff0000", "--accent-surface": "#010203" }));
+  const [flaeche, schrift] = await gemalt(page, ["--accent-surface", "--accent-text"]);
+  expect(flaeche).toEqual([1, 2, 3, 255]);
+  expect(schrift).toEqual([255, 64, 64, 255]);
+});
+
 /**
  * Stellschrauben für Betreiber (#3241, #3395): Ab Werk zeichnet die Anmeldung wie vor ihnen, mit eigenem CSS greifen sie.
  * Die Vorgaben in styles.css prüft src/lib/stellschrauben.test.ts.

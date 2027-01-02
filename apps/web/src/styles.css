@@ -62,17 +62,22 @@
     --control-border-color-strong: color-mix(in srgb, var(--text) 25%, var(--control-border-color));
     --nav-control-border-color: #5e6c66;
     --accent: #1f6f5c;
-    --accent-hover: #174f42;
-    --accent-text: #17574a;
-    --accent-surface: #e5f1ec;
-    --accent-surface-subtle: #eef4f1;
-    /* Fundstellen und Suchtreffer auf weißem Papier behalten die Akzente des hellen Themes. */
-    --finding: #1f6f5c; --finding-text: #17574a; --finding-surface: #e5f1ec;
+    /* Töne aus dem Akzent (#4540): Ein Theme oder Betreiber setzt nur --accent, die übrigen folgen; auf dem Wurzelelement
+       gerechnet, wo auch Theme, Modus und eigenes CSS ihre Werte setzen */
+    --accent-hover: color-mix(in srgb, var(--accent) 75%, black);
+    --accent-text: color-mix(in srgb, var(--accent) 80%, black);
+    --accent-surface: color-mix(in srgb, var(--accent) 12%, var(--surface));
+    --accent-surface-subtle: color-mix(in srgb, var(--accent) 7%, var(--surface));
+    /* Fundstellen und Suchtreffer auf weißem Papier: auch im dunklen Modus der helle Akzent des Themes und seine Töne */
+    --finding: #1f6f5c;
+    --finding-text: color-mix(in srgb, var(--finding) 80%, black);
+    --finding-surface: color-mix(in srgb, var(--finding) 12%, #ffffff);
     /* Schrift auf Akzentfläche (Hauptknopf): Weiß, im dunklen Modus dunkel auf dem hellen Akzent */
     --accent-contrast: #fff;
     /* Text in Akzentfarbe (Links, Aktionen): im dunklen Modus das helle --accent-text, sonst reicht der Kontrast nicht */
     --link: var(--accent);
-    --link-hover: var(--accent-hover);
+    /* Aus --link, damit ein eigener dunklerer Link beim Überfahren nicht wieder heller wird; ab Werk gleich --accent-hover */
+    --link-hover: color-mix(in srgb, var(--link) 75%, black);
     --nav-accent: #3fa284;
     --nav-background-color: #16211c;
     --nav-surface: #2a3b34;
@@ -154,22 +159,19 @@ html { scroll-padding-top: calc(var(--below-head) + 16px); scroll-padding-bottom
   /* Farben: Auswahl unten in der Navigation (lib/theme.ts), gespeichert im Browser. Ohne data-theme gilt Wald, ohne data-mode hell. */
   :root { color-scheme: light; }
   [data-theme="ozean"] {
-    --accent: #1d5fa8; --accent-hover: #164a84; --accent-text: #174d8a; --accent-surface: #e4eefa; --accent-surface-subtle: #eef4fb;
-    --finding: #1d5fa8; --finding-text: #174d8a; --finding-surface: #e4eefa;
+    --accent: #1d5fa8; --finding: #1d5fa8;
     --nav-accent: #4a90d9; --nav-background-color: #131c2b; --nav-surface: #24324a; --nav-text: #b6c2d4;
     --text: #152030; --text-subtle: #546173; --background-color: #f3f5f8; --border-color: #dbe1e8; --border-color-subtle: #edf0f4; --border-color-strong: #c6cfda;
     --control-border-color: #858f9c; --nav-control-border-color: #5a687d;
   }
   [data-theme="pflaume"] {
-    --accent: #7a3e8f; --accent-hover: #5f2f70; --accent-text: #6a347d; --accent-surface: #f3e8f6; --accent-surface-subtle: #f8f1fa;
-    --finding: #7a3e8f; --finding-text: #6a347d; --finding-surface: #f3e8f6;
+    --accent: #7a3e8f; --finding: #7a3e8f;
     --nav-accent: #b073c4; --nav-background-color: #1f1624; --nav-surface: #362840; --nav-text: #c8bccd;
     --text: #21182a; --text-subtle: #64596b; --background-color: #f6f4f7; --border-color: #e2dce5; --border-color-subtle: #f0ecf1; --border-color-strong: #d0c7d4;
     --control-border-color: #938a99; --nav-control-border-color: #6e6076;
   }
   [data-theme="graphit"] {
-    --accent: #2f3a45; --accent-hover: #1c242c; --accent-text: #2f3a45; --accent-surface: #e9ecef; --accent-surface-subtle: #f2f4f6;
-    --finding: #2f3a45; --finding-text: #2f3a45; --finding-surface: #e9ecef;
+    --accent: #2f3a45; --finding: #2f3a45;
     --nav-accent: #8a98a6; --nav-background-color: #15191d; --nav-surface: #2a3037; --nav-text: #b8bfc6;
     --text: #181c20; --text-subtle: #5c646c; --background-color: #f4f5f6; --border-color: #dee1e4; --border-color-subtle: #eef0f1; --border-color-strong: #c9cdd2;
     --control-border-color: #8a8e93; --nav-control-border-color: #5f666d;
@@ -186,7 +188,10 @@ html { scroll-padding-top: calc(var(--below-head) + 16px); scroll-padding-bottom
     /* --nav-text heller als --text-subtle: Gruppennamen, Rolle und Version tragen opacity 0.7 und brauchen trotzdem 4,5 : 1 */
     --nav-background-color: #111113; --nav-surface: #232327; --nav-text: #b4b4bb; --nav-control-border-color: #606065;
     --link: var(--accent-text); --link-hover: var(--text);
-    --accent: #4cc29a; --accent-hover: #6dd0ad; --accent-text: #7fd3b5; --accent-surface: #193a2f; --accent-surface-subtle: #162a23; --accent-contrast: #111113;
+    --accent: #4cc29a; --accent-contrast: #111113;
+    --accent-hover: color-mix(in srgb, var(--accent) 75%, white); --accent-text: color-mix(in srgb, var(--accent) 75%, white);
+    /* Mit Schwarz statt --surface: Auf dem dunklen Grau bliebe von der Farbe kaum etwas übrig */
+    --accent-surface: color-mix(in srgb, var(--accent) 28%, black); --accent-surface-subtle: color-mix(in srgb, var(--accent) 21%, black);
     --warning-text: #f0bd8c; --warning-surface: #30241a; --warning: #e08a3c;
     --extracted-surface: #2a2614;
     --extracted-border-color: #9c8a45;
@@ -195,9 +200,11 @@ html { scroll-padding-top: calc(var(--below-head) + 16px); scroll-padding-bottom
     --shadow-xs: 0 1px 2px rgb(0 0 0 / 0.3);
     --rand-schatten: rgb(0 0 0 / 0.55);
   }
-  [data-theme="ozean"][data-mode="dark"] { --accent: #6aa8f0; --accent-hover: #8cbcf5; --accent-text: #93bdf0; --accent-surface: #1b2d47; --accent-surface-subtle: #172338; }
-  [data-theme="pflaume"][data-mode="dark"] { --accent: #c99ad8; --accent-hover: #d8b2e4; --accent-text: #d7aee5; --accent-surface: #35233d; --accent-surface-subtle: #281d2e; }
-  [data-theme="graphit"][data-mode="dark"] { --accent: #e4e4e7; --accent-hover: #fafafa; --accent-text: #e4e4e7; --accent-surface: #2c2c31; --accent-surface-subtle: #222226; }
+  [data-theme="ozean"][data-mode="dark"] { --accent: #6aa8f0; }
+  [data-theme="pflaume"][data-mode="dark"] { --accent: #c99ad8; }
+  /* Der fast weiße Akzent ergäbe mit denselben Anteilen zu helle Flächen für --text-subtle, und den Hauptknopf sähe man beim
+     Überfahren kaum wechseln */
+  [data-theme="graphit"][data-mode="dark"] { --accent: #e4e4e7; --accent-hover: color-mix(in srgb, var(--accent) 20%, white); --accent-surface: color-mix(in srgb, var(--accent) 19%, black); --accent-surface-subtle: color-mix(in srgb, var(--accent) 15%, black); }
 }
 
 * { box-sizing: border-box; }
