@@ -189,7 +189,7 @@ export async function nachladenDateien(
   // Ohne neuen Stand gelten die früheren Vermerke weiter; sonst käme mit jedem Lauf einer dazu (#4515)
   const zuVermerken =
     erledigt.length > 0 || keinXml ? weiterhin.filter((w) => nachfrage(w) !== "ansicht") : weiterhin.filter((w) => neu.includes(w) || ansichtFehltNeu(w));
-  if (zuVermerken.length > 0) await withActor(actor, (tx) => vermerkeFehlendeDateien(tx, voucherId, zuVermerken, { actor, importId }));
+  if (zuVermerken.length > 0) await withActor(actor, (tx) => vermerkeFehlendeDateien(tx, voucherId, zuVermerken, { client, actor, importId }));
   return erledigt.length > 0 || angehaengt > 0;
 }
 /** Eine Datei, die der Beleg führt und die nicht kommt; sie wird am Beleg vermerkt, nicht als Grund, ihn wegzulassen (#1504) */
@@ -228,7 +228,14 @@ async function ladeDateien(
  * Stand wie bei sevDesk, `anhang_fehlt` mit Rolle `xml` (#345). Bestätigen lässt sich keiner davon, „ohne Beleg“ trägt
  * der Beleg nicht (#1318, #1504).
  */
-async function vermerkeFehlendeDateien(tx: Tx, voucherId: string, missing: FehlendeDatei[], by: { actor: string; importId: string }): Promise<void> {
+async function vermerkeFehlendeDateien(
+  tx: Tx,
+  voucherId: string,
+  missing: FehlendeDatei[],
+  { client, ...by }: { client: LexofficeSource; actor: string; importId: string },
+): Promise<void> {
+  // Nur die Sicherung aus der Web-Oberfläche hat einen eigenen Stand; nach einem Abruf über die API gibt es keine (#3437)
+  const fehlt = client.standVom ? "fehlt in der Sicherung oder kam nicht" : "kam beim Abruf nicht";
   for (const entry of missing) {
     const xml = entry.role === "xml";
     await recordFileState(
@@ -238,10 +245,7 @@ async function vermerkeFehlendeDateien(tx: Tx, voucherId: string, missing: Fehle
         state: xml ? "anhang_fehlt" : "abruf_fehlgeschlagen",
         role: entry.role,
         sourceFileId: entry.fileId,
-        message: `${xml ? "XML der E-Rechnung fehlt in der Sicherung oder kam nicht" : "Datei fehlt in der Sicherung oder kam nicht"}: ${entry.message}`.slice(
-          0,
-          500,
-        ),
+        message: `${xml ? "XML der E-Rechnung" : "Datei"} ${fehlt}: ${entry.message}`.slice(0, 500),
       },
       by,
     );
@@ -334,7 +338,7 @@ export async function importVoucher(
     // Die API nennt alle Anhänge selbst. Fehlt einer Sicherung eine Datei, holt die API sie nur nach, solange ihre Kennung hier fehlt
     const mitAnhang = client.standVom !== undefined && missing.length === 0;
     if (replacesId) progress.files += await uebernimmXml(tx, replacesId, row.id, mitAnhang);
-    await vermerkeFehlendeDateien(tx, row.id, missing, { actor, importId });
+    await vermerkeFehlendeDateien(tx, row.id, missing, { client, actor, importId });
     return true;
   });
 }

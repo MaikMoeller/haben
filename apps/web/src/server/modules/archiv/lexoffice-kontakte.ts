@@ -5,7 +5,7 @@ import { withActor } from "../../db/actor.ts";
 import { db, schema, type Tx } from "../../db/index.ts";
 import type { LexofficeImportProgress } from "../../db/schema.ts";
 import { MAX_LIEFERANSCHRIFTEN, vorgewaehlterAnsprechpartner } from "../../../lib/invoice.ts";
-import { contactPersonInputSchema, deliveryAddressSchema, importLegacyContactNotes, insertContactPerson } from "../stammdaten/index.ts";
+import { contactPersonInputSchema, deliveryAddressSchema, importLegacyContactNotes, insertContactPerson, takeCustomerNumber } from "../stammdaten/index.ts";
 import { storableText } from "./umzug-gemeinsam.ts";
 import { addContactWays, contactHistory } from "./umzug-kontaktwege.ts";
 
@@ -37,13 +37,15 @@ export async function importLexofficeContacts(
     const raw = storableText(source);
     const contact = mapContact(raw);
     const details = mapLexContactDetails(raw);
-    const { id, problems, hint, missing, overflow, otherNumbers, morePersons } = await withActor(actor, async (tx) => {
+    const { id, problems, hint, missing, overflow, otherCustomerNumber, otherNumbers, morePersons } = await withActor(actor, async (tx) => {
       const contactId = await findOrCreate(tx, contact, progress);
-      return { id: contactId, ...(await supplement(tx, actor, contactId, details, isKnownPerson)) };
+      return { id: contactId, ...(await supplement(tx, actor, contactId, contact, details, isKnownPerson)) };
     });
     // Lexware Office nennt keine Zeit der Notiz
     const text = [details.note, ...overflow.map((way) => `${OVERFLOW_LABELS[way.art]}: ${way.wert}`)].filter(Boolean).join("\n");
     if (text) notes.push({ contactId: id, externalId: contact.lexofficeId, text, createdAt: new Date() });
+    // Eigene Notiz, weil auch die Sicherung die Kundennummer nennt: In der Notiz darunter kürzte sie die übrigen Zeilen weg
+    if (otherCustomerNumber) notes.push({ contactId: id, externalId: `${contact.lexofficeId}/kundennummer`, text: otherCustomerNumber, createdAt: new Date() });
     // Eigene Notiz für das, was nur die Public API nennt: Ein späterer Lauf mit der Sicherung kürzte sie sonst
     const apiOnly = [details.kaeuferreferenz && `Käuferreferenz: ${details.kaeuferreferenz}`, ...otherNumbers, ...morePersons.map(personLine)];
     const apiText = apiOnly.filter(Boolean).join("\n");
@@ -87,6 +89,14 @@ async function writeNotes(tx: Tx, actor: string, notes: readonly ContactNote[]):
 }
 
 /**
+ * Sperrt wie beim Anlegen die Vergabe der Kundennummern, damit Haben die Nummer aus Lexware Office nicht gleichzeitig an einen
+ * neuen Kunden gibt. Reihenfolge der Sperren (docs/architektur-ablauf.md): Kontaktzeile, Firmenzeile, erstes Schreiben.
+ */
+async function sperreNummernvergabe(tx: Tx, { kundennummer }: ImportedContact): Promise<void> {
+  if (kundennummer) await takeCustomerNumber(tx, kundennummer);
+}
+
+/**
  * Kontakt aus einem früheren Lauf, sonst ein gleichnamiger ohne ID aus Lexware Office, sonst ein neuer. Ein vorhandener ist bis
  * zum Ende der Transaktion gesperrt, damit der Abruf keine gleichzeitige Änderung überschreibt; wird er gerade gelöscht,
  * wartet die Abfrage und findet ihn nicht mehr. `no key update` wie lockContacts.
@@ -94,13 +104,17 @@ async function writeNotes(tx: Tx, actor: string, notes: readonly ContactNote[]):
 async function findOrCreate(tx: Tx, contact: ImportedContact, progress: LexofficeImportProgress): Promise<string> {
   const c = schema.contacts;
   const [known] = await tx.select({ id: c.id }).from(c).where(eq(c.lexofficeId, contact.lexofficeId)).for("no key update");
-  if (known) return known.id;
+  if (known) {
+    await sperreNummernvergabe(tx, contact);
+    return known.id;
+  }
   const [sameName] = await tx
     .select({ id: c.id })
     .from(c)
     .where(and(isNull(c.lexofficeId), sql`lower(${c.name}) = lower(${contact.name})`))
     .limit(1)
     .for("no key update");
+  await sperreNummernvergabe(tx, contact);
   if (sameName) {
     // Rollen nur ergänzen: Lieferant in Lexoffice wird auch hier Lieferant, die Kundenrolle bleibt
     await tx
@@ -134,7 +148,14 @@ async function findOrCreate(tx: Tx, contact: ImportedContact, progress: Lexoffic
 
 type IsKnownPerson = (contactId: string, person: LexContactPerson, field: PersonField) => boolean;
 
-async function supplement(tx: Tx, actor: string, contactId: string, details: LexContactDetails, isKnownPerson: IsKnownPerson) {
+async function supplement(
+  tx: Tx,
+  actor: string,
+  contactId: string,
+  { kundennummer }: ImportedContact,
+  details: LexContactDetails,
+  isKnownPerson: IsKnownPerson,
+) {
   const { contacts: c, contactPersons: p } = schema;
   const history = await contactHistory(tx, contactId);
   const before = await offerPersonEmail(tx, contactId);
@@ -142,12 +163,14 @@ async function supplement(tx: Tx, actor: string, contactId: string, details: Lex
   const offerRecipient = { before, after: await offerPersonEmail(tx, contactId) };
   const { problems, hint, overflow } = await addContactWays(tx, contactId, details.ways, history, { offerRecipient, onlyEmpty: true });
   const numbers = await fillEmpty(tx, contactId, details, history);
+  const customer = await fillCustomerNumber(tx, contactId, kundennummer, history);
   const [contact] = await tx.select({ iban: c.iban }).from(c).where(eq(c.id, contactId));
   const [person] = await tx.select({ id: p.id }).from(p).where(eq(p.contactId, contactId)).limit(1);
   return {
-    problems: [...numbers.problems, ...problems, ...persons.problems],
+    problems: [...customer.problems, ...numbers.problems, ...problems, ...persons.problems],
     hint,
     overflow,
+    otherCustomerNumber: customer.other,
     otherNumbers: numbers.other,
     morePersons: persons.more,
     missing: { personen: !person, bankverbindung: !contact!.iban },
@@ -163,6 +186,22 @@ async function offerPersonEmail(tx: Tx, contactId: string): Promise<string> {
     .where(eq(p.contactId, contactId));
   const chosen = vorgewaehlterAnsprechpartner(persons, contactId);
   return persons.find((person) => person.id === chosen)?.email ?? "";
+}
+
+/**
+ * Kundennummer nur in ein Feld, das nie gefüllt war, und nur, wenn sie kein anderer Kontakt trägt (#3437). `other` nennt sie,
+ * wenn sie am Kontakt nie stand und auch jetzt nicht dorthin kommt.
+ */
+async function fillCustomerNumber(tx: Tx, contactId: string, number: string | null, history: readonly Record<string, unknown>[]) {
+  const result = { problems: [] as string[], other: "" };
+  if (!number || history.some((version) => version.kundennummer === number)) return result;
+  const c = schema.contacts;
+  const note = `Kundennummer in Lexware Office: ${number}`;
+  if (history.some((version) => version.kundennummer)) return { ...result, other: note };
+  const [owner] = await tx.select({ name: c.name }).from(c).where(eq(c.kundennummer, number)).limit(1);
+  if (owner) return { problems: [`Kundennummer „${number}“: hat schon „${owner.name}“`], other: note };
+  await tx.update(c).set({ kundennummer: number }).where(eq(c.id, contactId));
+  return result;
 }
 
 /** Wie im Kontaktformular (contactSchema) */

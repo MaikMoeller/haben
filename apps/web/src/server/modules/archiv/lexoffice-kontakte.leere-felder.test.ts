@@ -246,4 +246,46 @@ describe.skipIf(!testDatabaseUrl)("Lexware Office: nur leere Felder (Postgres)",
     expect(await contact()).toMatchObject({ leitweg_id: "", unsere_lieferantennummer: "9", email: "a@amt.example" });
     expect([...(await sql`select name, email, telefon from contact_persons`)]).toEqual([{ name: "Mia Muster", email: "x@amt.example", telefon: "" }]);
   });
+
+  const kunde = (number: number) => ({ id: ID, roles: { customer: { number } }, company: { name: "Amt" } });
+
+  it("gleichnamiger Kontakt ohne Kundennummer bekommt sie aus Lexware Office, auch aus der Sicherung", async () => {
+    await sql`insert into contacts (name) values ('Amt')`;
+    contacts = [kunde(10308)];
+    expect(await run()).toEqual([]);
+    expect(await contact()).toMatchObject({ lexoffice_id: ID, kundennummer: "10308" });
+    await sql`delete from contacts`;
+    await sql`insert into contacts (name) values ('Amt')`;
+    expect(await runBackup({ id: ID, name: "Amt", contactType: "COMPANY", customer: true, customerNumber: 10308 })).toEqual([]);
+    expect(await contact()).toMatchObject({ kundennummer: "10308" });
+  });
+
+  it("eine vorhandene Kundennummer bleibt, die aus Lexware Office steht in der Notiz", async () => {
+    await sql`insert into contacts (name, kundennummer) values ('Amt', 'K-0007')`;
+    contacts = [kunde(10308)];
+    for (const _ of [1, 2]) {
+      expect(await run()).toEqual([]);
+      expect(await contact()).toMatchObject({ kundennummer: "K-0007" });
+      expect(await notes()).toEqual(["Kundennummer in Lexware Office: 10308"]);
+    }
+  });
+
+  it("trägt schon ein anderer Kontakt die Kundennummer, bleibt das Feld leer und der Abruf nennt ihn", async () => {
+    await sql`insert into contacts (name, kundennummer) values ('Anderes Amt', '10308')`;
+    await sql`insert into contacts (name) values ('Amt')`;
+    contacts = [kunde(10308)];
+    expect(await run()).toEqual(["Kontakt übernommen, ohne: Kundennummer „10308“: hat schon „Anderes Amt“"]);
+    const [amt] = await sql`select kundennummer from contacts where name = 'Amt'`;
+    expect(amt!.kundennummer).toBeNull();
+    expect(await notes()).toEqual(["Kundennummer in Lexware Office: 10308"]);
+  });
+
+  it("eine in Haben geleerte Kundennummer bringt ein weiterer Abruf nicht zurück", async () => {
+    contacts = [kunde(10308)];
+    await run();
+    await sql`update contacts set kundennummer = null`;
+    await run();
+    expect(await contact()).toMatchObject({ kundennummer: null });
+    expect(await notes()).toEqual([]);
+  });
 });

@@ -3,12 +3,13 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vites
 import { setupTestDb, testDatabaseUrl } from "../../test-db.ts";
 import { json } from "./test-sevdesk-api.ts";
 
-// Kontakte, die jemand während des Abrufs löscht (#4517); alle Werte erfunden
+// Kontakte, die jemand während des Abrufs löscht (#4517) oder anlegt (#3437); alle Werte erfunden
 describe.skipIf(!testDatabaseUrl)("Lexware Office: Kontaktdaten, Sperren (Postgres)", () => {
   const actor = "test-user";
   const ID = "00000000-0000-4000-8000-000000000001";
   let sql: postgres.Sql;
   let lexoffice: typeof import("./lexoffice.ts");
+  let stammdaten: typeof import("../stammdaten/index.ts");
   let contacts: Record<string, unknown>[] = [];
   let firstPage: (() => Promise<void>) | null = null;
   let secondPage: (() => Promise<void>) | null = null;
@@ -16,6 +17,8 @@ describe.skipIf(!testDatabaseUrl)("Lexware Office: Kontaktdaten, Sperren (Postgr
   beforeAll(async () => {
     sql = await setupTestDb();
     lexoffice = await import("./lexoffice.ts");
+    stammdaten = await import("../stammdaten/index.ts");
+    await stammdaten.loadCompany();
     const { LexofficeClient } = await import("@haben/import");
     const fetchFn = (async (input: RequestInfo | URL) => {
       const url = new URL(String(input));
@@ -46,11 +49,11 @@ describe.skipIf(!testDatabaseUrl)("Lexware Office: Kontaktdaten, Sperren (Postgr
     await sql`delete from contacts`;
   });
 
-  const waiting = () =>
+  const waiting = (count = 1) =>
     vi.waitFor(
       async () => {
         const [row] = await sql`select count(*)::int as n from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'`;
-        expect(row!.n).toBe(1);
+        expect(row!.n).toBe(count);
       },
       { timeout: 20_000 },
     );
@@ -91,6 +94,36 @@ describe.skipIf(!testDatabaseUrl)("Lexware Office: Kontaktdaten, Sperren (Postgr
     expect([await other!.result, imported]).toEqual(["fertig", "fertig"]);
     expect(await sql`select lexoffice_id, telefon from contacts`).toEqual([{ lexoffice_id: ID, telefon: "030 1" }]);
   });
+
+  it("verklemmt sich nicht, wenn während des Verknüpfens ein Kunde angelegt wird", async () => {
+    await sql`insert into contacts (name) values ('Amt')`;
+    contacts = [{ id: ID, roles: { customer: { number: 10308 } }, company: { name: "Amt" } }];
+    // Die Firmenzeile ist kurz belegt: Erst wartet das Anlegen auf sie, dann der Abruf
+    let release = () => {};
+    const released = new Promise<void>((resolve) => (release = resolve));
+    let holding = () => {};
+    const held = new Promise<void>((resolve) => (holding = resolve));
+    const blocker = sql.begin(async (tx) => {
+      await tx`select 1 from company where id = 1 for update`;
+      holding();
+      await released;
+    });
+    await held;
+    const input = stammdaten.contactSchema.parse({
+      ...{ name: "Neu GmbH", kundennummer: "", strasse: "", plz: "", ort: "", land: "DE", ustId: "" },
+      ...{ email: "", telefon: "", leitwegId: "", defaultFormat: "zugferd" },
+    });
+    const created = stammdaten.createContact(actor, input).then(
+      () => "angelegt",
+      (error: Error) => String(error.cause ?? error),
+    );
+    await waiting(1);
+    const imported = run();
+    await waiting(2);
+    release();
+    await blocker;
+    expect(await Promise.all([created, imported])).toEqual(["angelegt", "fertig"]);
+  }, 60_000);
 
   it("läuft durch, wenn ein Kontakt gerade gelöscht wird, während der Abruf die Notizen schreibt", async () => {
     contacts = [

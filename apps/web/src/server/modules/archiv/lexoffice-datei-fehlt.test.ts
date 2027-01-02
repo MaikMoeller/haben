@@ -104,7 +104,8 @@ describe.skipIf(!testDatabaseUrl)("Lexoffice: fehlende Belegdatei (#1504)", () =
     // Der Stand hängt am Beleg, mit Grund und Kennung der Datei
     const [stand] = await sql`select state, role, source_file_id, message from legacy_file_states where voucher_id = ${voucher!.id}`;
     expect(stand).toMatchObject({ state: "abruf_fehlgeschlagen", role: "anhang" });
-    expect(String(stand!.message)).toContain("Datei fehlt in der Sicherung");
+    // Nach einem Abruf über die API gibt es keine Sicherung, in der etwas fehlen könnte (#3437)
+    expect(String(stand!.message)).toMatch(/^Datei kam beim Abruf nicht: /);
     expect(stand!.source_file_id).toBeTruthy();
 
     // Ansicht: offener Punkt, kein Knopf zum Bestätigen — das Merkmal ohne Beleg trägt der Beleg nicht

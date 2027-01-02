@@ -99,7 +99,10 @@ describe.skipIf(!testDatabaseUrl)("Lexware Office: Kontaktdaten (Postgres)", () 
 
   it("ergänzt vorhandene Kontakte nur in leeren Feldern; was dort nicht hineinpasst, steht in der Notiz", async () => {
     await sql`insert into contacts (name, lexoffice_id, email) values ('Stadt Beispiel', ${AMT.id}, 'rechnung@amt.example')`;
-    contacts = [AMT, { ...AMT, id: "00000000-0000-4000-8000-000000000002", company: { ...AMT.company, name: "Kreis Beispiel" } }];
+    contacts = [
+      AMT,
+      { ...AMT, id: "00000000-0000-4000-8000-000000000002", roles: { customer: { number: 10002 } }, company: { ...AMT.company, name: "Kreis Beispiel" } },
+    ];
     const [kreis] = await sql`insert into contacts (name, leitweg_id, telefon) values ('kreis beispiel', '991-01234-44', '040 7') returning id`;
     await stammdaten.createContactPerson(actor, kreis!.id as string, { name: "Eva Eigen", isDefault: true });
     await run();
@@ -108,6 +111,8 @@ describe.skipIf(!testDatabaseUrl)("Lexware Office: Kontaktdaten (Postgres)", () 
       { name: "Stadt Beispiel", leitweg_id: "04011000-1234512345-35", telefon: "030 1", email: "rechnung@amt.example" },
       { name: "kreis beispiel", leitweg_id: "991-01234-44", telefon: "040 7", email: "rechnung@amt.example, info@amt.example" },
     ]);
+    // Die Kundennummer war an beiden leer (#3437)
+    expect((await sql`select kundennummer from contacts order by name desc`).map((row) => row.kundennummer)).toEqual(["10001", "10002"]);
     const atKreis = await sql`select name from contact_persons where contact_id = ${kreis!.id as string}`;
     expect(atKreis.map((p) => p.name)).toEqual(["Eva Eigen"]);
     const tax = "lexoffice: Nur vormittags\nSteuernummer: 12/345/67890";

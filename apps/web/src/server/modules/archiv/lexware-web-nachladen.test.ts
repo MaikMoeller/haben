@@ -61,7 +61,7 @@ describe.skipIf(!testDatabaseUrl)("Lexware-Sicherung mit fehlender Datei (Postgr
       fileState: {
         status: "abruf_fehlgeschlagen",
         reloadIssue: "Datei fehlt in der Sicherung. Eine neue Sicherung mit der fehlenden Datei importieren.",
-        history: [{ state: "abruf_fehlgeschlagen", role: "anhang", sourceFileId: path }],
+        history: [{ state: "abruf_fehlgeschlagen", role: "anhang", sourceFileId: path, message: expect.stringMatching(/^Datei fehlt in der Sicherung/) }],
       },
     });
     // Offene Posten und „ohne Datei bestätigen“ lesen die Herkunft aus der Archivzeile, nicht aus der Belegansicht
