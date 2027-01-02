@@ -111,7 +111,7 @@ Jede Vorlage kommt als [wiederkehrende Rechnung](rechnungen-wiederkehrend.md#wie
 - **Nächste Rechnung am** ist das Startdatum aus FastBill, liegt es in der Vergangenheit, der erste Termin ab heute. Prüfe es gegen die letzte Rechnung aus der Vorlage; bei einer Begrenzung auf eine Anzahl Rechnungen auch das Enddatum.
 - **Umsatzsteuer** wie unter [Steuerarten](#steuerarten-im-abgleich); alles außer regulär steht mit Hinweis zum Prüfen auf der Seite der Vorlage.
 - **Nicht übernommen:** Vorlagen in anderer Währung, mit Rabatt, anderem Steuersatz, nur „innergemeinschaftlich“, Lieferung an Privatkunden, ohne Positionen oder Startdatum oder ohne übernommenen Kunden. Der Abruf nennt sie.
-- **Zum Prüfen:** Zahlungsart außer Überweisung, Skonto, Leistungszeitraum, Lieferdatum und Notiz übernimmt Haben nicht; das Zahlungsziel ist das aus deinen Firmendaten.
+- **Zum Prüfen:** Zahlungsart außer Überweisung, Skonto, Leistungszeitraum, Lieferdatum und Notiz übernimmt Haben nicht; das Zahlungsziel ist das [des Kunden in Haben](rechnungen-zahlung.md#zahlungsziel-vom-kunden), sonst das aus deinen Firmendaten.
 
 ### Angebote
 

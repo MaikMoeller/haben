@@ -72,7 +72,7 @@ describe("Kontaktwege aus sevDesk", () => {
 });
 
 // #3773: IBAN und Skonto mit den Grenzen des Kontaktformulars
-describe("Skonto und IBAN aus sevDesk", () => {
+describe("Skonto, IBAN und Zahlungsziel aus sevDesk", () => {
   const read = (fields: Record<string, unknown>) => mapSevContactDetails({ id: "1", ...fields } as SevContact);
   const skonto = (percent: unknown, days: unknown) => read({ defaultCashbackPercent: percent, defaultCashbackTime: days });
 
@@ -101,5 +101,20 @@ describe("Skonto und IBAN aus sevDesk", () => {
       problems: { iban: "IBAN „DE03 1203 0000 0000 2020 51“ stimmt nicht (Prüfziffer oder Länge), nur im Archiv" },
     });
     expect(read({ bankAccount: "" })).toMatchObject({ iban: "", problems: {} });
+  });
+
+  it("liest das Zahlungsziel in ganzen Tagen von 0 bis 120, leer bleibt leer (#2585)", () => {
+    const ziel = (tage: unknown) => read({ defaultTimeToPay: tage });
+    for (const [tage, erwartet] of [
+      ["0", 0],
+      [0, 0],
+      ["30", 30],
+      ["14.00", 14],
+      ["120", 120],
+    ] as const)
+      expect(ziel(tage)).toMatchObject({ zahlungsziel: erwartet, problems: {} });
+    for (const leer of [null, undefined, ""]) expect(ziel(leer)).toMatchObject({ zahlungsziel: null, problems: {} });
+    for (const tage of ["121", "-5", "14.5", "bald"]) expect(ziel(tage)).toMatchObject({ zahlungsziel: null, problems: { zahlungsziel: expect.any(String) } });
+    expect(ziel("14.5").problems.zahlungsziel).toBe("Zahlungsziel 14,5 Tage: Haben nimmt ganze Tage von 0 bis 120, nur im Archiv");
   });
 });

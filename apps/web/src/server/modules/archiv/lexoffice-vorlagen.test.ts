@@ -119,6 +119,16 @@ describe.skipIf(!testDatabaseUrl)("Serienvorlagen aus Lexware Office (Postgres)"
     expect(await sql`select payment_term_days from recurring_invoices`).toEqual([{ payment_term_days: 21 }]);
   });
 
+  it.each([0, 45])("ohne Zahlungsziel in Lexware Office gilt vor der Firma das des Kunden (%i Tage), sonst das aus Lexware Office (#2585)", async (tage) => {
+    await sql`update contacts set payment_term_days = ${tage}`;
+    await run({ vorlagen: [variant("ohne-ziel", { title: "Ohne Ziel", paymentConditions: null }), TEMPLATE] });
+    await sql`update contacts set payment_term_days = null`;
+    expect(await sql`select name, payment_term_days from recurring_invoices order by name`).toEqual([
+      { name: "Ohne Ziel", payment_term_days: tage },
+      { name: "Wartungsvertrag", payment_term_days: 10 },
+    ]);
+  });
+
   it("nennt die Herkunft mit den Hinweisen und schreibt beides ins Audit-Log", async () => {
     await run({ vorlagen: [variant("mit-versand", {}, { finalize: true })] });
     const [row] = await sql`select id from recurring_invoices`;

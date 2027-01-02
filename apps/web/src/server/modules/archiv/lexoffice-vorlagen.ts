@@ -92,7 +92,10 @@ async function importOne(actor: string, importId: string, client: RecurringSourc
   if (!mapped.ok) throw new LexofficeError(mapped.reason);
   return withActor(actor, async (tx) => {
     const [contact] = mapped.contactLexofficeId
-      ? await tx.select({ id: schema.contacts.id }).from(schema.contacts).where(eq(schema.contacts.lexofficeId, mapped.contactLexofficeId))
+      ? await tx
+          .select({ id: schema.contacts.id, paymentTermDays: schema.contacts.paymentTermDays })
+          .from(schema.contacts)
+          .where(eq(schema.contacts.lexofficeId, mapped.contactLexofficeId))
       : [];
     if (!contact) throw new LexofficeError("Der Kunde der Vorlage ist nicht übernommen.");
     // Zuerst der Nachweis: ein gleichzeitiger Lauf mit derselben Vorlage scheitert an der eindeutigen lexoffice_id
@@ -102,7 +105,7 @@ async function importOne(actor: string, importId: string, client: RecurringSourc
       .onConflictDoNothing({ target: schema.lexofficeRecurringTemplates.lexofficeId })
       .returning({ id: schema.lexofficeRecurringTemplates.id });
     if (!link) return false;
-    const paymentTermDays = mapped.paymentTermDays ?? defaults.paymentTermDays;
+    const paymentTermDays = mapped.paymentTermDays ?? contact.paymentTermDays ?? defaults.paymentTermDays;
     const recurringId = await importRecurringPaused(tx, { ...mapped.template, paymentTermDays, contactId: contact.id });
     await tx.update(schema.lexofficeRecurringTemplates).set({ recurringId }).where(eq(schema.lexofficeRecurringTemplates.id, link.id));
     return true;

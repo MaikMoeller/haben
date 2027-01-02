@@ -46,10 +46,18 @@ export function NewContactDialog({
   // Für den Hinweis auf zu lange Skontostufen (#2585). Der Dialog wartet nicht darauf: Ohne den Wert fehlt nur der Hinweis
   useEffect(() => {
     if (!kundeOffen) return;
+    const geschlossen = new AbortController();
     loadVorgaben().then(
-      (vorgaben) => setFirmenZahlungsziel(vorgaben.firmenZahlungsziel),
+      (vorgaben) => {
+        if (!geschlossen.signal.aborted) setFirmenZahlungsziel(vorgaben.firmenZahlungsziel);
+      },
       () => {},
     );
+    // Beim nächsten Öffnen zählt nur, was dann geladen wird: Das Ziel kann sich inzwischen geändert haben
+    return () => {
+      geschlossen.abort();
+      setFirmenZahlungsziel(undefined);
+    };
   }, [kundeOffen, loadVorgaben]);
 
   return (
