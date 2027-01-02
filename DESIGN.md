@@ -395,7 +395,7 @@ Die Grenze von 7 Tagen ist dieselbe wie auf der Seite Fristen. Was nur wartet, o
 
 ### Tags
 
-Tags vergibt die Person selbst, zum Ordnen und Filtern (#2377). Ein Tag ist ein Wert des Objekts, kein Filter-Chip: Klick auf ihn filtert nicht, er trägt keine Farbe und keinen Zustand. Er steht als Pille mit Haarlinie (`--border-color`) und Text in `--text`, so hebt er sich vom Merkmal in `--text-subtle` ab. Gelesen zeigt ihn `TagList`, in einer Listenzeile höchstens drei, danach „+2“ (die übrigen Namen für Screenreader im Text). Vier stehen ganz da statt „+1“. Im Seitenkopf am Handy bleiben die Tags eine Zeile, die waagerecht rollt, weil der Kopf beim Scrollen stehen bleibt. Rollt sie, nimmt sie den Fokus an, damit die Pfeiltasten den Rest zeigen.
+Tags vergibt die Person selbst, zum Ordnen und Filtern (#2377). Ein Tag ist ein Wert des Objekts, kein Filter-Chip: Klick auf ihn filtert nicht, er trägt keine Farbe und keinen Zustand. Er steht als Pille mit Haarlinie (`--border-color`) und Text in `--text`, so hebt er sich vom Merkmal in `--text-subtle` ab. Gelesen zeigt ihn `TagList`, in einer Listenzeile höchstens drei, danach „+2“ (die übrigen Namen für Screenreader im Text). Vier stehen ganz da statt „+1“. In der Kontaktliste teilen sie sich die zweite Zeile mit der Kundennummer, die davor steht. Im Seitenkopf am Handy bleiben die Tags eine Zeile, die waagerecht rollt, weil der Kopf beim Scrollen stehen bleibt. Rollt sie, nimmt sie den Fokus an, damit die Pfeiltasten den Rest zeigen.
 
 Vergeben wird im Feld `TagCombobox`, einer dünnen Hülle um `MultiCombobox` (Verhalten siehe Felder, Auswahllisten):
 

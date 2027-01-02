@@ -22,7 +22,7 @@ function RowTags({ tags }: { tags: readonly { id: string; name: string }[] }) {
   return (
     <>
       <span className="visually-hidden"> Tags: {[...shown, ...more].map((tag) => tag.name).join(", ")} </span>
-      <ul className="tag-list tag-list-row" aria-hidden="true">
+      <ul className="tag-list" aria-hidden="true">
         <Pills tags={shown} />
         {more.length > 0 && <li className="tag-more">+{more.length}</li>}
       </ul>

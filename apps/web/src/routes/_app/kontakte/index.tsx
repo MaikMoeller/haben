@@ -13,6 +13,7 @@ import { TagList } from "../../../components/TagList.tsx";
 import { TagCombobox } from "../../../components/TagCombobox.tsx";
 import { suchziel } from "../../../lib/suchziel.ts";
 import { tagIds, tagNames } from "../../../lib/tag-combobox.ts";
+import styles from "../../../styles/kontakte.css?url";
 
 /** Tags in der Adresse: `?tags=<id>,<id>`; was keine id ist, fällt weg */
 const idsInAdresse = (tags: string | undefined) => (tags ?? "").split(",").filter((id) => /^[0-9a-f-]{36}$/i.test(id));
@@ -35,7 +36,7 @@ export const Route = createFileRoute("/_app/kontakte/")({
     tags: idsInAdresse(search.tags).slice(0, 50),
   }),
   loader: ({ deps }) => getContacts({ data: deps }),
-  head: () => ({ meta: [{ title: tabTitel("Kontakte") }] }),
+  head: () => ({ meta: [{ title: tabTitel("Kontakte") }], links: [{ rel: "stylesheet", href: styles }] }),
   component: ContactsPage,
 });
 
@@ -54,6 +55,17 @@ const ROLE_FILTERS = [
   { label: "Kunden", role: "kunde" },
   { label: "Lieferanten", role: "lieferant" },
 ] as const;
+
+/** Zweite Zeile unter dem Namen (#4604): zuerst die Nummer, damit sie in jeder Zeile an derselben Stelle beginnt, dahinter die Tags */
+function NummerUndTags({ kundennummer, tags }: { kundennummer: string | null; tags: readonly { id: string; name: string }[] }) {
+  if (!kundennummer && tags.length === 0) return null;
+  return (
+    <div className="contact-meta">
+      {kundennummer && <span className="small muted mono">{kundennummer}</span>}
+      <TagList tags={tags} row />
+    </div>
+  );
+}
 
 function KontaktTabelle() {
   const { contacts } = Route.useLoaderData();
@@ -98,12 +110,7 @@ function KontaktTabelle() {
         <Link key={contact.id} to="/kontakte/$id" params={{ id: contact.id }} className="table-row contact-cols">
           <div style={{ minWidth: 0 }}>
             <span className="row-title">{contact.name}</span> <Badge>{rolleText(contact)}</Badge> {contact.archivedAt && <Badge>archiviert</Badge>}
-            <TagList tags={contact.tags} row />
-            {contact.kundennummer && (
-              <span className="small muted mono" style={{ display: "block" }}>
-                {contact.kundennummer}
-              </span>
-            )}
+            <NummerUndTags kundennummer={contact.kundennummer} tags={contact.tags} />
           </div>
           <div className="small muted ellipsis">
             {contact.email || "–"}

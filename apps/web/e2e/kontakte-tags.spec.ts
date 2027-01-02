@@ -128,7 +128,7 @@ test("Liste: Pillen in den Zeilen, Filter mit ODER in der Adresse, ohne Treffer 
   // Die Zeile ist ein Link; sein Name nennt die Rolle und die Tags
   await expect(zeile("Nordwerk GmbH")).toHaveAccessibleName(/^Nordwerk GmbH Kunde Tags: Messe 2026, Stammkunde/);
   await expect(zeile("Nordwerk GmbH").locator(".tag-text")).toHaveText(["Messe 2026", "Stammkunde"]);
-  await expect(zeile("Ohne Tags KG").locator(".tag-list")).toHaveCount(0);
+  await expect(zeile("Ohne Tags KG").locator(".tag-list, .contact-meta")).toHaveCount(0);
 
   const filter = tagFeld(page);
   await expect(filter).toHaveAttribute("placeholder", "Alle Tags");
@@ -400,4 +400,33 @@ test("CSV-Import: Spalte „Tags“ ist zugeordnet, ein gekürzter Tag steht als
   await gehe(page, "/kontakte");
   const zeile = page.getByRole("region", { name: "Kontaktliste" }).getByRole("link", { name: /^Brückenbau Süd GmbH/ });
   await expect(zeile.locator(".tag-text")).toHaveText([/baustelle/i, /stammkunde/i]);
+});
+
+test("Liste: Kundennummer und Tags stehen zusammen in der zweiten Zeile, die Nummer zuerst (#4604)", async ({ page }) => {
+  await kontaktAnlegen(page, "Zeilenwerk GmbH");
+  await page.getByLabel("Kundennummer", { exact: true }).fill("1476");
+  for (const name of ["Shop", "VIP", "Messe"]) {
+    await tagFeld(page).pressSequentially(name);
+    await tagFeld(page).press("Enter");
+  }
+  await tagFeld(page).press("Escape");
+  await anlegenUndWarten(page);
+
+  for (const viewport of [{ width: 1280, height: 900 }, HANDY]) {
+    await page.setViewportSize(viewport);
+    await gehe(page, "/kontakte");
+    const zeile = page.getByRole("region", { name: "Kontaktliste" }).getByRole("link", { name: /^Zeilenwerk GmbH/ });
+    await expect(zeile).toHaveAccessibleName(/^Zeilenwerk GmbH Kunde 1476 Tags: Messe, Shop, VIP/);
+    const mitte = async (text: string) => {
+      const box = await zeile.getByText(text, { exact: true }).boundingBox();
+      if (!box) throw new Error(`„${text}“ ist nicht zu sehen`);
+      return { x: box.x, y: box.y + box.height / 2 };
+    };
+    const [name, nummer, tag] = [await mitte("Zeilenwerk GmbH"), await mitte("1476"), await mitte("Messe")];
+    expect(Math.abs(nummer.y - tag.y)).toBeLessThanOrEqual(2);
+    expect(nummer.x).toBeLessThan(tag.x);
+    expect(nummer.y).toBeGreaterThan(name.y + 10);
+    // Am Desktop passen drei kurze Tags neben die Nummer; am Handy dürfen sie umbrechen
+    if (viewport !== HANDY) expect(Math.abs(nummer.y - (await mitte("VIP")).y)).toBeLessThanOrEqual(2);
+  }
 });

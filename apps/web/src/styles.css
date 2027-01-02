@@ -1221,7 +1221,6 @@ section.elster-zu { gap: 4px; }
 /* Pillen (TagList, MultiCombobox, DESIGN.md › Tags): mit Haarlinie wie das Merkmal, aber in --text, denn ein Tag ist ein
    Wert und kein Filter-Chip. Im Feld 24px hoch mit ×, zum Lesen 20px wie das Merkmal */
 .tag-list { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin: 0; padding: 0; list-style: none; }
-.tag-list-row { margin-top: 4px; }
 /* Am Handy steht der Seitenkopf beim Scrollen fest; dort bleiben die Tags eine Zeile, die waagerecht rollt, statt den Kopf zu verdoppeln */
 @media (max-width: 640px) {
   .page-head .tag-list { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }

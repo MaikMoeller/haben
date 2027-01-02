@@ -46,3 +46,8 @@
 .ustid-vergleich > div { display: contents; }
 .ustid-vergleich dt { color: var(--text-subtle); }
 .ustid-vergleich dd { margin: 0; }
+
+/* Zweite Zeile der Kontaktliste: Kundennummer und Tags brechen gemeinsam um; die Liste der Tags gibt dafür ihre eigene Box auf */
+.contact-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-top: 4px; }
+.contact-meta > .mono { min-width: 0; margin-right: 4px; overflow-wrap: anywhere; }
+.contact-meta > .tag-list { display: contents; }
