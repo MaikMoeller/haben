@@ -1192,38 +1192,26 @@ section.elster-zu { gap: 4px; }
 :is(.invoice-cols, .invoice-cols-compact, .document-cols, .tx-cols, .asset-cols, .fahrzeug-cols):not(.head) { align-items: first baseline; min-height: 0; padding-top: 8px; padding-bottom: 8px; }
 :is(.invoice-cols, .invoice-cols-compact, .document-cols, .tx-cols, .asset-cols, .fahrzeug-cols):not(.head) .status { min-height: 38px; vertical-align: baseline; }
 :is(.invoice-cols, .document-cols, .tx-cols, .asset-cols, .fahrzeug-cols) > :last-child { margin-left: 12px; }
-/* Am Handy bleiben die Beleglisten zweizeilig: Wort und Auskunft nebeneinander, eine zu lange Auskunft endet mit „…“ */
+/* Am Handy bleibt jede Zeile zweizeilig: Wort und Auskunft nebeneinander, eine zu lange Auskunft endet mit „…“ */
 @media (max-width: 760px) {
-  :is(.document-cols, .tx-cols, .asset-cols, .fahrzeug-cols) > :last-child { margin-left: 0; }
-  .document-cols:not(.head) { row-gap: 4px; }
-  .document-cols > :last-child { justify-self: end; min-width: 0; }
-  .document-cols:not(.head) > :last-child .status { flex-direction: row; align-items: baseline; gap: 6px; min-height: 0; max-width: 100%; }
-  .document-cols > :last-child .status-label, .status-edge .status-label { flex: none; }
-  .document-cols > :last-child .status-detail, .status-edge .status-detail { padding-left: 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  :is(.invoice-cols, .document-cols, .tx-cols, .asset-cols, .fahrzeug-cols) > :last-child { margin-left: 0; }
+  :is(.invoice-cols, .document-cols):not(.head) { row-gap: 4px; }
+  :is(.invoice-cols, .document-cols) > :last-child { justify-self: end; min-width: 0; }
+  :is(.invoice-cols, .document-cols):not(.head) > :last-child .status { flex-direction: row; align-items: baseline; gap: 6px; min-height: 0; max-width: 100%; }
+  :is(.invoice-cols, .document-cols) > :last-child .status-label, .status-edge .status-label { flex: none; }
+  :is(.invoice-cols, .document-cols) > :last-child .status-detail, .status-edge .status-detail { padding-left: 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   /* Karten (Status mit edge): das Wort an der rechten Kante, die Auskunft davor, auch wenn der Status in eine eigene Zeile umbricht */
   .status-edge { flex-direction: row-reverse; align-items: baseline; gap: 6px; max-width: 100%; margin-left: auto; }
+  /* Rechnungen und Angebote: die Auskunft vorn, das Wort an der rechten Kante unter dem Betrag. Die Fläche des dringenden
+     Worts ragt nach rechts in den Rand, damit das Wort mit dem Betrag fluchtet; davor etwas mehr Luft zur Auskunft */
+  .invoice-cols:not(.head) > :last-child .status { flex-direction: row-reverse; }
+  /* Das Brief-Symbol „per E-Mail versendet“ steht vor der Auskunft, damit das Wort an der Kante bleibt */
+  .invoice-cols:not(.head) > :last-child:has(.mail-mark) { display: flex; flex-direction: row-reverse; align-items: baseline; gap: 6px; }
+  .invoice-cols:not(.head) > :last-child .mail-mark { margin-left: 0; }
+  .invoice-cols:not(.head) > :last-child .status-urgent { gap: 8px; }
   /* Am Handy steht das Wort am Ende: Die Fläche ragt nach rechts in den Rand, das Wort fluchtet mit den ruhigen */
   .status-edge.status-urgent { gap: 8px; }
   .status-edge.status-urgent:not(.status-inline) .status-label { margin-left: 0; margin-right: -8px; }
-}
-/* Verkaufslisten auch neben der Seitenleiste zweizeilig, bis die Liste 720 px breit ist (Fenster ab 1074 px, #4704): Wort und
-   Auskunft nebeneinander, eine zu lange Auskunft endet mit „…“. Medien- statt Containerabfrage wie beim Mahnwesen, weil ein
-   Size-Container je nach Browser das fest schwebende Menü ⋯ der Zeile verschiebt */
-@media (max-width: 760px), (min-width: 861px) and (max-width: 1073px) {
-  .invoice-cols > :last-child { margin-left: 0; }
-  .invoice-cols:not(.head) { row-gap: 4px; }
-  .invoice-cols > :last-child { justify-self: end; min-width: 0; }
-  .invoice-cols:not(.head) > :last-child .status { min-height: 0; max-width: 100%; }
-  .invoice-cols > :last-child .status-label { flex: none; }
-  .invoice-cols > :last-child .status-detail { padding-left: 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  /* Rechnungen und Angebote: die Auskunft vorn, das Wort an der rechten Kante unter dem Betrag. Die Fläche des dringenden
-     Worts ragt nach rechts in den Rand, damit das Wort mit dem Betrag fluchtet; davor etwas mehr Luft zur Auskunft */
-  .invoice-cols:not(.head) > :last-child .status, .invoice-cols:not(.head) > :last-child:has(.mail-mark) { flex-direction: row-reverse; align-items: baseline; gap: 6px; }
-  /* Das Brief-Symbol „per E-Mail versendet“ steht vor der Auskunft, damit das Wort an der Kante bleibt */
-  .invoice-cols:not(.head) > :last-child:has(.mail-mark) { display: flex; }
-  .invoice-cols:not(.head) > :last-child .mail-mark { margin-left: 0; }
-  .invoice-cols:not(.head) > :last-child .status-urgent { gap: 8px; }
-  /* Das Wort steht am Ende: Die Fläche ragt nach rechts in den Rand, das Wort fluchtet mit den ruhigen */
   .invoice-cols:not(.head) > :last-child .status-urgent .status-label { margin-left: 0; margin-right: -8px; }
 }
 /* Brief-Symbol neben dem Status in Rechnungs- und Angebotsliste */
@@ -1533,23 +1521,22 @@ a.table-row:hover { background: var(--background-color); color: var(--text); }
 /* Beträge in der Grundschrift mit gleich breiten Ziffern: stehen bündig untereinander, ohne Schreibmaschinenschrift */
 .num { text-align: right; font-size: 14px; font-variant-numeric: tabular-nums; }
 .amount { font-family: var(--sans); font-variant-numeric: tabular-nums; white-space: nowrap; }
-/* Verkaufslisten am Handy und neben der Seitenleiste: Kunde links, Betrag rechts; darunter die Nummer in ihrer eigenen Spalte und der
-   Status im Rest, damit eine lange Nummer wie „AN-2026-002 Rev. 2“ nicht unter den Status läuft (#1570). Die Nummer
-   nimmt höchstens die Hälfte und bricht dann um (#2465); der Status füllt den Rest rechtsbündig, statt nach links
-   überzustehen, seine Auskunft endet mit „…“ (#4704) */
-@media (max-width: 760px), (min-width: 861px) and (max-width: 1073px) {
+@media (max-width: 760px) {
+  /* Kunde links, Betrag rechts; darunter die Nummer in ihrer eigenen Spalte und der Status im Rest, damit eine lange Nummer
+     wie „AN-2026-002 Rev. 2“ nicht unter den Status läuft (#1570). Die Nummer nimmt höchstens die Hälfte und bricht dann um
+     (#2465); der Status füllt den Rest rechtsbündig, statt nach links überzustehen, seine Auskunft endet mit „…“.
+     Die Zelle reicht 8 px in den Rand, damit sie die Fläche des dringenden Worts nicht abschneidet (#4704) */
   .invoice-cols { grid-template-columns: fit-content(50%) minmax(0, 1fr) auto; column-gap: 8px; row-gap: 2px; padding-top: 8px; padding-bottom: 8px; }
   .invoice-cols:not(.head) > :nth-child(1) { grid-column: 1; grid-row: 2; }
   .invoice-cols > :nth-child(2) { grid-column: 1 / 3; grid-row: 1; }
-  .invoice-cols:not(.head) > :nth-child(5) { grid-column: 2 / -1; grid-row: 2; justify-self: stretch; overflow: hidden; text-align: right; }
+  .invoice-cols:not(.head) > :nth-child(5) { grid-column: 2 / -1; grid-row: 2; justify-self: stretch; overflow: hidden; margin-right: -8px; padding-right: 8px; text-align: right; }
   /* Ohne Datum, Nummer klein und gedämpft */
   .invoice-cols > :nth-child(3) { display: none; }
   .invoice-cols > :nth-child(1) { font-size: 12px; color: var(--text-subtle); }
   .invoice-cols > :nth-child(4) { grid-column: 3; grid-row: 1; }
+
   .table-row.head.invoice-cols > :nth-child(1) { display: none; }
   .table-row.head.invoice-cols > :nth-child(5) { display: none; }
-}
-@media (max-width: 760px) {
   .cash-cols { grid-template-columns: minmax(0, 1fr) auto; row-gap: 2px; }
   .cash-cols > :nth-child(1), .cash-cols > :nth-child(5) { display: none; }
   .cash-nr { display: inline; }
@@ -2940,6 +2927,28 @@ button.fund-eintrag { cursor: pointer; }
   :where(:root:not([data-nav="collapsed"])) .document-cols > * { min-width: 0; overflow-wrap: anywhere; }
   :where(:root:not([data-nav="collapsed"])) .recurring-cols { grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) 88px 92px 88px; }
   :where(:root:not([data-nav="collapsed"])) .recurring-cols > * { min-width: 0; overflow-wrap: anywhere; }
+}
+/* Verkaufslisten neben der ausgeklappten Seitenleiste zweizeilig wie am Handy (siehe .invoice-cols bis 760 px), bis die Liste
+   720 px breit ist (#4704). Medien- statt Containerabfrage wie beim Mahnwesen. Der Selektor steht bewusst ohne :where,
+   damit er die schmalen Spalten aus zeilen-aktionen.css und dokument-vorschau.css schlägt, die danach laden */
+@media (min-width: 861px) and (max-width: 1073px) {
+  :root:not([data-nav="collapsed"]) .table-row.invoice-cols {
+    grid-template-columns: fit-content(50%) minmax(0, 1fr) auto; gap: 4px 8px; padding-top: 8px; padding-bottom: 8px;
+    > :nth-child(1) { font-size: 12px; color: var(--text-subtle); }
+    > :nth-child(2) { grid-column: 1 / 3; grid-row: 1; }
+    > :nth-child(3) { display: none; }
+    > :nth-child(4) { grid-column: 3; grid-row: 1; }
+    &.head > :is(:nth-child(1), :nth-child(5)) { display: none; }
+    &:not(.head) > :nth-child(1) { grid-column: 1; grid-row: 2; }
+    /* Wort an der rechten Kante, davor Auskunft und Brief-Symbol. Die Zelle reicht 8 px in den Rand, damit sie die Fläche
+       des dringenden Worts nicht abschneidet */
+    &:not(.head) > :nth-child(5) { grid-column: 2 / -1; grid-row: 2; display: flex; flex-direction: row-reverse; align-items: baseline; gap: 8px; overflow: hidden; margin: 0 -8px 0 0; padding-right: 8px; }
+    .status { flex-direction: row-reverse; align-items: baseline; gap: 8px; min-height: 0; }
+    .status-label { flex: none; }
+    .status-urgent .status-label { margin-left: 0; margin-right: -8px; }
+    .status-detail { padding-left: 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .mail-mark { margin-left: 0; }
+  }
 }
 
 /* Senden-Karte neben langen Formularen bleibt beim Scrollen sichtbar */

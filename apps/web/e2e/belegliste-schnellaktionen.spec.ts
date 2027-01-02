@@ -252,6 +252,7 @@ test("Verkaufslisten: Der Kunde bleibt von 861 bis 1100 px lesbar, mit und ohne 
   const schmal: string[] = [];
   const umbruch: string[] = [];
   const ueberstand: string[] = [];
+  const anordnung: string[] = [];
   for (const eingeklappt of [false, true]) {
     for (const pfad of ["/rechnungen", "/angebote", "/auftragsbestaetigungen", "/lieferscheine"]) {
       await page.setViewportSize({ width: 1100, height: 800 });
@@ -261,12 +262,12 @@ test("Verkaufslisten: Der Kunde bleibt von 861 bis 1100 px lesbar, mit und ohne 
       }
       await expect(page.locator('html[data-nav="collapsed"]')).toHaveCount(eingeklappt ? 1 : 0);
       await expect(page.locator("a.table-row.invoice-cols").first()).toBeVisible();
-      // Bis 1073 px zweizeilig, ab 1074 px einzeilig
+      // Zweizeilig nur neben der ausgeklappten Seitenleiste und nur bis 1073 px
       for (const width of [861, 900, 960, 1024, 1073, 1074, 1100]) {
         await page.setViewportSize({ width, height: 800 });
         await bilder(page);
         const stand = `${pfad} bei ${width}px, Seitenleiste ${eingeklappt ? "zu" : "offen"}`;
-        const { breite, geteilt, ragen } = await page.locator("a.table-row.invoice-cols").evaluateAll((zeilen) => {
+        const { breite, geteilt, ragen, einzeilig } = await page.locator("a.table-row.invoice-cols").evaluateAll((zeilen) => {
           const kunden = zeilen.map((zeile) => zeile.children[1]!);
           // Ein Wort auf zwei Zeilen hat Rechtecke auf verschiedener Höhe
           const geteilteWoerter = (zelle: Element) => {
@@ -297,14 +298,19 @@ test("Verkaufslisten: Der Kunde bleibt von 861 bis 1100 px lesbar, mit und ohne 
             ragen: zeilen
               .flatMap((zeile) => [zeile, ...zeile.children, ...(zeile.closest(".doc-wrap")?.querySelectorAll(".zeilen-aktionen") ?? [])])
               .filter(ausserhalb).length,
+            // Nur einzeilig gibt es die Datumsspalte
+            einzeilig: zeilen.map((zeile) => zeile.children[2]!.getClientRects().length > 0),
           };
         });
         if (breite < 100) schmal.push(`${stand}: ${breite}px`);
         if (geteilt.length > 0) umbruch.push(`${stand}: ${geteilt.join(", ")}`);
+        const sollEinzeilig = eingeklappt || width > 1073;
+        if (einzeilig.includes(!sollEinzeilig)) anordnung.push(`${stand}: nicht ${sollEinzeilig ? "einzeilig" : "zweizeilig"}`);
         if (ragen > 0) ueberstand.push(`${stand}: ${ragen}`);
       }
     }
   }
+  expect.soft(anordnung, "Zweizeilig nur neben der ausgeklappten Seitenleiste").toEqual([]);
   expect.soft(schmal, "Kundenspalte mindestens 100 px breit").toEqual([]);
   expect.soft(umbruch, "Kein Umbruch mitten im Wort").toEqual([]);
   expect.soft(ueberstand, "Nichts ragt seitlich aus der Karte").toEqual([]);
@@ -446,3 +452,32 @@ test("Teilen hört auf, wenn man das Laden abbricht oder die Seite verlässt (#4
   await expect(dialog).toHaveCount(0);
   expect(await geteilt(page)).toHaveLength(0);
 });
+
+for (const { ort, width } of [
+  { ort: "neben der Seitenleiste", width: 900 },
+  { ort: "am Handy", width: 390 },
+]) {
+  test(`Verkaufslisten: Das Statuswort steht ${ort} ganz sichtbar unter dem Betrag, die Auskunft davor (#4704)`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 800 });
+    await gehe(page, "/rechnungen");
+    await expect(page.locator("a.table-row.invoice-cols .status-urgent").first()).toBeVisible();
+    await bilder(page);
+    const fehler = await page.locator("a.table-row.invoice-cols").evaluateAll((zeilen) =>
+      zeilen.flatMap((zeile) => {
+        const zelle = zeile.children[4]!;
+        const lage = (auswahl: string) => zelle.querySelector(auswahl)?.getBoundingClientRect();
+        const wort = lage(".status-text")!;
+        const auskunft = lage(".status-detail");
+        const betrag = zeile.children[3]!.getBoundingClientRect();
+        const abgeschnitten = lage(".status-label")!.right - zelle.getBoundingClientRect().right;
+        const kunde = zeile.children[1]!.textContent;
+        return [
+          ...(Math.abs(wort.right - betrag.right) > 2 ? [`${kunde}: Wort endet bei ${Math.round(wort.right)}, Betrag bei ${Math.round(betrag.right)}`] : []),
+          ...(auskunft && (Math.abs(auskunft.top - wort.top) > 4 || auskunft.right > wort.left) ? [`${kunde}: Auskunft nicht vor dem Wort`] : []),
+          ...(abgeschnitten > 0.5 ? [`${kunde}: Fläche um ${Math.round(abgeschnitten)} px abgeschnitten`] : []),
+        ];
+      }),
+    );
+    expect(fehler).toEqual([]);
+  });
+}

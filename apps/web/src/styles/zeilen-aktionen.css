@@ -58,20 +58,17 @@
 }
 /* Neben den Schnellaktionen reichen die festen Spalten am schmalen Desktop/Tablet nicht: zusammenrücken wie in dokument-vorschau.css */
 @media (min-width: 761px) and (max-width: 1180px) {
-  /* Nur solange die Verkaufsliste einzeilig steht (#4704) */
-  @media (max-width: 860px), (min-width: 1074px) {
-    .card:has(.zeilen-aktionen) .invoice-cols {
-      grid-template-columns: 84px minmax(0, 1fr) 76px 84px 108px;
-      column-gap: 8px;
-    }
-    .card:has(.zeilen-aktionen) .invoice-cols > * {
-      min-width: 0;
-      overflow-wrap: anywhere;
-    }
-    /* „Nicht geliefert“ (#2712) braucht die volle Spalte: ohne den zusätzlichen Abstand, column-gap trennt genug */
-    .card:has(.zeilen-aktionen) .confirmation-cols > :last-child {
-      margin-left: 0;
-    }
+  .card:has(.zeilen-aktionen) .invoice-cols {
+    grid-template-columns: 84px minmax(0, 1fr) 76px 84px 108px;
+    column-gap: 8px;
+  }
+  .card:has(.zeilen-aktionen) .invoice-cols > * {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  /* „Nicht geliefert“ (#2712) braucht die volle Spalte: ohne den zusätzlichen Abstand, column-gap trennt genug */
+  .card:has(.zeilen-aktionen) .confirmation-cols > :last-child {
+    margin-left: 0;
   }
 }
 /* Auf schmalen Bildschirmen bündelt das ⋯-Menü alle Aktionen, damit nichts übersteht */
