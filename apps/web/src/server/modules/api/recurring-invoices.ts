@@ -21,9 +21,9 @@ import { referenzAusgabe, referenzEingabe } from "./referenzen-schemas.ts";
 import { invoiceSchema, isoDate, lineInputSchema, lineSchema, optional, page, pageQuery, requestSchemas, responseSchemas, timestamp } from "./schemas.ts";
 import { BELEG_POSITIONEN_MAX } from "../../../lib/belegpositionsgrenze.ts";
 
-/** Positionen wie in der Oberfläche, dazu die Werte zu Pflichtfeldern wie an der Rechnung (#1142) */
+/** Positionen wie in der Oberfläche ohne Kostenstellen, dazu die Werte zu Pflichtfeldern wie an der Rechnung (#1142) */
 const recurringLines = z
-  .array(recurringPatchSchema.shape.lines.unwrap().element.extend({ customFields: lineInputSchema.shape.customFields }))
+  .array(recurringPatchSchema.shape.lines.unwrap().element.extend({ customFields: lineInputSchema.shape.customFields }).strict())
   .min(1, "Mindestens eine Position")
   .max(BELEG_POSITIONEN_MAX)
   .superRefine(arbeitsanteilIssues)
