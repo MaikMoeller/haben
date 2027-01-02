@@ -1,7 +1,7 @@
 import type { Cents } from "@haben/core";
 import { and, asc, eq, isNull, or, sql } from "drizzle-orm";
 import { db, schema, type Db, type Tx } from "../../db/index.ts";
-import { angekuendigterAbschlagSql, inVorlageSql, keinBelegSql, vorlagegrundlageSql } from "../../db/vorlagegrundlage.ts";
+import { angekuendigterAbschlagSql, inVorlageSql, keinBelegSql, keineRechnungSql, vorlagegrundlageSql } from "../../db/vorlagegrundlage.ts";
 import {
   ABLEGEN_GRUND,
   ablegenRuecknehmbar,
@@ -47,20 +47,20 @@ export async function inVorlageLautKi(id: string, q: Db | Tx = db): Promise<bool
  * Detailseite (#3298, #3386). Das Flag zählt auch bei wartender, laufender oder gescheiterter Neuauslesung, wie
  * `inVorlage`: Die bisherige Auslesung steht noch am Beleg, und eine „Kein Beleg?“-Vorlagegrundlage bleibt gesperrt.
  */
-export async function vorlageHinweiseLautKi(id: string, q: Db | Tx = db): Promise<{ inVorlage: boolean; angekuendigterAbschlag: boolean; keinBeleg: boolean }> {
+export async function vorlageHinweiseLautKi(
+  id: string,
+  q: Db | Tx = db,
+): Promise<{ inVorlage: boolean; angekuendigterAbschlag: boolean; keinBeleg: boolean; keineRechnung: boolean }> {
   const [row] = await q
     .select({
       inVorlage: inVorlageSql(schema.documents),
       angekuendigterAbschlag: angekuendigterAbschlagSql(schema.documents),
       keinBeleg: keinBelegFlagSql(schema.documents, true),
+      keineRechnung: keineRechnungSql(schema.documents),
     })
     .from(schema.documents)
     .where(eq(schema.documents.id, id));
-  return {
-    inVorlage: row?.inVorlage ?? false,
-    angekuendigterAbschlag: row?.angekuendigterAbschlag ?? false,
-    keinBeleg: row?.keinBeleg ?? false,
-  };
+  return row ?? { inVorlage: false, angekuendigterAbschlag: false, keinBeleg: false, keineRechnung: false };
 }
 
 /** Der wirksame Zustand eines Belegs; `abgelegt` geht vor `in_vorlage` (#3298) */
@@ -75,10 +75,11 @@ export async function detailVorlage(
   doc: { status: "neu" | "gebucht" | "wartend"; abgelegtAm: Date | null },
   extraction: Record<string, unknown> | null,
 ) {
-  const { inVorlage, angekuendigterAbschlag, keinBeleg } = await vorlageHinweiseLautKi(id);
+  const { inVorlage, angekuendigterAbschlag, keinBeleg, keineRechnung } = await vorlageHinweiseLautKi(id);
   return {
     inVorlage,
     angekuendigterAbschlag,
+    keineRechnung,
     // Für den Hinweis an einer „Kein Beleg?“-Vorlagegrundlage, die Vorlagegrundlage bleibt und gesperrt ist (#3386)
     keinBelegInVorlage: inVorlage && keinBeleg,
     zustand: zustandVon(doc, inVorlage),

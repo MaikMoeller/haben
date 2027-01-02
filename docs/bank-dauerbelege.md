@@ -49,7 +49,7 @@ Bucht dieselbe Gegenpartei im gleichen Abstand denselben Betrag ab, etwa ein Abo
     Du lädst den Vertrag oder die Dauerrechnung hoch, prüfst die Angaben und speicherst; vorher legt Haben nichts an und bucht nichts.
 
     Der Dauerbeleg beginnt mit der nächsten Abbuchung. Fehlen Belege zu früheren, setz **Erster Beleg am** auf die erste davon.
-- **Nicht mehr vorschlagen** gilt für die Gegenpartei, auch bei anderem Betrag, und lässt sich nicht zurücknehmen. Einen [Dauerbeleg](belege-dauerbelege.md) kannst du trotzdem selbst anlegen.
+- **Nicht mehr vorschlagen** gilt für die Gegenpartei, auch bei anderem Betrag, und lässt sich nicht zurücknehmen. Der Hinweis an ihren [Rechnungen](belege-dauerbelege.md#aus-einer-rechnung) entfällt mit, wenn die IBAN am Kontakt der Rechnung steht, ohne IBAN bei gleichem Namen. Einen [Dauerbeleg](belege-dauerbelege.md) kannst du trotzdem selbst anlegen.
 
 Als regelmäßig gelten Abgänge in Euro mit derselben IBAN, ohne IBAN mit demselben Namen: monatlich oder vierteljährlich ab drei Abbuchungen, jährlich ab zwei.
 

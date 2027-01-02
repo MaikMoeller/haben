@@ -42,7 +42,7 @@ export function betragAus(zeile: Betragszeile, nachweis: SteuerNachweis, betrag:
  * Ein anderer Satz teilt ihn neu auf, statt die Steuer aus dem verborgenen Netto zu rechnen (10,00 € + 1,90 € folgt auch aus
  * dem Netto, Review #1996); beim Wechsel bleibt der bisher sichtbare Betrag der Endbetrag.
  */
-export function useBetraege(initial: DauerbelegValues) {
+export function useBetraege(initial: Pick<DauerbelegValues, "amounts" | "taxShown" | "kleinbetrag">) {
   const [nachweis, setNachweis] = useState<SteuerNachweis>(initial.taxShown ? "ausweis" : initial.kleinbetrag ? "kleinbetrag" : "keine");
   // Stand vor dem Wechsel auf „Nicht ausgewiesen“, damit der Weg zurück nichts ändert (steuerausweisZurueck)
   const vorKeine = useRef<{ von: SteuerNachweis; vorher: Betragszeile[]; ohne: Betragszeile[] } | null>(null);

@@ -22,9 +22,36 @@ export interface VorlageAusUmsatz {
 type Position = DauerbelegValues["amounts"][number];
 type Zeile = { taxRate: number; net: Cents; tax: Cents; category: string | null; ownAccountId: string | null };
 
-const erlaubt = (category: string | null): category is string => (kategorienMit("dauerbeleg") as readonly (string | null)[]).includes(category);
-const gleichKontiert = (a: Zeile, b: Zeile) => a.category === b.category && a.ownAccountId === b.ownAccountId;
-const istSatz = (satz: number): satz is Position["taxRate"] => satz === 1900 || satz === 700 || satz === 0;
+/** Ob sich die Kategorie als Dauerbeleg erfassen lässt */
+export const erlaubt = (category: string | null): category is string => (kategorienMit("dauerbeleg") as readonly (string | null)[]).includes(category);
+const gleichKontiert = (a: Pick<Zeile, "category" | "ownAccountId">, b: Pick<Zeile, "category" | "ownAccountId">) =>
+  a.category === b.category && a.ownAccountId === b.ownAccountId;
+export const istSatz = (satz: number): satz is Position["taxRate"] => satz === 1900 || satz === 700 || satz === 0;
+
+/** Eine Vorlage führt jeden Satz je Kategorie und Konto einmal (dauerbelegProbleme) */
+export function jeSatzUndKonto<Z extends Zeile>(zeilen: readonly Z[]): (Z & { gleiche: Z[] })[] {
+  return zeilen.flatMap((zeile) => {
+    const gleiche = zeilen.filter((z) => z.taxRate === zeile.taxRate && gleichKontiert(z, zeile));
+    if (gleiche[0] !== zeile) return [];
+    return [{ ...zeile, net: gleiche.reduce((s, z) => s + z.net, 0), tax: gleiche.reduce((s, z) => s + z.tax, 0), gleiche }];
+  });
+}
+
+/** Der ganze Betrag ohne Umsatzsteuer; die Kategorie nur, wenn alle Zeilen dieselbe tragen */
+export function bruttoPosition(betrag: Cents, zeilen: readonly Zeile[]): Position {
+  // Auch ein Privatanteil lässt die Kategorie offen: Der ganze Betrag wäre sonst eine Betriebsausgabe
+  const [erste] = zeilen;
+  const eine = erste && erlaubt(erste.category) && zeilen.every((z) => gleichKontiert(z, erste));
+  return { taxRate: 0, net: betrag, tax: 0, category: eine ? erste.category! : "", ownAccountId: eine ? erste.ownAccountId : null };
+}
+
+/** Ein archiviertes Konto oder eines aus dem früheren Kontenrahmen nimmt eine Vorlage nicht mehr an; die Kategorie bleibt */
+export async function mitNutzbarenKonten(positionen: Position[]): Promise<Position[]> {
+  return ohneFremdeKonten(
+    positionen,
+    (await ownAccountsOverview()).accounts.filter((k) => !k.archived),
+  );
+}
 
 /**
  * Positionen der Vorlage. Passt der letzte Beleg ganz (Betrag, Sätze, Kategorien), übernimmt sie seine Beträge samt Steuer. Sonst
@@ -37,17 +64,9 @@ export function positionenDerReihe(betrag: Cents, zeilen: readonly Zeile[], inEu
   });
   const summe = zeilen.reduce((s, z) => s + z.net + z.tax, 0);
   if (inEuro && zeilen.length > 0 && uebernehmbar.length === zeilen.length && summe === betrag) {
-    // Eine Vorlage führt jeden Satz je Kategorie und Konto einmal (dauerbelegProbleme)
-    return uebernehmbar.flatMap((zeile) => {
-      const gleiche = uebernehmbar.filter((z) => z.taxRate === zeile.taxRate && gleichKontiert(z, zeile));
-      if (gleiche[0] !== zeile) return [];
-      return [{ ...zeile, net: gleiche.reduce((s, z) => s + z.net, 0), tax: gleiche.reduce((s, z) => s + z.tax, 0) }];
-    });
+    return jeSatzUndKonto(uebernehmbar).map(({ gleiche: _gleiche, ...zeile }) => zeile);
   }
-  // Auch ein Privatanteil lässt die Kategorie offen: Der ganze Betrag wäre sonst eine Betriebsausgabe
-  const [erste] = zeilen;
-  const eine = erste && erlaubt(erste.category) && zeilen.every((z) => gleichKontiert(z, erste));
-  return [{ taxRate: 0, net: betrag, tax: 0, category: eine ? erste.category! : "", ownAccountId: eine ? erste.ownAccountId : null }];
+  return [bruttoPosition(betrag, zeilen)];
 }
 
 /** Womit die Reihe zuletzt gebucht wurde: der jüngste Beleg, ohne Beleg die jüngste Buchung auf eine Kategorie */
@@ -97,7 +116,7 @@ async function belegMitPositionen(id: string) {
 }
 
 /** Der Lieferant unter den Kontakten: der des letzten Belegs, sonst der einzige, bei dem die IBAN der Abbuchung bekannt ist */
-async function lieferantenKontakt(contactId: string | null, iban: string | null) {
+export async function lieferantenKontakt(contactId: string | null, iban: string | null) {
   const c = schema.contacts;
   const lieferanten = (bedingung: SQL) =>
     db
@@ -116,9 +135,7 @@ async function werteAus(reihe: Abbuchungsreihe): Promise<Pick<VorlageAusUmsatz, 
   const kontakt = await lieferantenKontakt(beleg?.supplierContactId ?? null, reihe.counterpartyIban);
   // Ohne Beleg nur die Kategorie der letzten Buchung, nie ihren Steuersatz
   const direkt = buchung && !beleg ? [{ taxRate: 0, net: 0, tax: 0, category: buchung.category, ownAccountId: buchung.ownAccountId }] : [];
-  // Ein archiviertes Konto oder eines aus dem früheren Kontenrahmen nimmt die Vorlage nicht mehr an; die Kategorie bleibt
-  const konten = (await ownAccountsOverview()).accounts.filter((k) => !k.archived);
-  const amounts = ohneFremdeKonten(positionenDerReihe(reihe.amount, beleg?.zeilen ?? direkt, beleg?.currency === "EUR"), konten);
+  const amounts = await mitNutzbarenKonten(positionenDerReihe(reihe.amount, beleg?.zeilen ?? direkt, beleg?.currency === "EUR"));
   const supplierName = (beleg?.supplierName || kontakt?.name || reihe.counterpartyName).slice(0, 200);
   return {
     beleg: beleg && { id: beleg.id, datum: beleg.documentDate },

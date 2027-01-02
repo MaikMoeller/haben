@@ -16,6 +16,7 @@ import {
   cancellationIssues,
   deleteDocument,
   deleteExtractionKey,
+  dauerbelegVorschlagen,
   detailVorlage,
   documentCancellation,
   documentIdsByText,
@@ -121,7 +122,7 @@ export const getDocumentDetail = createServerFn({ method: "GET" })
     if (!result) throw notFound();
     const [company, stand] = await Promise.all([loadCompany(), kleinunternehmerStand()]);
     const { extraction, ...document } = result.document;
-    const vorlage = await detailVorlage(data, result.document, extraction);
+    const vorlage = { ...(await detailVorlage(data, result.document, extraction)), dauerbelegVorschlag: await dauerbelegVorschlagen(document, today()) };
     const { cancellation, reentryId } = await documentCancellation(data);
     const kursMonat = result.document.status === "wartend" ? belegKursMonat(result.document) : null;
     const betriebe = result.document.lockedAt ? null : await betriebeDerPositionen(db, result.positionen, company);

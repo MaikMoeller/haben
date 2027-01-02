@@ -14,6 +14,7 @@ import { FundFormular, FundstellenAnbieter } from "../../../components/Fundstell
 import { IbanCheck } from "../../../components/IbanCheck.tsx";
 import { Icon } from "../../../components/Icon.tsx";
 import { KiIbanAnsage, KiIbanHinweis } from "../../../components/KiIbanHinweis.tsx";
+import { WiederkehrendeRechnung } from "../../../components/WiederkehrendeRechnung.tsx";
 import { formatDate, formatDateTime } from "../../../lib/format.ts";
 import { rolltWaagrecht } from "../../../lib/rollbereich.ts";
 import { FILE_PREVIEW } from "../../../lib/vorschau.ts";
@@ -25,7 +26,7 @@ import { BELEG_WECHSEL_GRUPPE } from "../../../lib/tastenkuerzel.ts";
 import { useTastenkuerzel } from "../../../lib/use-tastenkuerzel.ts";
 import type { BelegFormApi } from "./-beleg-aktionen.tsx";
 import { DocumentForm } from "./-beleg-formular.tsx";
-import { BelegActionBar, BelegHead, type BelegHeadState } from "./-beleg-head.tsx";
+import { BelegActionBar, BelegHead, type BelegHeadState, gehtAlsDauerbeleg, laeuft } from "./-beleg-head.tsx";
 import { BelegGirocode } from "./-beleg-girocode.tsx";
 import { BelegZahlungen } from "./-beleg-zahlungen.tsx";
 import { GirocodeVorschlag } from "./-girocode-vorschlag.tsx";
@@ -56,7 +57,7 @@ function DocumentPage() {
   const vorschau = { ...doc, eRechnung: data.eRechnung };
   // Wie im Formular: Die Steuerberatung und gebuchte Belege sehen die Vorschau nur, ohne Wort-Eintragen (#2289)
   const editierbar = inhaber && doc.status !== "gebucht";
-  const running = doc.extractionStatus === "laeuft" || doc.extractionStatus === "wartet";
+  const running = laeuft(doc);
   // Das Formular meldet ungespeicherte Änderungen
   const [dirty, setDirty] = useState(false);
   // Ungespeicherte Änderungen: erst nachfragen, der Dialog wechselt und verwirft sie
@@ -207,6 +208,12 @@ function BelegMeldungen({ data, inhaber, geprueft }: { data: Detail; inhaber: bo
       {/* key: Beim Wechsel zu einem anderen Beleg gilt der Hinweis als mitgeladen, die Seite springt nicht */}
       <KiIbanHinweis key={doc.id} abweichung={data.kiIbanAbweichung} />
       <GirocodeVorschlag key={`girocode-${doc.id}`} code={data.girocodeVorschlag} bank={data.kiIbanAbweichung} />
+      {/* key: Die Meldung nach „Nicht mehr vorschlagen“ gehört nur zu diesem Beleg */}
+      <WiederkehrendeRechnung
+        key={`wiederkehrend-${doc.id}`}
+        rechnung={doc}
+        vorschlagen={inhaber && data.dauerbelegVorschlag && gehtAlsDauerbeleg(data) && !laeuft(doc)}
+      />
       {geprueft && doc.status === "gebucht" && (
         <div className="banner banner-ok" role="status">
           <Icon name="check" />

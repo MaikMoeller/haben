@@ -1,32 +1,43 @@
 import { type Cents, formatTaxRate, kategorienMit, taxOf } from "@haben/core";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { z } from "zod";
-import { type DauerbelegValues, naechsterMonatserster } from "../../../lib/dauerbeleg-werte.ts";
+import { alsDauerbelegAnlegenMoeglich, alsVorlageAnlegenMoeglich } from "../../../lib/belegliste.ts";
+import { type DauerbelegAnfang, type DauerbelegValues, naechsterMonatserster } from "../../../lib/dauerbeleg-werte.ts";
 import { LEERE_LAUFZEIT } from "../../../lib/vertragslaufzeit.ts";
 import { formatSize } from "../../../lib/format.ts";
 import { db, schema } from "../../db/index.ts";
-import { angekuendigterAbschlagSql, inVorlageSql, keinBelegSql } from "../../db/vorlagegrundlage.ts";
+import { angekuendigterAbschlagSql, keinBelegSql, keineRechnungSql } from "../../db/vorlagegrundlage.ts";
 import { loadFile } from "../../storage.ts";
 import { decimalToCentsGerundet } from "./betrag-lesen.ts";
 import { createDauerbeleg, type Dauerbeleg, DauerbelegError, type DauerbelegFile, type DauerbelegInput } from "./dauerbelege.ts";
 import { satzAusText } from "./steuersatz-lesen.ts";
+import { rechnungsWerte } from "./vorlage-aus-rechnung.ts";
+import { vorlagenZumSha } from "./vorlagegrundlage.ts";
 
 /*
  * „Als Vorlage anlegen“ (#3298): Ein Beleg mit dem Hinweis „angekündigter Abschlag“ oder „Laut KI kein Beleg“ (etwa ein
  * Vertrag) füllt das Dauerbeleg-Formular vor. Lieferant, Beträge, Kategorie und Beschreibung kommen aus der Auslesung
  * (Entscheidung 10 des Plans), die Datei aus dem Speicher über `documents.sha256` — kein Upload, keine zweite Datei.
  * Sobald die Vorlage mit derselben Datei besteht, ist der Beleg abgeleitet „In Vorlage übernommen“.
+ *
+ * „Als Dauerbeleg anlegen“ (#4479) geht denselben Weg mit einer gewöhnlichen Rechnung. Sie bleibt eine Rechnung, und ihre
+ * Werte kommen aus den gespeicherten Angaben (vorlage-aus-rechnung.ts).
  */
 
 /** Ein Beleg, aus dem das Dauerbeleg-Formular vorbelegt wird (#3298) */
 export interface VorlageAusBeleg {
   belegId: string;
+  /** vorlagegrundlage: danach „In Vorlage übernommen“; rechnung: bleibt eine gewöhnliche Rechnung (#4479) */
+  art: "vorlagegrundlage" | "rechnung";
   /** Die Datei des Belegs, am Formular verlinkt; geladen wird sie beim Speichern über ihren SHA-256 */
   datei: { href: string; name: string; groesse: string };
-  /** Warum die Beträge leer bleiben, obwohl der Beleg welche hat (#2805); sonst null. Der Satz ist dann erst zu wählen */
+  /**
+   * Was an den Beträgen zu prüfen ist, sonst null. Vorlagegrundlage: warum sie leer bleiben, obwohl der Beleg welche hat (#2805);
+   * der Satz ist dann erst zu wählen. Rechnung: ob ihre Umsatzsteuer übernommen ist (#4479)
+   */
   hinweis: string | null;
   /** Anfangswerte des Dauerbeleg-Formulars */
-  initial: DauerbelegValues;
+  initial: DauerbelegAnfang;
 }
 
 /** Uhrform der Kennung: `?beleg=<id>` kommt aus der Adresse, eine ungültige id ergibt kein Fehler, nur kein Formular */
@@ -59,10 +70,20 @@ async function belegZeile(id: string) {
       currency: schema.documents.currency,
       net: schema.documents.net,
       tax: schema.documents.tax,
+      category: schema.documents.category,
+      ownAccountId: schema.documents.ownAccountId,
+      privateShare: schema.documents.privateShare,
+      serviceFrom: schema.documents.serviceFrom,
+      serviceTo: schema.documents.serviceTo,
+      reverseCharge: schema.documents.reverseCharge,
+      abrechnung: schema.documents.abrechnung,
       extraction: schema.documents.extraction,
       angekuendigterAbschlag: angekuendigterAbschlagSql(schema.documents),
       keinBeleg: keinBelegSql(schema.documents),
-      inVorlage: inVorlageSql(schema.documents),
+      keineRechnung: keineRechnungSql(schema.documents),
+      // `documents.id` ausgeschrieben: Drizzle ließe die Tabelle weg, und `id` wäre die der Unterabfrage
+      storniert: sql<boolean>`exists (select 1 from document_cancellations s where s.document_id = documents.id)`,
+      selbstAusgestellt: sql<boolean>`exists (select 1 from self_billings g where g.document_id = documents.id)`,
     })
     .from(schema.documents)
     .where(eq(schema.documents.id, id));
@@ -71,9 +92,11 @@ async function belegZeile(id: string) {
 
 type BelegZeile = NonNullable<Awaited<ReturnType<typeof belegZeile>>>;
 
-/** Nur ein offenes Original mit dem Hinweis „angekündigter Abschlag“ oder „Laut KI kein Beleg“, das an keiner Vorlage hängt (#3298) */
-function darfVorlageWerden(row: BelegZeile): boolean {
-  return row.status === "neu" && row.recurringDocumentId === null && row.abgelegtAm === null && (row.angekuendigterAbschlag || row.keinBeleg) && !row.inVorlage;
+/** Nach denselben Regeln wie die beiden Einträge im Menü `⋯` des Belegs; null, wenn keiner davon dort stünde */
+async function vorlageArt(row: BelegZeile): Promise<VorlageAusBeleg["art"] | null> {
+  const vorlagen = await vorlagenZumSha(row.sha256);
+  if (alsVorlageAnlegenMoeglich(row, row, vorlagen)) return "vorlagegrundlage";
+  return alsDauerbelegAnlegenMoeglich(row, row, vorlagen) ? "rechnung" : null;
 }
 
 /** Die Sätze eines Dauerbelegs; andere gibt es dort nicht (#2171) */
@@ -256,19 +279,19 @@ export function vorlageWerteAusBeleg(
 /** Vorbelegung des Dauerbeleg-Formulars aus einem Beleg (#3298); null, wenn ungültige id oder Beleg passt nicht */
 export async function vorlageAusBeleg(id: string, heute: string): Promise<VorlageAusBeleg | null> {
   const row = await belegZeile(id);
-  if (!row || !darfVorlageWerden(row)) return null;
-  return {
-    belegId: row.id,
-    datei: { href: `/api/beleg/${row.id}?download`, name: row.filename, groesse: formatSize(row.size) },
-    hinweis: vorlageHinweis(row, row.extraction),
-    initial: vorlageWerteAusBeleg(row, row.extraction, heute),
-  };
+  const art = row && (await vorlageArt(row));
+  if (!art) return null;
+  const werte =
+    art === "rechnung"
+      ? await rechnungsWerte(row, heute)
+      : { hinweis: vorlageHinweis(row, row.extraction), initial: vorlageWerteAusBeleg(row, row.extraction, heute) };
+  return { belegId: row.id, art, datei: { href: `/api/beleg/${row.id}?download`, name: row.filename, groesse: formatSize(row.size) }, ...werte };
 }
 
 /** Die Datei des Belegs aus dem Speicher: kein Upload, dieselbe Datei (gleicher SHA-256) */
 export async function dateiAusBeleg(id: string): Promise<DauerbelegFile> {
   const row = await belegZeile(id);
-  if (!row || !darfVorlageWerden(row)) throw new DauerbelegError("Aus diesem Beleg lässt sich keine Vorlage anlegen.");
+  if (!row || !(await vorlageArt(row))) throw new DauerbelegError("Aus diesem Beleg lässt sich keine Vorlage anlegen.");
   return { bytes: await loadFile(row.sha256), filename: row.filename };
 }
 
@@ -278,7 +301,7 @@ export async function shaAusBeleg(id: string): Promise<string | null> {
   return row?.sha256 ?? null;
 }
 
-/** Legt die Vorlage aus einem Beleg an (#3298): ihre Datei ist die des Belegs, der danach „In Vorlage übernommen“ ist */
+/** Legt die Vorlage aus einem Beleg an (#3298, #4479): ihre Datei ist die des Belegs */
 export async function createDauerbelegAusBeleg(actor: string, belegId: string, input: DauerbelegInput): Promise<Dauerbeleg> {
   const file = await dateiAusBeleg(belegId);
   return createDauerbeleg(actor, input, file);

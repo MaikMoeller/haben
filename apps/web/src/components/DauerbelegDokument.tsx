@@ -76,8 +76,7 @@ export function VertragFeld(props: {
       hint={
         datei ? (
           <>
-            Aus dem Beleg: <NewTabLink href={datei.href}>{datei.name}</NewTabLink> ({datei.groesse}). Die Vorlage hängt an derselben Datei, der Beleg gilt
-            danach als „In Vorlage übernommen“.
+            Aus dem Beleg: <NewTabLink href={datei.href}>{datei.name}</NewTabLink> ({datei.groesse}). Die Vorlage hängt an derselben Datei.
           </>
         ) : aktuell && !isNew ? (
           <>

@@ -19,6 +19,7 @@ import { ConfirmDialog } from "./ConfirmDialog.tsx";
 import { DauerbelegVorschau } from "./DauerbelegVorschau.tsx";
 import { NewContactDialog } from "./NewContactDialog.tsx";
 import { bruttoLesbar, kleinbetraegeAus, type Betragszeile } from "../lib/betragszeile.ts";
+import type { DauerbelegAnfang } from "../lib/dauerbeleg-werte.ts";
 import { type DauerbelegValues, dauerbelegPlatzhalter, flaechenBetraege, formularBetraege, naechsteTermine, satzSchonDarueber } from "../lib/dauerbeleg.ts";
 import { flaecheZeileFehler } from "../lib/flaeche.ts";
 import { laufzeitErrors, laufzeitState, laufzeitWerte } from "../lib/vertragslaufzeit.ts";
@@ -99,7 +100,7 @@ export function DauerbelegForm({
   onDirtyChange,
   sichtcheck,
 }: {
-  initial: DauerbelegValues;
+  initial: DauerbelegAnfang;
   stammdaten: {
     suppliers: ContactChoice[];
     categories: { value: string; label: string }[];
@@ -159,8 +160,9 @@ export function DauerbelegForm({
   function submit(event: FormEvent) {
     event.preventDefault();
     abschnitte.vorPruefung(fehler);
-    if (!check()) return;
-    void speichern(formularWerte(v, amounts, parsed, nachweis), fileRef.current?.files?.[0] ?? null);
+    const { recurrence } = v;
+    if (!check() || !recurrence) return;
+    void speichern(formularWerte({ ...v, recurrence }, amounts, parsed, nachweis), fileRef.current?.files?.[0] ?? null);
   }
 
   return (
@@ -236,7 +238,7 @@ function useAenderungenMelden(stand: unknown, hasFile: boolean, onDirtyChange?: 
 
 /** Was das Formular beim Speichern schickt: Eingaben getrimmt und die Zeilen als Positionen (#1975, #2812, #3274); exportiert für den Test */
 export function formularWerte(
-  v: DauerbelegState,
+  v: DauerbelegState & Pick<DauerbelegValues, "recurrence">,
   amounts: readonly Betragszeile[],
   parsed: ReturnType<typeof betragAus>[],
   nachweis: SteuerNachweis,
@@ -263,7 +265,7 @@ export function formularWerte(
   };
 }
 
-function dauerbelegState({ amounts: _amounts, taxShown: _taxShown, kleinbetrag: _kleinbetrag, ...values }: DauerbelegValues): DauerbelegState {
+function dauerbelegState({ amounts: _amounts, taxShown: _taxShown, kleinbetrag: _kleinbetrag, ...values }: DauerbelegAnfang): DauerbelegState {
   return {
     ...values,
     startDate: values.startDate ?? "",
@@ -323,6 +325,7 @@ export function dauerbelegErrors(
           ? `Der Name hat höchstens ${LIEFERANT_MAX} Zeichen.`
           : null,
     nextDate: v.nextDate ? null : "Wähle den Tag des ersten Belegs.",
+    recurrence: v.recurrence ? null : "Wähle, wie oft die Rechnung kommt.",
     // Wochen haben keinen Ankertag: Das Feld ist ausgeblendet und sperrt das Speichern nicht (#3390)
     anchorDay: recurrenceParts(v.recurrence).weeks !== null || ankerTagGueltig(v.anchorDay) ? null : ANKERTAG_FEHLER,
     // Der Vertragsbeginn liegt nach dem Ende: Paar-Regel wie auf dem Server (`dauerbelegProbleme`, #3274)

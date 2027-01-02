@@ -7,7 +7,7 @@ import { DAUERBELEG_FORM_ID, DauerbelegForm } from "../../../components/Dauerbel
 import { Icon } from "../../../components/Icon.tsx";
 import { NoticeBanner } from "../../../components/NoticeBanner.tsx";
 import { dauerbelegFormData } from "../../../lib/dauerbeleg.ts";
-import { type DauerbelegValues, leererDauerbeleg } from "../../../lib/dauerbeleg-werte.ts";
+import { type DauerbelegAnfang, leererDauerbeleg } from "../../../lib/dauerbeleg-werte.ts";
 import { formatDate } from "../../../lib/format.ts";
 import { textInAdresse } from "../../../lib/text-in-adresse.ts";
 import { useAction } from "../../../lib/use-action.ts";
@@ -37,7 +37,7 @@ function NewDauerbelegPage() {
   const pruefeVorlage = useServerFn(pruefeVorlagegrundlagen);
   const { busy, notice, run } = useAction();
   // Anfangswerte aus dem Beleg (#3298), sonst das leere Formular; die Datei des Belegs wird nicht hochgeladen
-  const initial: DauerbelegValues = vorlage?.initial ?? ausUmsatz?.initial ?? leererDauerbeleg(today);
+  const initial: DauerbelegAnfang = vorlage?.initial ?? ausUmsatz?.initial ?? leererDauerbeleg(today);
   // Oben und am Handy in der Leiste unten (DESIGN.md, Beleg-Editoren)
   const anlegen = (
     <button type="submit" form={DAUERBELEG_FORM_ID} className="btn btn-primary" disabled={busy}>
@@ -58,11 +58,14 @@ function NewDauerbelegPage() {
       <NoticeBanner notice={notice} />
       {vorlage && (
         <p className="small" style={{ margin: 0 }}>
-          Vorbelegt aus dem{" "}
+          Vorbelegt aus {vorlage.art === "rechnung" ? "der" : "dem"}{" "}
           <Link to="/belege/$id" params={{ id: vorlage.belegId }}>
-            Beleg
+            {vorlage.art === "rechnung" ? "Rechnung" : "Beleg"}
           </Link>
-          . Nach dem Speichern trägt er den Zustand „In Vorlage übernommen“.
+          .{" "}
+          {vorlage.art === "rechnung"
+            ? "Sie bleibt, wie sie ist. Schickt der Lieferant zum nächsten Termin eine neue Rechnung, lösche den Beleg, den Haben dann angelegt hat, und buche die Rechnung."
+            : "Nach dem Speichern trägt er den Zustand „In Vorlage übernommen“."}
         </p>
       )}
       {vorlage?.hinweis && (
@@ -76,7 +79,7 @@ function NewDauerbelegPage() {
         key={vorlage?.belegId ?? ausUmsatz?.transactionId ?? "neu"}
         initial={initial}
         stammdaten={{ suppliers, categories, ownAccounts, kostenstellen, kleinunternehmer, rechtsform }}
-        vorlage={{ isNew: true, ...(vorlage ? { datei: vorlage.datei, satzOffen: vorlage.hinweis !== null } : {}) }}
+        vorlage={{ isNew: true, ...(vorlage ? { datei: vorlage.datei, satzOffen: vorlage.art === "vorlagegrundlage" && vorlage.hinweis !== null } : {}) }}
         busy={busy}
         run={run}
         // Sichtcheck vor dem Sperren (#3386): aus dem Beleg oder aus der gewählten Datei, gespeichert wird dabei nichts

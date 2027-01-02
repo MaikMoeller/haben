@@ -99,7 +99,7 @@ Legst du einen [Dauerbeleg](belege-dauerbelege.md) an oder hinterlegst eine neue
 
 Außerdem gilt:
 
-- **Echte Rechnung:** Sie bleibt „Zu prüfen“, auch wenn ihre Datei an einem Dauerbeleg hängt.
+- **Echte Rechnung:** Sie bleibt „Zu prüfen“, auch wenn ihre Datei an einem Dauerbeleg hängt, etwa nach [**Als Dauerbeleg anlegen**](belege-dauerbelege.md#aus-einer-rechnung).
 - **Ablegen:** Alternativ legst du ein Original unter **⋯ › Ablegen — kein Buchungsbeleg** ab; das lässt sich rückgängig machen.
 - **Termin-Belege** sind nie Vorlagegrundlage.
 - **Löschen:** Ein solches Original lässt sich nicht löschen, solange die Vorlage besteht.

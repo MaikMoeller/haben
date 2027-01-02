@@ -26,6 +26,21 @@ Für Ausgaben, die in festen Abständen mit gleichem Betrag anfallen, etwa Büro
 
 Erkennt Haben im Bankabgleich eine [regelmäßige Abbuchung](bank-dauerbelege.md#regelmäßige-abbuchung-dauerbeleg-vorschlagen) ohne Dauerbeleg, öffnest du dort dasselbe Formular schon ausgefüllt.
 
+### Aus einer Rechnung
+
+An einer Rechnung öffnet **⋯ › Als Dauerbeleg anlegen** das Formular mit ihren Angaben, etwa an der Jahresrechnung einer Versicherung. Es geht an offenen und gebuchten Rechnungen.
+
+- **Vorbelegt:** Lieferant, Positionen, Bezahlung und die Vertragsnummer, wenn die Rechnung genau eine nennt. Ein Privatanteil steht als Position **Privatentnahme** oder als Fläche dabei. Der Vertrag ist die Datei der Rechnung.
+- **Termine:** Intervall und **Erster Beleg am** folgen aus dem [Leistungszeitraum](belege-pruefen.md). Ohne Zeitraum über einen ganzen Monat, ein Quartal, ein halbes oder ein ganzes Jahr wählst du das Intervall selbst.
+- **Betrag ohne Umsatzsteuer:** Hat die Rechnung einen anderen Satz als 19, 7 oder 0 %, einen Abzug oder eine Fremdwährung, steht der Bruttobetrag in Euro da. Enthielt sie Umsatzsteuer, sagt ein Hinweis, dass sie fehlt. Auch ein Privatanteil fehlt dann: Die Kategorie ist offen, den Anteil trägst du an den Belegen ein, die daraus entstehen.
+- **Vorsteuer zu den späteren Terminen:** Du ziehst sie nur ab, wenn das Dokument auch für sie als Rechnung gilt ([unten](#vorsteuer-nur-mit-steuerausweis-oder-als-kleinbetragsrechnung)). Schickt der Lieferant jedes Mal eine neue Rechnung, wähle **Nicht ausgewiesen** und trag den Bruttobetrag ein; die Vorsteuer kommt mit der neuen Rechnung.
+- **Die Rechnung bleibt, wie sie ist:** Eine offene buchst du selbst. Löschen lässt sie sich erst, wenn der Dauerbeleg gelöscht ist oder eine andere Datei hat.
+- **Hinweis:** Umfasst der Leistungszeitraum ein Jahr und gibt es zum Lieferanten keinen Dauerbeleg, fragt Haben über der Rechnung **Wiederkehrende Rechnung?**, bis auch das Jahr danach vorbei ist. **Nicht mehr vorschlagen** gilt für alle Rechnungen des Lieferanten und lässt sich nicht zurücknehmen.
+
+Schickt der Lieferant zum nächsten Termin eine neue Rechnung, gibt es zwei Belege. [Lösche](belege-stornieren.md#löschen) den ungebuchten Beleg aus dem Dauerbeleg und buche die Rechnung.
+
+Der Eintrag fehlt an stornierten Rechnungen, Gutschriften, deinen eigenen Ausgangsrechnungen, Abrechnungen über Vorauszahlungen und Rechnungen nach [§ 13b oder als innergemeinschaftlicher Erwerb](belege-ausland.md), ebenso, wenn schon ein Dauerbeleg mit derselben Datei besteht.
+
 ## Felder der Vorlage
 
 | Feld | Bedeutung |
@@ -40,7 +55,7 @@ Erkennt Haben im Bankabgleich eine [regelmäßige Abbuchung](bank-dauerbelege.md
 
 - **Folgetermine:** Sie liegen wie bei [wiederkehrenden Rechnungen](rechnungen-wiederkehrend.md#wiederkehrende-rechnungen).
 - **Ankertag:** Beim Anlegen mit dem Tag des ersten Termins vorbelegt und änderbar; der erste Beleg bleibt an seinem Datum. Bei wöchentlichem Intervall (auch alle 2 oder 4 Wochen) ohne Wirkung und ausgeblendet.
-- **Vertragsbeginn:** mit dem ersten Termin vorbelegt. Ein Termin davor entsteht trotzdem.
+- **Vertragsbeginn:** mit dem ersten Termin vorbelegt, [aus einer Rechnung](#aus-einer-rechnung) leer. Ein Termin davor entsteht trotzdem.
 - **Anzeige:** Liste und Detail zeigen „gilt ab …“, mit Ende „… bis …“, ohne Vertragsbeginn nur „bis …“, ohne beide Grenzen nichts.
 - **Leeres Feld** bei **Fällig Tage nach dem Termin** verhindert das Speichern.
 - **Vertragsnummer:** Sie steht auch im Verwendungszweck einer [SEPA-Überweisung](belege-ueberweisen.md#überweisen-sepa-datei) und des [GiroCodes](belege-ueberweisen.md#überweisen-per-girocode) und hilft dem Bankabgleich. Mit [Platzhaltern](#platzhalter) steht der Zeitraum des Termins darin.

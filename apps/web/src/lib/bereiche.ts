@@ -45,7 +45,7 @@ export const MENUEPUNKT_WIRKUNG: Readonly<Record<string, string>> = {
   "/artikel": "Blendet auch die Rabatte am Kontakt aus",
   "/leistungen": "Blendet auch den Knopf am Kontakt aus",
   "/textbausteine": "Blendet auch den Link in den Firmendaten aus",
-  "/dauerbelege": "Blendet auch „Als Vorlage anlegen“ am Beleg aus",
+  "/dauerbelege": "Blendet auch „Als Vorlage anlegen“, „Als Dauerbeleg anlegen“ und den Hinweis „Wiederkehrende Rechnung?“ am Beleg aus",
   "/kasse": "Blendet auch die Barzahlung an der Rechnung aus",
 };
 

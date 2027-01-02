@@ -66,6 +66,7 @@ describe("Dauerbeleg-Formular aus einem Beleg vorbelegen (#3298)", () => {
   function vorbelegung() {
     return {
       belegId,
+      art: "vorlagegrundlage",
       datei: { href: `/api/beleg/${belegId}?download`, name: "abschlagsplan.pdf", groesse: "2 KB" },
       hinweis: null as string | null,
       initial: {
@@ -136,6 +137,14 @@ describe("Dauerbeleg-Formular aus einem Beleg vorbelegen (#3298)", () => {
     expect(markup).toContain("In Vorlage übernommen");
     // Kein Hochladen: Die Datei steht fest, und der Beleg wird danach „In Vorlage übernommen“
     expect(markup).not.toContain('type="file"');
+  });
+
+  it("sagt bei einer gewöhnlichen Rechnung, dass sie bleibt, und was zum Termin zu tun ist (#4479)", () => {
+    state.data = angaben({ ...vorbelegung(), art: "rechnung" });
+    const markup = rendern();
+    expect(markup).toContain(`Vorbelegt aus der <a href="/belege/${belegId}">Rechnung</a>`);
+    expect(markup).toContain("lösche den Beleg, den Haben dann angelegt hat, und buche die Rechnung.");
+    expect(markup).not.toContain("In Vorlage übernommen");
   });
 
   it("nennt den Grund, wenn der Beleg einen Steuersatz hat, den Dauerbelege nicht kennen (#2805)", () => {

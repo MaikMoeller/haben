@@ -41,6 +41,9 @@ export interface DauerbelegValues {
   laufzeit: Vertragslaufzeit;
 }
 
+/** Anfangswerte des Formulars; leer ist das Intervall erst zu wählen, wenn eine Rechnung keinen Zeitraum nennt (#4479) */
+export type DauerbelegAnfang = Omit<DauerbelegValues, "recurrence"> & { recurrence: Recurrence | "" };
+
 /** Erster Tag des nächsten Monats als Vorschlag für den ersten Beleg */
 export function naechsterMonatserster(today: string): string {
   const [jahr, monat] = today.split("-").map(Number);

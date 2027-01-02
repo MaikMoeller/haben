@@ -85,6 +85,16 @@ export function inVorlageText(tabelle = "documents"): string {
     and exists (select 1 from recurring_documents vorlage where vorlage.sha256 = ${t}.sha256))`;
 }
 
+/**
+ * Laut Auslesung keine Rechnung eines Lieferanten (#4479): angekündigter Abschlag, „Kein Beleg?“, eigene Ausgangsrechnung oder
+ * erhaltene Gutschrift. Auch hier zählt die bisherige Auslesung, solange eine neue wartet, läuft oder gescheitert ist.
+ */
+function keineRechnungText(tabelle = "documents"): string {
+  const t = alias(tabelle);
+  const erkannt = `(${t}.extraction -> 'eigeneRechnung') is not null or (${t}.extraction -> 'gutschrift') is not null`;
+  return `(${angekuendigterAbschlagText(t, true)} or ${keinBelegText(t, true)} or coalesce(${erkannt}, false))`;
+}
+
 /** Vorlagegrundlage: abgelegt oder in Vorlage übernommen (#3298) */
 export function vorlagegrundlageText(tabelle = "documents"): string {
   const t = alias(tabelle);
@@ -95,6 +105,7 @@ export function vorlagegrundlageText(tabelle = "documents"): string {
 export const angekuendigterAbschlagSql = (_d: typeof documents, auchLaufend = false): SQL<boolean> =>
   sql<boolean>`${sql.raw(angekuendigterAbschlagText("documents", auchLaufend))}`;
 export const keinBelegSql = (_d: typeof documents, auchLaufend = false): SQL<boolean> => sql<boolean>`${sql.raw(keinBelegText("documents", auchLaufend))}`;
+export const keineRechnungSql = (_d: typeof documents): SQL<boolean> => sql<boolean>`${sql.raw(keineRechnungText("documents"))}`;
 export const inVorlageSql = (_d: typeof documents): SQL<boolean> => sql<boolean>`${sql.raw(inVorlageText("documents"))}`;
 export const vorlagegrundlageSql = (_d: typeof documents): SQL<boolean> => sql<boolean>`${sql.raw(vorlagegrundlageText("documents"))}`;
 

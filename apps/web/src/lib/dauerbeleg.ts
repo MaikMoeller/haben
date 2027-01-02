@@ -279,8 +279,8 @@ export function ankertagAus(anchorDay: number | string, nextDate: string): numbe
  * Die nächsten Termine, wie sie nach dem Speichern gälten (Seitenspalte „Nächster Beleg“): mit dem Ankertag aus dem
  * Feld (#3390). Aus dem Monatsletzten wird so nach dem 28.02. wieder der 31.03.
  */
-export function naechsteTermine(v: { nextDate: string; recurrence: Recurrence; endDate: string; anchorDay: number | string }, anzahl: number): string[] {
-  if (!parseIso(v.nextDate) || (v.endDate && !parseIso(v.endDate))) return [];
+export function naechsteTermine(v: { nextDate: string; recurrence: Recurrence | ""; endDate: string; anchorDay: number | string }, anzahl: number): string[] {
+  if (!v.recurrence || !parseIso(v.nextDate) || (v.endDate && !parseIso(v.endDate))) return [];
   const anchorDay = ankertagAus(v.anchorDay, v.nextDate);
   return vorschauTermine({ nextDate: v.nextDate, recurrence: v.recurrence, anchorDay, endDate: v.endDate || null }, anzahl);
 }

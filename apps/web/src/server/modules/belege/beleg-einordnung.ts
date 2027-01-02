@@ -62,6 +62,15 @@ const nummernAus = (feld: Angaben["vertragsnummer"]) =>
   (typeof feld === "string" ? [feld] : (feld ?? [])).map((nummer) => nurZeichen(nummer ?? "")).filter((nummer) => nummer !== "");
 
 /**
+ * Die Vertrags- oder Kundennummer, wie sie gedruckt steht, wenn der Beleg genau eine nennt (#4479); bei mehreren leer, denn
+ * welche den Vertrag meint, sagt die Auslesung nicht.
+ */
+export function einzigeVertragsnummer(feld: Angaben["vertragsnummer"]): string {
+  const gedruckt = (typeof feld === "string" ? [feld] : (feld ?? [])).map((nummer) => nummer.trim()).filter((nummer) => nurZeichen(nummer) !== "");
+  return new Set(gedruckt.map(nurZeichen)).size === 1 ? gedruckt[0]! : "";
+}
+
+/**
  * Abrechnung über einen Zeitraum (#3767): ein Objekt mit mindestens einem nicht-null-Wert, wie es die Auslesung ablegt
  * (`aufwand`, `zahlungen`, `saldo`). Ein alles-null-Objekt, `null`, eine leere Zahlungsliste oder ein fehlendes Feld
  * zählt nicht; dieselbe Grenze spiegelt der SQL-Ausdruck in `db/vorlagegrundlage.ts`.

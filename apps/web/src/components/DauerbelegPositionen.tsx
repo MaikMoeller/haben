@@ -1,4 +1,4 @@
-import { dauerbelegKonto, flaecheMoeglich, formatEuro, PRIVATENTNAHME } from "@haben/core";
+import { dauerbelegKonto, EXPENSE_CATEGORIES, flaecheMoeglich, formatEuro, PRIVATENTNAHME } from "@haben/core";
 import type { CSSProperties } from "react";
 import type { Betragszeile } from "../lib/betragszeile.ts";
 import { dauerbelegUnterzeile, satzVergeben } from "../lib/dauerbeleg.ts";
@@ -97,6 +97,10 @@ export function satzAuswahl(amounts: readonly Betragszeile[], i: number) {
   }));
 }
 
+/** Eine Privatentnahme steht nur an der Position zur Wahl, die schon eine ist: Neu entsteht sie nur aus einer Rechnung oder Fläche */
+const mitEntnahme = (categories: { value: string; label: string }[], kategorie: string) =>
+  kategorie === PRIVATENTNAHME ? [...categories, { value: PRIVATENTNAHME, label: EXPENSE_CATEGORIES[PRIVATENTNAHME].label }] : categories;
+
 /** Beschreibung der Position: optional, bis 200 Zeichen, Platzhalter setzt Haben mit dem Termin ein (#3612) */
 export function BeschreibungFeld(
   props: Pick<Parameters<typeof DauerbelegPositionen>[0], "error" | "platzhalter" | "updateAmount"> & { a: Betragszeile; nummer: number },
@@ -182,7 +186,7 @@ function Position(props: Parameters<typeof DauerbelegPositionen>[0] & { a: Betra
             <CategoryCombobox
               {...control}
               label={`Kategorie Position ${nummer}`}
-              categories={kategorienMitKonten(categories, ownAccounts, a.ownAccountId ?? "")}
+              categories={kategorienMitKonten(mitEntnahme(categories, eigene), ownAccounts, a.ownAccountId ?? "")}
               sortieren={false}
               gruppe={gruppeMitKonten(categories, ownAccounts)}
               value={wahlWert(eigene, a.ownAccountId ?? "")}

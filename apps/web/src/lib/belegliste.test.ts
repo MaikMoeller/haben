@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { formatEuro } from "@haben/core";
 import {
+  alsDauerbelegAnlegenMoeglich,
   alsVorlageAnlegenMoeglich,
   betragText,
   BELEG_SUCHE_HOECHSTENS,
@@ -357,6 +358,31 @@ describe("alsVorlageAnlegenMoeglich (#3298)", () => {
     expect(alsVorlageAnlegenMoeglich({ ...offen, status: "gebucht" }, abschlag)).toBe(false);
     expect(alsVorlageAnlegenMoeglich({ ...offen, status: "wartend" }, abschlag)).toBe(false);
     expect(alsVorlageAnlegenMoeglich({ ...offen, recurringDocumentId: "vorlage-1" }, abschlag)).toBe(false);
+  });
+});
+
+describe("alsDauerbelegAnlegenMoeglich (#4479)", () => {
+  const rechnung = { recurringDocumentId: null, abgelegtAm: null, reverseCharge: null, abrechnung: null, net: 119_000, tax: 0 };
+  const ohne = { keineRechnung: false, storniert: false, selbstAusgestellt: false };
+
+  it("bietet die Aktion an einer gewöhnlichen Rechnung an", () => {
+    expect(alsDauerbelegAnlegenMoeglich(rechnung, ohne, [])).toBe(true);
+    // Skonto über den ganzen Betrag oder ein Gratismonat bleibt möglich, eine Gutschrift nicht
+    expect(alsDauerbelegAnlegenMoeglich({ ...rechnung, net: 0 }, ohne, [])).toBe(true);
+  });
+
+  it.each<[string, Partial<typeof rechnung> | Record<string, unknown>, Partial<typeof ohne>, unknown[]]>([
+    ["Termin-Beleg", { recurringDocumentId: "vorlage-1" }, {}, []],
+    ["abgelegt", { abgelegtAm: "2026-12-16T10:00:00Z" }, {}, []],
+    ["§ 13b oder innergemeinschaftlicher Erwerb", { reverseCharge: "eu" }, {}, []],
+    ["Abrechnung über Vorauszahlungen", { abrechnung: { saldo: 100 } }, {}, []],
+    ["Gutschrift", { net: -10_000, tax: -1_900 }, {}, []],
+    ["storniert", {}, { storniert: true }, []],
+    ["selbst ausgestellt", {}, { selbstAusgestellt: true }, []],
+    ["laut Auslesung keine Rechnung, etwa ein Abschlagsplan mit „Als Vorlage anlegen“", {}, { keineRechnung: true }, []],
+    ["Dauerbeleg mit derselben Datei", {}, {}, [{ id: "vorlage-1" }]],
+  ])("nicht: %s", (_fall, felder, hinweise, vorlagen) => {
+    expect(alsDauerbelegAnlegenMoeglich({ ...rechnung, ...felder }, { ...ohne, ...hinweise }, vorlagen)).toBe(false);
   });
 });
 

@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { betragszeileAus } from "../lib/betragszeile.ts";
 import { dauerbelegErrors, mitSatzWahl, formularWerte, SichtcheckRueckfrage } from "./DauerbelegForm.tsx";
+import type { DauerbelegValues } from "../lib/dauerbeleg.ts";
 import { sichtcheckVorSpeichern } from "./use-sichtcheck-speichern.ts";
 import { DauerbelegTermine, type DauerbelegState } from "./DauerbelegTeile.tsx";
 
@@ -190,6 +191,18 @@ describe("Ankertag im Formular (#3390)", () => {
     }
   });
 
+  it("verlangt das Intervall, wenn die Rechnung keinen Zeitraum nannte (#4479)", () => {
+    const html = termineHtml({ recurrence: "" });
+    expect(html).toContain("Bitte wählen");
+    // Ohne Intervall gibt es noch keine Folgetermine
+    expect(html).not.toContain("Die nächsten Termine");
+    const amounts = [{ ...betragszeileAus(1, 1900, 10_000, 1_900, false, false), category: "miete" }];
+    const fehler = (recurrence: DauerbelegState["recurrence"]) =>
+      dauerbelegErrors({ ...zustand, recurrence }, amounts, "ausweis", false, 11_900, false).recurrence;
+    expect(fehler("")).toBe("Wähle, wie oft die Rechnung kommt.");
+    expect(fehler("P1Y")).toBeNull();
+  });
+
   it("meldet ungültige Anker 0 und 32 am Feld, gültige 1 bis 31 nicht", () => {
     const amounts = [{ ...betragszeileAus(1, 1900, 10_000, 1_900, false, false), category: "miete" }];
     const fehler = (anchorDay: string, recurrence: DauerbelegState["recurrence"] = "P1M") =>
@@ -208,7 +221,8 @@ describe("Ankertag im Formular (#3390)", () => {
 
   it("schickt bei Wochen den Tag des Termins statt eines ausgeblendeten, ungültigen Ankertags", () => {
     // Monatlich „40“ getippt, dann auf wöchentlich gestellt: Das Feld ist weg, der Server nähme 40 nicht an (1–31)
-    const werte = (felder: Partial<DauerbelegState>) => formularWerte({ ...zustand, nextDate: "2026-09-23", ...felder }, [], [], "ausweis").anchorDay;
+    const werte = (felder: Partial<DauerbelegState> & Pick<DauerbelegValues, "recurrence">) =>
+      formularWerte({ ...zustand, nextDate: "2026-09-23", ...felder }, [], [], "ausweis").anchorDay;
     expect(werte({ recurrence: "P1W", anchorDay: "40", anchorDayManuell: true })).toBe(23);
     expect(werte({ recurrence: "P2W", anchorDay: "", anchorDayManuell: true })).toBe(23);
     expect(werte({ recurrence: "P1M", anchorDay: "18", anchorDayManuell: true })).toBe(18);

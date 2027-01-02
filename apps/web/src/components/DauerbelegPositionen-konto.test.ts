@@ -22,7 +22,7 @@ vi.mock("../server/functions/markenprofile.ts", () => ({ getMarkenprofilAuswahl:
 const { DauerbelegPositionen } = await import("./DauerbelegPositionen.tsx");
 
 /** Rendert eine Telefonposition und gibt ihre Auswahl und die Änderungen an der Zeile zurück */
-function position(ownAccountId?: string) {
+function position(ownAccountId?: string, category = "telefon") {
   const updateAmount = vi.fn();
   const zeile: Betragszeile = {
     key: 7,
@@ -32,7 +32,7 @@ function position(ownAccountId?: string) {
     gross: "23,80",
     taxTouched: false,
     basis: "net",
-    category: "telefon",
+    category,
     ownAccountId,
   };
   renderToStaticMarkup(
@@ -74,5 +74,12 @@ describe("Dauerbeleg: Kategorie oder eigenes Konto wählen (#3673)", () => {
     const { onChoose, updateAmount } = position("mobil");
     onChoose("telefon");
     expect(updateAmount.mock.calls).toStrictEqual([[7, { category: "telefon", ownAccountId: undefined }]]);
+  });
+
+  // Aus einer Rechnung mit Privatanteil (#4479): Ohne Namen sähe die Zeile aus, als fehlte ihr die Kategorie
+  it("nennt eine Privatentnahme beim Namen und bietet sie an anderen Positionen nicht an", () => {
+    const { value, categories } = position(undefined, "privatentnahme");
+    expect(categories.find((c) => c.value === value)?.label).toBe("Privatentnahme");
+    expect(position().categories.map((c) => c.value)).not.toContain("privatentnahme");
   });
 });

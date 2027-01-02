@@ -3860,8 +3860,9 @@ export const recurringDocuments = pgTable(
 );
 
 /**
- * „Nicht mehr vorschlagen“ an einer regelmäßigen Abbuchung (#4063): Für diese Gegenpartei bietet Haben keinen Dauerbeleg
- * mehr an, auch nicht nach dem nächsten Abruf oder zu einem anderen Betrag. Ohne Wirkung auf Buchung und Dauerbelege.
+ * „Nicht mehr vorschlagen“ an einer regelmäßigen Abbuchung (#4063) oder einer Rechnung über ein Jahr (#4479): Für diese
+ * Gegenpartei bietet Haben keinen Dauerbeleg mehr an, auch nicht nach dem nächsten Abruf oder zu einem anderen Betrag. Ohne
+ * Wirkung auf Buchung und Dauerbelege.
  */
 export const recurringDocumentDismissals = pgTable("recurring_document_dismissals", {
   id: uuid("id").primaryKey().defaultRandom(),

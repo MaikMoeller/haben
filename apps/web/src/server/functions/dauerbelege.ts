@@ -13,6 +13,7 @@ import {
   DAUERBELEG_AKTIONEN,
   dauerbelegKuendigungAbhaken,
   dauerbelegKuendigungOeffnen,
+  dauerbelegZurRechnungNichtVorschlagen,
   dauerbelegInputSchema,
   deleteDauerbeleg,
   getDauerbeleg,
@@ -83,6 +84,15 @@ export const dismissDauerbelegVorschlag = createServerFn({ method: "POST" })
   .validator(z.object({ transactionId: z.uuid() }))
   .handler(async ({ data, context }) => {
     await dauerbelegNichtVorschlagen(context.user.id, data.transactionId);
+    return { ok: true };
+  });
+
+/** „Nicht mehr vorschlagen“ an einer wiederkehrenden Rechnung (#4479): gilt für ihren Lieferanten */
+export const dismissDauerbelegZurRechnung = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator(detailId)
+  .handler(async ({ data, context }) => {
+    await dauerbelegZurRechnungNichtVorschlagen(context.user.id, data);
     return { ok: true };
   });
 

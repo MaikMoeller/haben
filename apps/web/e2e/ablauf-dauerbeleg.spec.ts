@@ -1,5 +1,8 @@
 import { betragFeld, kopfAktion, nachweisWaehlen, summen } from "./dauerbeleg.ts";
+import { bruttoFeld, kategorieFeld, satzFeld } from "./beleg-positionen.ts";
 import { waehleKategorie } from "./kategorie.ts";
+import { formatDate } from "../src/lib/format.ts";
+import { pickTaxRate } from "./pick-tax-rate.ts";
 import { addDays, addMonthsAnchored } from "@haben/core";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
@@ -7,7 +10,7 @@ import { textPdf } from "../src/server/modules/belege/test-text-pdf.ts";
 import { testClient } from "../src/server/test-db-client.ts";
 import { currentDay, currentYear, day } from "./daten.ts";
 import { databaseUrlFuer, portFuer, type Durchlauf } from "./durchlaeufe.ts";
-import { axeVerstoesse, dkb, durchlaufSeite, ohneAxeVerstoesse } from "./einrichtung.ts";
+import { axeVerstoesse, bestaetigen, dkb, durchlaufSeite, ohneAxeVerstoesse } from "./einrichtung.ts";
 import { gehe, mitServerAufrufen, warteAufSeite } from "./warten.ts";
 import { abzugEinspielen } from "./abzug.ts";
 import { ketteUnveraendert } from "./kette.ts";
@@ -298,6 +301,91 @@ test("Regelmäßige Abbuchung: vorschlagen, nicht mehr vorschlagen und als Dauer
   await go("/auswertungen/vertraege");
   await expect(page.getByRole("region", { name: "Feste Ausgaben" })).toContainText("Tarifwerk Software GmbH");
   await expect(karte).toBeHidden();
+});
+
+/** Lädt eine Rechnung hoch und öffnet sie; ohne KI sind ihre Felder leer */
+async function rechnungHochladen(datei: string, text: string) {
+  await go("/belege");
+  await page.locator("input[type=file][multiple]").setInputFiles([{ name: datei, mimeType: "application/pdf", buffer: Buffer.from(textPdf([text])) }]);
+  await expect(page.getByText(`${datei}: abgelegt.`)).toBeVisible();
+  await page.getByRole("link", { name: datei }).first().click();
+  await page.waitForURL(/belege\/[0-9a-f-]{36}$/);
+  await page.locator("#beleg-form").waitFor();
+  await warteAufSeite(page);
+}
+
+/** Speichert den Beleg und lädt ihn neu, damit nur der gespeicherte Stand zählt */
+async function rechnungSpeichern() {
+  await mitServerAufrufen(page, () => page.locator(".page-head").getByRole("button", { name: "Speichern" }).click());
+  await go(new URL(page.url()).pathname);
+}
+
+test("Rechnung über ein Jahr: Dauerbeleg vorschlagen, anlegen und die Rechnung danach buchen (#4479)", async () => {
+  const von = addDays(currentDay(), -10);
+  const bis = addMonthsAnchored(von, 12, Number(von.slice(8, 10)));
+  await rechnungHochladen("jahresbeitrag.pdf", "Jahresbeitrag Haftpflicht");
+  const hinweis = page.getByRole("region", { name: "Wiederkehrende Rechnung" });
+  await page.getByLabel("Lieferant", { exact: true }).fill("Beispiel Versicherung AG");
+  await page.getByLabel("Rechnungsnummer", { exact: true }).fill("BR-1");
+  await page.getByLabel("Belegdatum", { exact: true }).fill(von);
+  await waehleKategorie(kategorieFeld(page), "versicherung");
+  await bruttoFeld(page).fill("1.190,00");
+  await pickTaxRate(satzFeld(page), "0");
+  await rechnungSpeichern();
+  await expect(hinweis).toBeHidden();
+  await page.getByLabel("Leistung von", { exact: true }).fill(von);
+  await page.getByLabel("Leistung bis", { exact: true }).fill(bis);
+  await rechnungSpeichern();
+  await expect(hinweis).toContainText("Sie gilt für ein Jahr.");
+  const beleg = new URL(page.url()).pathname;
+  await ohneAxeVerstoesse(page, [beleg]);
+
+  await hinweis.getByRole("link", { name: "Als Dauerbeleg anlegen" }).click();
+  await page.waitForURL(/\/dauerbelege\/neu\?beleg=/);
+  await warteAufSeite(page);
+  await expect(page.getByLabel("Lieferant", { exact: true })).toHaveValue("Beispiel Versicherung AG");
+  await expect(betragFeld(page, "Betrag", 1)).toHaveValue("1.190,00");
+  await expect(page.getByRole("combobox", { name: "Intervall" })).toHaveText("jährlich");
+  await expect(page.getByLabel("Erster Beleg am")).toHaveValue(formatDate(bis));
+  await page.getByRole("button", { name: "Dauerbeleg anlegen" }).click();
+  await page.waitForURL(/\/dauerbelege\/[0-9a-f-]{36}$/);
+  await expect(page.getByRole("heading", { level: 1, name: "Beispiel Versicherung AG" })).toBeVisible();
+
+  // Die Rechnung bleibt eine gewöhnliche Rechnung, der Hinweis ist weg
+  await go(beleg);
+  await expect(hinweis).toBeHidden();
+  await page.locator(".page-head").getByRole("button", { name: "Buchen", exact: true }).click();
+  await mitServerAufrufen(page, () => bestaetigen(page, "Buchen"));
+  await expect(page.locator(".page-head")).toContainText("Gebucht");
+});
+
+test("Rechnung ohne Zeitraum: Intervall selbst wählen; „Nicht mehr vorschlagen“ gilt für den Lieferanten (#4479)", async () => {
+  await rechnungHochladen("hosting.pdf", "Webhosting");
+  await page.getByLabel("Lieferant", { exact: true }).fill("Muster Hosting GmbH");
+  await waehleKategorie(kategorieFeld(page), "software");
+  await bruttoFeld(page).fill("119,00");
+  await rechnungSpeichern();
+  const beleg = new URL(page.url()).pathname;
+  await page.locator(".page-head").getByRole("button", { name: "Weitere Aktionen" }).click();
+  await page.getByRole("menuitem", { name: "Als Dauerbeleg anlegen" }).click();
+  await page.waitForURL(/\/dauerbelege\/neu\?beleg=/);
+  await warteAufSeite(page);
+  await expect(page.getByRole("combobox", { name: "Intervall" })).toHaveText("Bitte wählen");
+  await page.getByRole("button", { name: "Dauerbeleg anlegen" }).click();
+  await expect(page.getByText("Wähle, wie oft die Rechnung kommt.")).toBeVisible();
+  await expect(page.getByRole("combobox", { name: "Intervall" })).toBeFocused();
+
+  await go(beleg);
+  const von = addDays(currentDay(), -10);
+  await page.getByLabel("Leistung von", { exact: true }).fill(von);
+  await page.getByLabel("Leistung bis", { exact: true }).fill(addMonthsAnchored(von, 12, Number(von.slice(8, 10))));
+  await rechnungSpeichern();
+  const hinweis = page.getByRole("region", { name: "Wiederkehrende Rechnung" });
+  await hinweis.getByRole("button", { name: "Nicht mehr vorschlagen" }).click();
+  const rueckfrage = page.getByRole("dialog", { name: "Für „Muster Hosting GmbH“ keinen Dauerbeleg mehr vorschlagen?" });
+  await mitServerAufrufen(page, () => rueckfrage.getByRole("button", { name: "Nicht mehr vorschlagen" }).click());
+  await expect(hinweis).toBeHidden();
+  await expect(page.locator(".banner").filter({ hasText: "Für „Muster Hosting GmbH“ kommt kein Vorschlag mehr." })).toBeFocused();
 });
 
 test("Anders abgebucht als im Dauerbeleg: Aufgabe, Hinweis am Umsatz und neuer Betrag im Dauerbeleg (#4053)", async () => {

@@ -8,7 +8,13 @@ import { PreviewButton } from "../../../components/PreviewButton.tsx";
 import { DocumentStatus } from "../../../components/DocumentStatus.tsx";
 import { Icon } from "../../../components/Icon.tsx";
 import { type ActionMenuItem, MoreActionsMenu } from "../../../components/MoreActionsMenu.tsx";
-import { ablegenRuecknehmbar, alsVorlageAnlegenMoeglich, istVorlagegrundlage, VORLAGE_NEU_AUSLESEN_TEXT } from "../../../lib/belegliste.ts";
+import {
+  ablegenRuecknehmbar,
+  alsDauerbelegAnlegenMoeglich,
+  alsVorlageAnlegenMoeglich,
+  istVorlagegrundlage,
+  VORLAGE_NEU_AUSLESEN_TEXT,
+} from "../../../lib/belegliste.ts";
 import { useKuerzelText } from "../../../lib/tastatur.ts";
 import { useBereichAktiv } from "../../../lib/use-bereich.ts";
 import { freeCost } from "../../../lib/weiterberechnung.ts";
@@ -145,7 +151,15 @@ function BelegMenu({ data, headState }: { data: Detail; headState: BelegHeadStat
   );
 }
 
-/** `zurVorlage` null: Dauerbelege unter Einstellungen › Bereiche ausgeblendet, dann fehlt „Als Vorlage anlegen“ */
+/** Ob „Als Dauerbeleg anlegen“ an diesem Beleg geht (#4479), für den Menüeintrag und den Hinweis über dem Beleg */
+export const gehtAlsDauerbeleg = (data: Detail): boolean =>
+  alsDauerbelegAnlegenMoeglich(
+    data.document,
+    { keineRechnung: data.keineRechnung, storniert: data.cancellation !== null, selbstAusgestellt: data.selfBillingNumber !== null },
+    data.vorlagen,
+  );
+
+/** `zurVorlage` null: Dauerbelege unter Einstellungen › Bereiche ausgeblendet, dann fehlen „Als Vorlage“ und „Als Dauerbeleg anlegen“ */
 export function belegMenuItems(
   data: Detail,
   headState: BelegHeadState,
@@ -187,6 +201,9 @@ export function belegMenuItems(
     headState.inhaber &&
     alsVorlageAnlegenMoeglich(doc, { angekuendigterAbschlag: data.angekuendigterAbschlag, keinBeleg: data.keinBeleg }, data.vorlagen)
       ? [{ key: "vorlage", label: "Als Vorlage anlegen", disabled: gesperrt, onSelect: () => zurVorlage(doc.id) }]
+      : []),
+    ...(zurVorlage && headState.inhaber && gehtAlsDauerbeleg(data)
+      ? [{ key: "dauerbeleg", label: "Als Dauerbeleg anlegen", disabled: gesperrt, onSelect: () => zurVorlage(doc.id) }]
       : []),
     // Erhaltene Gutschrift (#2584): Der Kunde hat sie ausgestellt; die Datei wird als Ausgangsrechnung übernommen
     ...(headState.inhaber &&
@@ -242,7 +259,8 @@ function istOffen(data: Detail, inhaber: boolean): boolean {
   return inhaber && data.document.status !== "gebucht";
 }
 
-function laeuft(doc: Detail["document"]): boolean {
+/** Die KI-Auslesung läuft oder wartet in der Schlange */
+export function laeuft(doc: Pick<Detail["document"], "extractionStatus">): boolean {
   return doc.extractionStatus === "laeuft" || doc.extractionStatus === "wartet";
 }
 

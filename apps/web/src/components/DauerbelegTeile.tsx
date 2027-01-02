@@ -2,7 +2,7 @@ import { ownerLabels, RECURRENCE_KEYS, RECURRENCES, type Recurrence, recurrenceP
 import type { RefObject } from "react";
 import { ContactCombobox, type ContactChoice } from "./ContactCombobox.tsx";
 import { type SteuerNachweis, SteuerNachweisFeld, VertragFeld } from "./DauerbelegDokument.tsx";
-import type { DauerbelegValues } from "../lib/dauerbeleg.ts";
+import type { DauerbelegAnfang, DauerbelegValues } from "../lib/dauerbeleg-werte.ts";
 import type { LaufzeitState } from "../lib/vertragslaufzeit.ts";
 import { DatumFeld } from "./DatumFeld.tsx";
 import { EditorHeaderGrid } from "./EditorHeaderGrid.tsx";
@@ -20,7 +20,7 @@ export const RATES: Rate[] = [1900, 700, 0];
 
 /** Bearbeitbarer Stand ohne Beträge; Fälligkeit, Vertragsbeginn und Ende als Text; Ankertag als Text wie getippt (#3390) */
 export type DauerbelegState = Omit<
-  DauerbelegValues,
+  DauerbelegAnfang,
   "amounts" | "taxShown" | "kleinbetrag" | "startDate" | "endDate" | "dueDays" | "anchorDay" | "laufzeit"
 > & {
   startDate: string;
@@ -217,12 +217,13 @@ export function DauerbelegTermine({
             />
           )}
         </Field>
-        <Field label="Intervall" className="ek-halb">
+        <Field label="Intervall" className="ek-halb" error={error("recurrence")}>
           {(control) => (
             <Select
               {...control}
               name="recurrence"
-              value={v.recurrence}
+              value={v.recurrence || null}
+              placeholder="Bitte wählen"
               options={RECURRENCE_KEYS.map((key) => ({ value: key, label: RECURRENCES[key] }))}
               onChange={(recurrence) => set({ recurrence: recurrence as Recurrence })}
             />
