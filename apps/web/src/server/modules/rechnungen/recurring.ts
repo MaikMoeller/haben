@@ -5,7 +5,7 @@ import {
   RECURRING_DUE_DATE_ERROR,
   RECURRENCE_KEYS,
   type Recurrence,
-  recurrenceParts,
+  recurringAnchorDay,
 } from "@haben/core";
 import { asc, desc, eq } from "drizzle-orm";
 import { z } from "zod";
@@ -204,13 +204,7 @@ async function saveRecurringUpdate(actor: string, id: string, changes: (previous
       await pruefeVorlagenKostenstellen(tx, row.lines, previous.lines);
       await checkPflichtfelder(tx, { ...previous, ...row, lines: row.lines });
     }
-    // Unveränderter Termin: Ankertag behalten, sonst würde aus dem Monatsletzten nach dem Speichern am 30.11. der 30.
-    // Nur bei Monaten: Wochenläufe schieben den Termin, nicht den Ankertag
-    const nextDate = row.nextDate ?? previous.nextDate;
-    const wasWeekly = recurrenceParts(previous.recurrence).weeks !== null;
-    const switchesToMonthly = wasWeekly && row.recurrence !== undefined && recurrenceParts(row.recurrence).weeks === null;
-    const resetAnchor = switchesToMonthly || (row.nextDate !== undefined && (wasWeekly || nextDate !== previous.nextDate));
-    const anchorDay = resetAnchor ? Number(nextDate.slice(8, 10)) : previous.anchorDay;
+    const anchorDay = recurringAnchorDay(previous, row.nextDate ?? previous.nextDate);
     const [updated] = await tx
       .update(schema.recurringInvoices)
       .set({ ...row, anchorDay, updatedAt: new Date() })

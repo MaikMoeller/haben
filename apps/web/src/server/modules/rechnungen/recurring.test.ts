@@ -266,6 +266,19 @@ describe.skipIf(!testDatabaseUrl)("Wiederkehrende Rechnungen (Postgres)", () => 
     ]);
   });
 
+  it("ab Rechnungsdatum: am 31. schließen die Zeiträume auch über den Februar lückenlos an (#4581)", async () => {
+    await recurring.createRecurring(actor, template({ nextDate: "2027-01-31", servicePeriod: "ab", note: "Wartung {zeitraum}" }));
+    await recurring.createRecurring(actor, template({ recurrence: "P1Y", nextDate: "2026-11-22", servicePeriod: "ab", note: "Wartung {zeitraum}" }));
+    expect((await recurring.runDueRecurring("2027-03-31", kleinunternehmerStand)).created).toBe(4);
+    const rows = await sql`select issue_date, service_from, service_to, note from invoices order by issue_date`;
+    expect(rows.map((r) => [r.issue_date, r.service_from, r.service_to, r.note])).toEqual([
+      ["2026-11-22", "2026-11-22", "2027-11-21", "Wartung 22.11.2026 – 21.11.2027"],
+      ["2027-01-31", "2027-01-31", "2027-02-27", "Wartung 31.01.2027 – 27.02.2027"],
+      ["2027-02-28", "2027-02-28", "2027-03-30", "Wartung 28.02.2027 – 30.03.2027"],
+      ["2027-03-31", "2027-03-31", "2027-04-29", "Wartung 31.03.2027 – 29.04.2027"],
+    ]);
+  });
+
   it("Wechsel von Wochen auf Monate nimmt den Ankertag vom nächsten Termin, auch wenn er unverändert bleibt", async () => {
     const input = template({ recurrence: "P2W", nextDate: "2026-11-23" });
     const created = await recurring.createRecurring(actor, input);

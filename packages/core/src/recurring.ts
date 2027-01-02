@@ -8,13 +8,15 @@ import { recurrenceParts } from "./recurrence.ts";
  * Rechnungen und Dauerbelege (dauerbeleg.ts) mit einer Dauer nach ISO 8601 (recurrence.ts, #1691).
  */
 /**
- * Leistungszeitraum der Rechnung, in ganzen Kalendermonaten: laufend = ab dem Monat des Rechnungsdatums (Vorauszahlung),
+ * Leistungszeitraum der Rechnung, bis auf „ab“ in ganzen Kalendermonaten: laufend = ab dem Monat des Rechnungsdatums
+ * (Vorauszahlung), ab = ab dem Rechnungsdatum bis zum Tag vor dem nächsten Termin (Vertrag ab Monatsmitte, #4581),
  * folgend = ab dem Monat danach (Vorauszahlung mit Vorlauf: Rechnung im Dezember für Januar), vorher = die Monate davor
  * (Abrechnung), bis = die Monate bis einschließlich Rechnungsmonat (Abrechnung zum Ende des Zeitraums, #2516),
  * keiner = ohne.
  */
 export const SERVICE_PERIOD_MODES = {
   laufend: { label: "Laufender Zeitraum", description: "Ab dem Rechnungsmonat, etwa bei Vorauszahlung." },
+  ab: { label: "Ab Rechnungsdatum", description: "Auf den Tag genau, bis zum Tag vor dem nächsten Termin." },
   folgend: { label: "Folgender Zeitraum", description: "Ab dem Monat nach dem Rechnungsmonat, etwa bei Vorauszahlung mit Vorlauf." },
   vorher: { label: "Vergangener Zeitraum", description: "Die Monate vor dem Rechnungsmonat, etwa zur Abrechnung." },
   bis: { label: "Bis zum Rechnungsmonat", description: "Die Monate bis einschließlich Rechnungsmonat." },
@@ -37,6 +39,7 @@ export function servicePeriodModes(recurrence: string): Record<ServicePeriodMode
   if (recurrenceParts(recurrence).weeks === null) return SERVICE_PERIOD_MODES;
   return {
     laufend: { label: "Laufender Zeitraum", description: "Ab dem Rechnungsdatum, etwa bei Vorauszahlung." },
+    ab: { label: "Ab Rechnungsdatum", description: "Bei Wochen dasselbe wie der laufende Zeitraum." },
     folgend: { label: "Folgender Zeitraum", description: "Ab dem nächsten Rechnungstermin, etwa bei Vorauszahlung mit Vorlauf." },
     vorher: { label: "Vergangener Zeitraum", description: "Die Wochen vor dem Rechnungsdatum, etwa zur Abrechnung." },
     bis: { label: "Bis zum Rechnungsdatum", description: "Die Tage bis einschließlich Rechnungsdatum." },
@@ -66,11 +69,14 @@ export function addMonthsAnchored(date: string, months: number, anchorDay: numbe
   return iso(targetYear, targetMonth, Math.min(anchorDay, daysInMonth(targetYear, targetMonth)));
 }
 
+/** Modi, die bei Monaten in ganzen Kalendermonaten rechnen */
+type CalendarPeriodMode = Exclude<ServicePeriodMode, "ab">;
+
 /** Erster Monat des Leistungszeitraums, in Monaten ab dem Rechnungsmonat */
-const startMonthOffset = (mode: Exclude<ServicePeriodMode, "keiner">, interval: number) =>
+const startMonthOffset = (mode: Exclude<CalendarPeriodMode, "keiner">, interval: number) =>
   ({ laufend: 0, folgend: 1, vorher: -interval, bis: 1 - interval })[mode];
 
-export function servicePeriodFor(issueDate: string, interval: number, mode: ServicePeriodMode): { from: string; to: string } | null {
+export function servicePeriodFor(issueDate: string, interval: number, mode: CalendarPeriodMode): { from: string; to: string } | null {
   if (mode === "keiner") return null;
   const year = Number(issueDate.slice(0, 4));
   const month = Number(issueDate.slice(5, 7)) - 1;
@@ -95,11 +101,28 @@ export function nthRecurrenceDate(start: string, recurrence: string, anchorDay: 
 }
 
 /**
- * Leistungszeitraum einer Rechnung. Monate wie servicePeriodFor; Wochen: laufend = die Tage ab dem Rechnungsdatum,
- * folgend = die Tage ab dem nächsten Termin, vorher = die Tage bis zum Vortag, bis = die Tage bis einschließlich
- * Rechnungsdatum.
+ * Ankertag nach einer Änderung an Termin oder Intervall. Bleibt der Termin einer Monatsvorlage, bleibt auch ihr Ankertag:
+ * Sonst würde aus dem Monatsletzten nach dem Speichern am 30.11. der 30. Wochenläufe schieben nur den Termin, deshalb
+ * zählt nach Wochen der Tag des Termins.
  */
-export function invoiceServicePeriod(issueDate: string, recurrence: string, mode: ServicePeriodMode): { from: string; to: string } | null {
+export function recurringAnchorDay(previous: { nextDate: string; recurrence: string; anchorDay: number }, nextDate: string): number {
+  const wasWeekly = recurrenceParts(previous.recurrence).weeks !== null;
+  return wasWeekly || nextDate !== previous.nextDate ? Number(nextDate.slice(8, 10)) : previous.anchorDay;
+}
+
+/**
+ * Leistungszeitraum einer Rechnung. „ab“ endet am Tag vor dem nächsten Termin und braucht dafür den Ankertag: Vom 28.02.
+ * geht es bei Ankertag 31 bis zum 30.03., damit sich die Zeiträume lückenlos anschließen.
+ * Sonst Monate wie servicePeriodFor; Wochen: laufend = die Tage ab dem Rechnungsdatum, folgend = die Tage ab dem nächsten
+ * Termin, vorher = die Tage bis zum Vortag, bis = die Tage bis einschließlich Rechnungsdatum.
+ */
+export function invoiceServicePeriod(
+  issueDate: string,
+  recurrence: string,
+  mode: ServicePeriodMode,
+  anchorDay = Number(issueDate.slice(8, 10)),
+): { from: string; to: string } | null {
+  if (mode === "ab") return { from: issueDate, to: addDays(nextRecurrenceDate(issueDate, recurrence, anchorDay), -1) };
   const { weeks, months } = recurrenceParts(recurrence);
   if (weeks === null) return servicePeriodFor(issueDate, months, mode);
   if (mode === "keiner") return null;
@@ -131,7 +154,7 @@ export const RECURRING_CALENDAR_ERROR = "Der Folgetermin oder Leistungszeitraum 
 /** Termin und Leistungszeitraum für Vorschau und Lauf. Am Ende des Kalenders kann der Folgetermin fehlen. */
 export function invoiceRecurrenceSchedule(date: string, recurrence: string, mode: ServicePeriodMode, anchorDay = Number(date.slice(8, 10))) {
   if (!isRecurringCalendarDate(date)) return null;
-  const period = invoiceServicePeriod(date, recurrence, mode);
+  const period = invoiceServicePeriod(date, recurrence, mode, anchorDay);
   if (period && (!isRecurringCalendarDate(period.from) || !isRecurringCalendarDate(period.to))) return null;
   const next = nextRecurrenceDate(date, recurrence, anchorDay);
   return { period, nextDate: isRecurringCalendarDate(next) ? next : null };
@@ -161,7 +184,7 @@ export const RECURRING_PLACEHOLDERS = {
   zeitraum: {
     label: "Zeitraum",
     group: "Zeitraum",
-    description: "z. B. November 2026, Oktober – Dezember 2026 oder bei Wochen 23.11.2026 – 29.11.2026",
+    description: "z. B. November 2026, Oktober – Dezember 2026 oder mit Tagen 23.11.2026 – 29.11.2026",
   },
 } as const satisfies PlaceholderCatalog;
 
@@ -174,7 +197,7 @@ export function fillPlaceholders(text: string, reference: { from: string; to: st
   const sameMonth = reference.from.slice(0, 7) === reference.to.slice(0, 7);
   const toYearNum = Number(toYear);
   const toMonthIndex = Number(reference.to.slice(5, 7)) - 1;
-  // Ganze Monate (oder nur ein Datum) als Monatsnamen, Wochen mit Tagen
+  // Ganze Monate (oder nur ein Datum) als Monatsnamen, Wochen und angebrochene Monate mit Tagen
   const wholeMonths = reference.from.endsWith("-01") && Number(reference.to.slice(8, 10)) === daysInMonth(toYearNum, toMonthIndex);
   const day = (date: string) => date.split("-").reverse().join(".");
   const zeitraum =

@@ -71,6 +71,7 @@ function NewRecurringPage() {
           lines: [{ description: "", detail: "", quantity: 1000, unit: "Psch.", unitPrice: 0, taxRate: defaults.kleinunternehmer ? 0 : 1900 }],
           recurrence: "P1M",
           nextDate: nextMonthStart(today),
+          anchorDay: 1,
           endDate: null,
           servicePeriod: "laufend",
           mode: "entwurf",

@@ -17,6 +17,7 @@ export function recurringPreviewInput(values: RecurringValues, parsed: readonly 
     paymentMethod: values.paymentMethod,
     recurrence: values.recurrence,
     nextDate: values.nextDate,
+    anchorDay: values.anchorDay,
     servicePeriod: values.servicePeriod,
     intro: values.intro,
     note: values.note,

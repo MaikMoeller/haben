@@ -128,13 +128,15 @@ describe("OpenAPI-Beschreibung der REST-API", () => {
     expect(doc.components.schemas.RecurringInvoicePatch).not.toHaveProperty("properties.active");
   });
 
-  it("nennt beim Leistungszeitraum einer Vorlage jeden Wert mit seiner Bedeutung, auch den folgenden Zeitraum", () => {
+  it("nennt beim Leistungszeitraum einer Vorlage jeden Wert mit seiner Bedeutung", () => {
     for (const schema of ["RecurringInvoiceCreate", "RecurringInvoicePatch", "RecurringInvoice"] as const) {
       expect(doc.components.schemas[schema], schema).toMatchObject({
         properties: {
           servicePeriod: {
-            enum: ["laufend", "folgend", "vorher", "bis", "keiner"],
-            description: expect.stringContaining("folgend = ab dem Monat danach (bei Wochen ab dem nächsten Termin)"),
+            enum: ["laufend", "ab", "folgend", "vorher", "bis", "keiner"],
+            description: expect.stringContaining(
+              "ab = ab dem Rechnungsdatum bis zum Tag vor dem nächsten Termin; folgend = ab dem Monat danach (bei Wochen ab dem nächsten Termin)",
+            ),
           },
         },
       });

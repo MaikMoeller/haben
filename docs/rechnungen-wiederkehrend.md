@@ -27,12 +27,13 @@ Der Editor ist aufgebaut wie der für Rechnungen.
 | Intervall | wöchentlich, alle 2 oder 4 Wochen, monatlich, alle 2 Monate, vierteljährlich, halbjährlich, jährlich oder mit eigenem Abstand **alle … Monate** bzw. **alle … Jahre** |
 | Nächste Rechnung am | Rechnungsdatum des nächsten Termins. Fehlt der Tag im Zielmonat, gilt das Monatsende. |
 | Letzte Rechnung bis | optional. Danach entstehen keine Rechnungen mehr, und die Vorlage wird inaktiv. |
-| Leistungszeitraum | [Laufend, folgend, vergangen oder keiner](#leistungszeitraum) |
+| Leistungszeitraum | [Laufend, ab Rechnungsdatum, folgend, vergangen, bis zum Rechnungsmonat oder keiner](#leistungszeitraum) |
 | Am Termin | [Entwurf, festschreiben oder senden](#was-am-termin-passiert) |
 
 ### Leistungszeitraum
 
 - **Laufender Zeitraum:** ab dem Rechnungsmonat (Vorauszahlung).
+- **Ab Rechnungsdatum:** auf den Tag genau bis zum Tag vor dem nächsten Termin, etwa für einen Vertrag, der mitten im Monat beginnt: Die jährliche Rechnung vom 22.11.2027 nennt 22.11.2027 bis 21.11.2028. Bei Wochen dasselbe wie **Laufender Zeitraum**.
 - **Folgender Zeitraum:** ab dem Monat danach, bei Wochen ab dem nächsten Termin; er dauert ein Intervall (Vorauszahlung mit Vorlauf: Die monatliche Rechnung vom 17.12. nennt den Januar).
 - **Vergangener Zeitraum:** die Monate davor (Abrechnung).
 - **Bis zum Rechnungsmonat** (bei Wochen **Bis zum Rechnungsdatum**): bis einschließlich Rechnungsmonat.
@@ -78,7 +79,7 @@ In Kopftext, Überschriften, Textzeilen, Bezeichnung und Beschreibung der Positi
 | `{monat}` | November |
 | `{jahr}` | 2026 |
 | `{quartal}` | Q4 |
-| `{zeitraum}` | November 2026, bei mehreren Monaten Oktober – Dezember 2026, bei Wochen 23.11.2026 – 29.11.2026 |
+| `{zeitraum}` | November 2026, bei mehreren Monaten Oktober – Dezember 2026, bei Wochen und angebrochenen Monaten mit Tagen, etwa 23.11.2026 – 29.11.2026 |
 
 Bezug ist der Leistungszeitraum, sonst das Rechnungsdatum: „Wartung {monat} {jahr}“ wird zu „Wartung November 2026“. **Nächste Rechnung** neben dem Formular, in schmaleren Fenstern und neben der angehefteten Vorschau darunter, zeigt sie mit ihrem Leistungszeitraum.
 

@@ -98,6 +98,18 @@ describe.skipIf(!testDatabaseUrl)("Wiederkehrende Rechnungen zusammenfassen (#24
     ]);
   });
 
+  it("fasst Zeiträume ab Rechnungsdatum zusammen, wenn sie im selben Monat enden (#4581)", async () => {
+    const ab = { servicePeriod: "ab" as const, nextDate: "2026-12-15" };
+    await recurring.createRecurring(actor, monatlich(ab));
+    await recurring.createRecurring(actor, monatlich({ ...ab, name: "B Hosting", lines: [line("Hosting", 1_000)] }));
+    await recurring.createRecurring(actor, jaehrlich(ab));
+    expect((await run("2026-12-15")).created).toBe(2);
+    expect((await rechnungen()).map(({ von, bis }) => [von, bis]).sort()).toEqual([
+      ["2026-12-15", "2027-01-14"],
+      ["2026-12-15", "2027-12-14"],
+    ]);
+  });
+
   it("lässt eine einzelne Vorlage wie bisher, ohne Zeitraum an der Position", async () => {
     await recurring.createRecurring(actor, monatlich());
     await run();

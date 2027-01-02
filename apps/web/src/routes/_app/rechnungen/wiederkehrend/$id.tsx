@@ -50,6 +50,7 @@ const eingaben = (recurring: Vorlage) => ({
   lines: recurring.lines.map((l) => ({ ...l, detail: l.detail ?? "", unit: l.unit as UnitLabel, taxRate: l.taxRate as 1900 | 700 | 0 })),
   recurrence: recurring.recurrence,
   nextDate: recurring.nextDate,
+  anchorDay: recurring.anchorDay,
   endDate: recurring.endDate,
   servicePeriod: recurring.servicePeriod as ServicePeriodMode,
   mode: recurring.mode,

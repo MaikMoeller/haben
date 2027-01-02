@@ -1,4 +1,4 @@
-import { fillPlaceholders, invoiceServicePeriod, type ServicePeriodMode, type SkontoStufe, type UnitLabel } from "@haben/core";
+import { fillPlaceholders, invoiceServicePeriod, type SkontoStufe, type UnitLabel } from "@haben/core";
 import { referenzWerte } from "../../../lib/referenzen.ts";
 import { lineLayout } from "./draft-line.ts";
 import type { ReferenceColumns } from "./order-references.ts";
@@ -24,6 +24,7 @@ export type RechnungsVorlage = Pick<
   | "lines"
   | "recurrence"
   | "servicePeriod"
+  | "anchorDay"
 > & { contactId: string | null };
 
 /**
@@ -37,7 +38,7 @@ export function invoiceForDate(
   skonto: SkontoStufe[] = [],
   sepaMandateId: string | null = null,
 ) {
-  const period = invoiceServicePeriod(date, recurring.recurrence, recurring.servicePeriod as ServicePeriodMode);
+  const period = invoiceServicePeriod(date, recurring.recurrence, recurring.servicePeriod, recurring.anchorDay);
   const reference = period ?? { from: date, to: date };
   return {
     contactId: recurring.contactId,

@@ -34,7 +34,7 @@ const vorlage = (patch: Partial<Werte> = {}): Werte => ({
   ...{ name: "Wartungsvertrag", active: true, contactId: "", format: "zugferd", paymentTermDays: 14, intro: "Leistung {zeitraum}", note: "" },
   ...{ propertyRetention: false, groupedNumbering: false, taxTreatment: "regulaer", taxDetails: null, exemptionReason: "", priceMode: "netto" },
   lines: [{ description: "Wartung {monat}", detail: "", quantity: 1000, unit: "Std.", unitPrice: 20_000, taxRate: 1900 }],
-  ...{ recurrence: "P1M", nextDate: "2026-12-31", endDate: null, servicePeriod: "laufend", mode: "entwurf" },
+  ...{ recurrence: "P1M", nextDate: "2026-12-31", anchorDay: 31, endDate: null, servicePeriod: "laufend", mode: "entwurf" },
   ...{ sendByMail: false, paymentMethod: "ueberweisung", letterheadProfileId: null, contactPersonId: null },
   ...referenzWerte({}),
   laufzeit: { minTermEnd: null, renewalMonths: null, noticePeriod: null },
@@ -66,6 +66,15 @@ describe("Vorschau in der Vorlage", () => {
     const input = blatt.props.at(-1)!.input as RecurringPreviewInput;
     expect(input).toMatchObject({ contactId: null, nextDate: "2026-12-31", recurrence: "P1M", servicePeriod: "laufend", paymentTermDays: 14 });
     expect(input.lines.map((line) => line.description)).toEqual(["Wartung {monat}"]);
+  });
+
+  it("nennt ab Rechnungsdatum denselben Zeitraum wie der Lauf, wenn der Termin auf das Monatsende gekürzt ist (#4581)", () => {
+    const gekuerzt = { nextDate: "2027-02-28", servicePeriod: "ab" } as const;
+    expect(formular(vorlage({ ...gekuerzt, anchorDay: 31 }))).toContain("Leistungszeitraum 28.02.2027 – 30.03.2027");
+    expect(blatt.props.at(-1)!.input).toMatchObject({ anchorDay: 31 });
+    // Nach Wochen zählt der Tag des Termins, wie beim Speichern
+    formular(vorlage({ ...gekuerzt, recurrence: "P2W", anchorDay: 31 }));
+    expect(blatt.props.at(-1)!.input).toMatchObject({ anchorDay: 28 });
   });
 
   it("setzt ausgeblendet kein Blatt", () => {

@@ -76,7 +76,7 @@ Beende die Zusatzleistungen in MOCO, prüfe die Vorlage in Haben und hake dann u
 - **Nächste Rechnung am** ist der nächste Termin in MOCO, liegt er in der Vergangenheit, der erste ab heute.
 
     Prüfe ihn gegen die letzte Abrechnung in MOCO, sonst kommt die Rechnung doppelt. Ein Enddatum gibt es, wenn alle Zusatzleistungen der Vorlage eins haben (das letzte). Beendete Zusatzleistungen bleiben draußen.
-- **Leistungszeitraum:** „forward“ wird **Laufender Zeitraum**, „backward“ **Vergangener Zeitraum**. Haben rechnet bei Monaten in Kalendermonaten; liegt der Termin nicht am Monatsersten, bleibt es bei **Kein Leistungszeitraum**.
+- **Leistungszeitraum:** „forward“ wird **Laufender Zeitraum**, „backward“ **Vergangener Zeitraum**. Liegt der Termin bei Monaten nicht am Monatsersten, bleibt es bei **Kein Leistungszeitraum**; für den Zeitraum ab dem Termin wählst du dann **Ab Rechnungsdatum**.
 - **Umsatzsteuer:** Den Satz gibt MOCO am Kunden vor; übernommen werden 19, 7 und 0 % regulär, bei 0 % mit dem Hinweis, die Steuerart zu prüfen.
 - **Nicht übernommen:** nicht abrechenbare Zusatzleistungen, andere Währung, unbekanntes Intervall, Projekte ohne übernommenen Kunden, Kunden ohne Steuerangabe, mit Reverse Charge oder innergemeinschaftlich (wie unter [Steuerarten](#steuerarten-im-abgleich)) oder einem anderen Satz.
 

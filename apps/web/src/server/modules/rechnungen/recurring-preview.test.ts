@@ -99,7 +99,8 @@ describe.skipIf(!testDatabaseUrl)("Vorschau der nächsten Rechnung einer Vorlage
   });
 
   /** Aus demselben Formular, wie es die Seite schickt: ohne Name, Ablauf und Versand */
-  const vorschau = async (form: object = vorlage(), today = TERMIN) => preview.recurringPreview(preview.recurringPreviewSchema.parse(form), today);
+  const eingabe = (form: object = vorlage()) => ({ anchorDay: 30, ...form });
+  const vorschau = async (form?: object, today = TERMIN) => preview.recurringPreview(preview.recurringPreviewSchema.parse(eingabe(form)), today);
   const zeilen = (blatt: { text: { lines: string[] }[] }) =>
     blatt.text
       .flatMap((teil) => teil.lines)
@@ -207,11 +208,17 @@ describe.skipIf(!testDatabaseUrl)("Vorschau der nächsten Rechnung einer Vorlage
     // 06.01.2027 ist nur in einigen Ländern Feiertag, die Firma sitzt in Bayern
     ["mit Fälligkeit am Feiertag des Bundeslands", { paymentTermDays: 98 }, "07.01.2027"],
     ["im Wochenabstand", { recurrence: "P2W", servicePeriod: "vorher" }, "16.09.2026"],
+    ["ab Rechnungsdatum", { recurrence: "P1Y", servicePeriod: "ab" }, "29.09.2027"],
   ] as const)("zeigt %s dasselbe wie der Entwurf des Laufs", async (_fall, patch, erwartet) => {
     const form = vorlage(patch as Partial<import("./recurring.ts").RecurringInput>);
     const blatt = await vorschau(form);
     expect(blatt.text).toEqual(await textDesLaufs(form));
     expect(zeilen(blatt)).toContain(erwartet);
+  });
+
+  it("richtet den Zeitraum ab Rechnungsdatum nach dem Ankertag der Vorlage (#4581)", async () => {
+    const form = { ...vorlage({ servicePeriod: "ab", nextDate: "2027-02-28" }), anchorDay: 31 };
+    expect(zeilen(await vorschau(form))).toContain("28.02.2027 – 30.03.2027");
   });
 
   it("nimmt das gewählte Markenprofil vor dem des Kunden", async () => {
@@ -285,9 +292,9 @@ describe.skipIf(!testDatabaseUrl)("Vorschau der nächsten Rechnung einer Vorlage
   });
 
   it("lehnt einen Termin oder Abstand ab, den es nicht gibt", () => {
-    expect(preview.recurringPreviewSchema.safeParse(vorlage()).success).toBe(true);
+    expect(preview.recurringPreviewSchema.safeParse(eingabe()).success).toBe(true);
     for (const falsch of [{ nextDate: "" }, { nextDate: "2026-02-30" }, { recurrence: "P0M" }, { paymentTermDays: 121 }]) {
-      expect(preview.recurringPreviewSchema.safeParse({ ...vorlage(), ...falsch }).success, JSON.stringify(falsch)).toBe(false);
+      expect(preview.recurringPreviewSchema.safeParse({ ...eingabe(), ...falsch }).success, JSON.stringify(falsch)).toBe(false);
     }
   });
 });
