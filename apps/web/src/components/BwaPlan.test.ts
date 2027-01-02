@@ -1,3 +1,4 @@
+import { BWA_PLAN_ERKLAERUNG } from "@haben/core";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
@@ -16,7 +17,7 @@ const zeile = (key: string, vergleich: number | null, plan: NonNullable<BwaZeile
   ...{ abweichung: vergleich === null ? null : { betrag: 20_000 - vergleich, prozent: 10_000 }, anteil: null, anteilKumuliert: null, plan },
 });
 
-const tabelle = (zeilen: ReturnType<typeof zeile>[]) => {
+const tabelle = (zeilen: ReturnType<typeof zeile>[], art: Partial<BwaBericht> = {}) => {
   const bericht = {
     kapitalgesellschaft: false,
     zeitraum: MAERZ,
@@ -25,6 +26,7 @@ const tabelle = (zeilen: ReturnType<typeof zeile>[]) => {
     vergleich: MAERZ,
     vergleichKumuliert: KUMULIERT,
     zeilen,
+    ...art,
   };
   return renderToStaticMarkup(
     createElement(BwaTabelle, {
@@ -34,7 +36,23 @@ const tabelle = (zeilen: ReturnType<typeof zeile>[]) => {
 };
 
 describe("BwaTabelle mit Plan", () => {
-  it("Spalten, Richtung mit Wort und Ton, „–“ für nicht Geplantes", () => {
+  it("erklärt je Form als Satz, wann über Plan besser ist, ohne Plan nicht", () => {
+    expect(tabelle([])).toContain(BWA_PLAN_ERKLAERUNG.form43);
+    expect(tabelle([], { kapitalgesellschaft: true })).toContain(BWA_PLAN_ERKLAERUNG.form01);
+    expect(tabelle([], { vergleichArt: "vorjahr" })).not.toContain("Über Plan");
+  });
+
+  it("ohne den Satz zum Plan, wenn der gewählte Vergleich mit dem Plan entfällt", () => {
+    for (const kapitalgesellschaft of [false, true])
+      expect(tabelle([], { kapitalgesellschaft, vergleich: null, vergleichKumuliert: null })).not.toContain("Über Plan");
+  });
+
+  it("„Im Plan“ bleibt neutral, weder besser noch schlechter", () => {
+    const html = tabelle([zeile("raum", 10_000, { richtung: { text: "Im Plan", bewertung: null }, offen: 70_000 })]);
+    expect(html).toMatch(/class="status status-neutral".*Im Plan/);
+  });
+
+  it("Spalten, Richtung mit Wort und Ton ohne Bewertungstext, „–“ für nicht Geplantes", () => {
     const html = tabelle([
       zeile("raum", 10_000, { richtung: { text: "Über Plan", bewertung: "schlechter" }, offen: 70_000 }),
       zeile("erloese", 10_000, { richtung: { text: "Über Plan", bewertung: "besser" }, offen: 70_000 }),
@@ -47,9 +65,11 @@ describe("BwaTabelle mit Plan", () => {
     ]);
     const [raum, erloese, vorsteuer] = html.split("<tbody>")[1]!.split("</tr>");
     expect(raum).toMatch(/status-warn.*Über Plan/);
-    expect(raum).toContain('class="status-detail">Ergebnis schlechter</span>');
+    expect(raum).not.toContain("status-detail");
+    expect(raum).not.toContain("Ergebnis schlechter");
     expect(erloese).toMatch(/status-ok.*Über Plan/);
-    expect(erloese).toContain('class="status-detail">Ergebnis besser</span>');
+    expect(erloese).not.toContain("status-detail");
+    expect(erloese).not.toContain("Ergebnis besser");
     // Anteil, Plan, Abweichung, %, Richtung, Plan kumuliert und noch offen
     expect(vorsteuer!.match(/>–</g)).toHaveLength(7);
   });

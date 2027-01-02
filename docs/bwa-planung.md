@@ -56,7 +56,7 @@ Unter **Nicht eingeplant** steht mit Grund, was nicht zählt:
 
 **Plan** im Feld „Vergleich“ stellt den gespeicherten Plan des Wirtschaftsjahres neben die Zahlen, in Form 43 wie in Form 01. Dazu kommen zwei Spalten:
 
-- **Zum Plan:** „Über Plan“, „Unter Plan“ oder „Im Plan“. Bei einer Abweichung steht die Auskunft „Ergebnis besser“ oder „Ergebnis schlechter“ darunter, ob sie dem Ergebnis hilft: Mehr Erlöse sind besser, mehr Kosten schlechter. In schmalen Spalten bricht sie auf zwei Zeilen um. Die Farbe ist nur Zusatz.
+- **Zum Plan:** „Über Plan“, „Unter Plan“ oder „Im Plan“. Die Farbe des Punkts zeigt, ob die Abweichung dem Ergebnis hilft: Mehr Erlöse sind besser, mehr Kosten schlechter. In Form 01 zählen die verrechneten kalkulatorischen Kosten wie Erträge. Das steht auch als Satz über der Tabelle, in PDF und CSV am Ende unter „Hinweise“.
 - **Noch offen im Jahr:** Jahresplan minus kumuliertes Ist; negativ, wenn der Jahresplan schon überschritten ist.
 
 Bei Ist-Betrag 0 und einem Plan ungleich 0 steht bei der Abweichung kein Prozentwert. Sind Ist und Plan beide 0, bleibt die Richtungszelle „–“, während Plan 0 und die Herkunft sichtbar bleiben. Im Vergleich mit dem Vorjahr und der Vorperiode bleiben es dagegen ±100 %; die allgemeine Prozentregel steht unter [Spalten](bwa.md#spalten).

@@ -2,11 +2,10 @@ import { tabTitel } from "../../lib/tab-titel.ts";
 import {
   FORM01_ZEILEN,
   FORM43_ZEILEN,
-  bwaErklaerung,
+  BWA_ERKLAERUNG,
   bwaZeitraumText,
   formatEuro,
   istPlanbar,
-  mitPlanvergleich,
   type Form01Zeile,
   type Form43Zeile,
   type Vergleich,
@@ -162,7 +161,7 @@ function BwaPage() {
             titel="Einnahmen-Ausgaben-BWA"
             aufklappbar={FORM43_ZEILEN}
           >
-            <p className="small muted">{bwaErklaerung("form43", mitPlanvergleich(bericht))} Eine Zeile öffnet, was darin steht.</p>
+            <p className="small muted">{BWA_ERKLAERUNG.form43} Eine Zeile öffnet, was darin steht.</p>
           </BwaTabelle>
           {offeneZeile && details && (
             <ZeileDetails

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { sichtbareZeilen } from "./bwa-ansicht.ts";
+import { bwaErklaerung } from "./bwa-export.ts";
 import { FORM43 } from "./bwa.ts";
 import { FORM01 } from "./bwa-form01.ts";
 import type { PlanQuelle } from "./bwa-plan-bekannt.ts";
@@ -235,5 +236,22 @@ describe("Herkunft der Planzahl", () => {
     const p = plan([zeile("kalkulatorisch", "hand", jeMonat(100))]);
     expect(planHerkunft("form43", p, MAERZ).verschiedeneKosten![0]!.betrag).toBe(-100);
     expect(planHerkunft("form01", p, MAERZ).kalkulatorisch![0]!.betrag).toBe(100);
+  });
+});
+
+describe("bwaErklaerung mit Plan", () => {
+  it("sagt ohne Farbe, wann über Plan besser ist, in der Form 01 auch für die verrechneten kalkulatorischen Kosten", () => {
+    const nachteil = "besser, bei Kosten, Aufwand und Steuern schlechter; unter Plan ist es umgekehrt.";
+    expect(bwaErklaerung("form43", true)).toContain(`Über Plan ist bei Erlösen, Erträgen und Ergebnissen ${nachteil}`);
+    expect(bwaErklaerung("form43", true)).not.toContain("kalkulatorische");
+    expect(bwaErklaerung("form01", true)).toContain(
+      `Über Plan ist bei Erlösen, Erträgen, Leistungen und Ergebnissen ${nachteil} Verrechnete kalkulatorische Kosten zählen dabei wie Erträge.`,
+    );
+    for (const form of ["form43", "form01"] as const) expect(bwaErklaerung(form, false)).not.toContain("Über Plan");
+  });
+
+  it("nennt Leistungen in Form 43 nicht als besser: Dort heißt nur die Kostenzeile „Fremdleistungen“ so", () => {
+    expect(planRichtung("form43", "fremdleistungen", 200, 100)?.bewertung).toBe("schlechter");
+    expect(bwaErklaerung("form43", true)).not.toContain("Leistungen");
   });
 });
