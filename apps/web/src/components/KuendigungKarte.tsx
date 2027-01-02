@@ -11,11 +11,12 @@ type Termin = NonNullable<ReturnType<typeof kuendigungstermin>>;
 
 /**
  * Der nächste Kündigungstermin neben dem Formular einer Vorlage (#4050), zum Abhaken. Ohne Haken ändert das Abhaken nur die
- * Erinnerung; mit Haken wird das Vertragsende das Ende der Vorlage.
+ * Erinnerung; mit Haken bekommt die Vorlage ihr Ende.
  */
 export function KuendigungKarte({
   id,
   termin,
+  ende = termin.vertragsende,
   heute,
   nextDate,
   texte,
@@ -27,13 +28,15 @@ export function KuendigungKarte({
   /** Vorlage */
   id: string;
   termin: Termin;
+  /** Letzter Tag der Vorlage, den das Häkchen einträgt; ohne Angabe das Vertragsende */
+  ende?: string;
   heute: string;
-  /** Nächster Termin der Vorlage: Liegt er nach dem Vertragsende, ist sie mit dem Ende beendet */
+  /** Nächster Termin der Vorlage: Liegt er nach ihrem Ende, ist sie damit beendet */
   nextDate: string;
   texte: {
     /** Name des Häkchens, etwa „Dauerbeleg zum 30.04.2027 beenden“ */
-    ende: (vertragsende: string) => string;
-    /** Folge des Häkchens, wenn bis zum Vertragsende noch etwas entsteht bzw. nichts mehr */
+    ende: (tag: string) => string;
+    /** Folge des Häkchens, wenn bis dahin noch etwas entsteht bzw. nichts mehr */
     laeuftNoch: string;
     fertig: string;
   };
@@ -42,7 +45,7 @@ export function KuendigungKarte({
 } & Pick<ReturnType<typeof useAction>, "busy" | "run">) {
   const router = useRouter();
   const [offen, setOffen] = useState(false);
-  const [ende, setEnde] = useState(false);
+  const [endeEintragen, setEndeEintragen] = useState(false);
   const vertragsende = formatDate(termin.vertragsende);
   const tage = tageBis(termin.kuendigenBis, heute);
   const ausfuehren = (arbeit: () => Promise<unknown>, erfolg: string) =>
@@ -67,7 +70,7 @@ export function KuendigungKarte({
             className="btn"
             disabled={busy}
             onClick={() => {
-              setEnde(false);
+              setEndeEintragen(false);
               setOffen(true);
             }}
           >
@@ -79,7 +82,7 @@ export function KuendigungKarte({
         open={offen}
         title={`Kündigung zum ${vertragsende} abhaken?`}
         confirmLabel="Abhaken"
-        onConfirm={() => ausfuehren(() => abhaken({ data: { id, vertragsende: termin.vertragsende, endeEintragen: ende } }), "Kündigung abgehakt.")}
+        onConfirm={() => ausfuehren(() => abhaken({ data: { id, vertragsende: termin.vertragsende, endeEintragen } }), "Kündigung abgehakt.")}
         onClose={() => setOffen(false)}
       >
         <p>
@@ -88,11 +91,11 @@ export function KuendigungKarte({
         </p>
         <div className="checkbox-hinted">
           <label className="checkbox">
-            <input type="checkbox" checked={ende} onChange={(e) => setEnde(e.target.checked)} aria-describedby="kuendigung-ende-hinweis" />
-            {texte.ende(vertragsende)}
+            <input type="checkbox" checked={endeEintragen} onChange={(e) => setEndeEintragen(e.target.checked)} aria-describedby="kuendigung-ende-hinweis" />
+            {texte.ende(formatDate(ende))}
           </label>
           <span id="kuendigung-ende-hinweis" className="field-hint">
-            {nextDate > termin.vertragsende ? texte.fertig : texte.laeuftNoch} Speichere vorher, was im Formular noch offen ist.
+            {nextDate > ende ? texte.fertig : texte.laeuftNoch} Speichere vorher, was im Formular noch offen ist.
           </span>
         </div>
       </ConfirmDialog>

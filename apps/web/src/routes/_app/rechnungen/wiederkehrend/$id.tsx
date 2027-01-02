@@ -1,5 +1,5 @@
 import { tabTitel } from "../../../../lib/tab-titel.ts";
-import { formatEuro, kuendigungstermin, type ServicePeriodMode, type TaxTreatment, type UnitLabel } from "@haben/core";
+import { formatEuro, kuendigungstermin, letzteRechnungNachKuendigung, type ServicePeriodMode, type TaxTreatment, type UnitLabel } from "@haben/core";
 import { Link, createFileRoute, useNavigate, useRouter } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { useState } from "react";
@@ -12,7 +12,7 @@ import { formatDate, formatDateTime } from "../../../../lib/format.ts";
 import { NoticeBanner } from "../../../../components/NoticeBanner.tsx";
 import { referenzWerte } from "../../../../lib/referenzen.ts";
 import { useAction } from "../../../../lib/use-action.ts";
-import { laufzeitAus } from "../../../../lib/vertragslaufzeit.ts";
+import { laufzeitAus, letzteRechnungHinweis } from "../../../../lib/vertragslaufzeit.ts";
 import {
   checkOffRecurringKuendigung,
   getRecurringDetail,
@@ -204,7 +204,9 @@ function Kuendigung({ recurring, heute, busy, run }: { recurring: Vorlage; heute
   const oeffnen = useServerFn(reopenRecurringKuendigung);
   const termin = recurring.active ? kuendigungstermin(recurring, heute) : null;
   if (!termin) return null;
-  return <KuendigungKarte id={recurring.id} nextDate={recurring.nextDate} texte={KUENDIGUNG_TEXTE} {...{ termin, heute, busy, run, abhaken, oeffnen }} />;
+  const letzte = letzteRechnungNachKuendigung(recurring, termin.vertragsende);
+  const texte = { ...KUENDIGUNG_TEXTE, laeuftNoch: letzteRechnungHinweis(letzte, termin.vertragsende) ?? KUENDIGUNG_TEXTE.laeuftNoch };
+  return <KuendigungKarte id={recurring.id} ende={letzte.bis} nextDate={recurring.nextDate} {...{ texte, termin, heute, busy, run, abhaken, oeffnen }} />;
 }
 
 const SEV_STATUS: Record<string, string> = { "50": "deaktiviert", "100": "aktiv", "1000": "beendet" };

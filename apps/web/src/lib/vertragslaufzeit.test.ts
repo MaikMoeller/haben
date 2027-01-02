@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { LEERE_LAUFZEIT, laufzeitErgebnis, laufzeitErrors, laufzeitKurz, laufzeitState, laufzeitWerte } from "./vertragslaufzeit.ts";
+import { LEERE_LAUFZEIT, laufzeitErgebnis, laufzeitErrors, laufzeitKurz, laufzeitState, laufzeitWerte, letzteRechnungHinweis } from "./vertragslaufzeit.ts";
 
 /* Abschnitt „Laufzeit und Kündigung“ in Dauerbeleg und wiederkehrender Rechnung (#4050) */
 describe("Laufzeit und Kündigung im Formular", () => {
@@ -44,5 +44,26 @@ describe("Laufzeit und Kündigung im Formular", () => {
   it("ohne Verlängerung sagt es, dass der Tag vorbei ist", () => {
     const v = laufzeitState({ ...software, renewalMonths: null });
     expect(laufzeitErgebnis(v, "2027-02-01")).toMatch(/^Der letzte Kündigungstag ist vorbei\./);
+  });
+});
+
+describe("Hinweis zur letzten Rechnung nach der Kündigung (#4643)", () => {
+  const juni = { bis: "2027-07-15", zeitraum: { from: "2027-06-01", to: "2027-06-30" } };
+  const satz = "Die letzte Rechnung am 15.07.2027 gilt für 01.06.2027 bis 30.06.2027";
+
+  it.each([
+    ["endet mit dem Vertrag", "2027-06-30", `${satz}.`],
+    ["endet nach dem Vertrag", "2027-06-10", `${satz}, der Vertrag endet am 10.06.2027. Prüfe auf dieser Rechnung Zeitraum und Betrag.`],
+    [
+      "endet vor dem Vertrag",
+      "2027-07-10",
+      `${satz}, der Vertrag endet am 10.07.2027. Die Tage danach bis zum Vertragsende rechnet die Vorlage nicht mehr ab.`,
+    ],
+  ])("ihr Zeitraum %s", (_fall, vertragsende, hinweis) => {
+    expect(letzteRechnungHinweis(juni, vertragsende)).toBe(hinweis);
+  });
+
+  it("ohne weitere Rechnung kein Hinweis", () => {
+    expect(letzteRechnungHinweis({ bis: "2027-06-30", zeitraum: null }, "2027-06-30")).toBeNull();
   });
 });

@@ -84,7 +84,7 @@ async function einnahmenVertraege(heute: string, standardprofil: string | null):
         betrag: computeInvoiceTotals(vorlage.lines, vorlage.priceMode).net,
         markenprofilId: vorlage.letterheadProfileId ?? contactLetterheadProfileId ?? standardprofil,
       },
-      { ...vorlage, endDate },
+      { ...vorlage, recurrence, nextDate, endDate },
       heute,
     ),
   );

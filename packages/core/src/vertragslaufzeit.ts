@@ -1,5 +1,5 @@
 import { addDays } from "./holidays.ts";
-import { addMonthsAnchored } from "./recurring.ts";
+import { addMonthsAnchored, invoiceRecurrenceSchedule, type ServicePeriodMode } from "./recurring.ts";
 import { recurrenceParts } from "./recurrence.ts";
 
 /*
@@ -77,16 +77,63 @@ export function naechsterKuendigungstermin({ minTermEnd, renewalMonths, noticePe
   }
 }
 
+/** Termine und Leistungszeitraum einer wiederkehrenden Rechnung */
+export interface Rechnungstakt {
+  nextDate: string;
+  recurrence: string;
+  anchorDay: number;
+  servicePeriod: ServicePeriodMode;
+}
+
+/** Dauerbeleg oder wiederkehrende Rechnung; nur die Rechnung hat einen Leistungszeitraum */
+export type KuendbareVorlage = Vertragslaufzeit & { endDate: string | null; noticeDoneFor: string | null } & (Rechnungstakt | { servicePeriod?: undefined });
+
+export interface LetzteRechnung {
+  /** „Letzte Rechnung bis“ der gekündigten Vorlage */
+  bis: string;
+  /** Leistungszeitraum der Rechnung, die erst nach dem Vertragsende kommt; null, wenn keine mehr kommt */
+  zeitraum: { from: string; to: string } | null;
+}
+
 /**
- * Der Termin einer Vorlage mit ihrem Enddatum: Endet sie ohnehin bis zum Vertragsende, ist nichts mehr zu kündigen. `erledigt`,
- * wenn genau diese Laufzeit abgehakt ist; die nächste ist wieder offen.
+ * Bis wann eine zum Vertragsende gekündigte Vorlage noch abrechnet (#4643). Wer im Nachhinein abrechnet, schreibt die Rechnung über
+ * den letzten Zeitraum erst nach dem Vertragsende; sonst bliebe er offen. Es zählen alle Termine danach, deren Zeitraum vor ihnen
+ * endet und noch im Vertrag beginnt. Das können zwei sein: Am 15. abgerechnet, gehört der 10.07. erst zur Rechnung vom 15.08. Ein
+ * früheres Ende der Vorlage wird dafür nicht verlängert.
  */
-export function kuendigungstermin(
-  vorlage: Vertragslaufzeit & { endDate: string | null; noticeDoneFor: string | null },
-  heute: string,
-): (Kuendigungstermin & { erledigt: boolean }) | null {
+export function letzteRechnungNachKuendigung(
+  { nextDate, recurrence, anchorDay, servicePeriod, endDate }: Rechnungstakt & { endDate: string | null },
+  vertragsende: string,
+): LetzteRechnung {
+  // let: der bisher letzte Termin, der noch zählt
+  let letzte: LetzteRechnung = { bis: vertragsende, zeitraum: null };
+  // let: von Termin zu Termin, bis keiner mehr zählt; am Ende des Kalenders fehlt der Folgetermin
+  let termin: string | null = nextDate;
+  while (termin !== null) {
+    const plan = invoiceRecurrenceSchedule(termin, recurrence, servicePeriod, anchorDay);
+    if (termin > vertragsende) {
+      const zeitraum = plan?.period ?? null;
+      const imNachhinein = zeitraum !== null && zeitraum.to < termin && zeitraum.from <= vertragsende;
+      if (!imNachhinein || (endDate !== null && endDate < termin)) return letzte;
+      letzte = { bis: termin, zeitraum };
+    }
+    termin = plan?.nextDate ?? null;
+  }
+  return letzte;
+}
+
+/**
+ * Der Termin einer Vorlage mit ihrem Enddatum: Endet sie ohnehin bis zum Vertragsende, ist nichts mehr zu kündigen, ebenso wenn sie
+ * zum abgehakten Vertragsende gekündigt ist und nur noch ihre letzte Rechnung kommt (`letzteRechnungNachKuendigung`).
+ * `erledigt`, wenn genau diese Laufzeit abgehakt ist; die nächste ist wieder offen.
+ */
+export function kuendigungstermin(vorlage: KuendbareVorlage, heute: string): (Kuendigungstermin & { erledigt: boolean }) | null {
   const termin = naechsterKuendigungstermin(vorlage, heute);
   if (termin === null || (vorlage.endDate !== null && vorlage.endDate <= termin.vertragsende)) return null;
+  const { endDate, noticeDoneFor } = vorlage;
+  const gekuendigt =
+    vorlage.servicePeriod !== undefined && endDate !== null && noticeDoneFor !== null && letzteRechnungNachKuendigung(vorlage, noticeDoneFor).bis === endDate;
+  if (gekuendigt) return null;
   return { ...termin, erledigt: vorlage.noticeDoneFor === termin.vertragsende };
 }
 

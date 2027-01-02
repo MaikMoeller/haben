@@ -150,6 +150,12 @@ describe.skipIf(!testDatabaseUrl)("Auswertungen › Verträge (Postgres)", () =>
     expect({ ...mit, einnahmen: ohneTermin(mit.einnahmen), ausgaben: ohneTermin(mit.ausgaben) }).toEqual(ohne);
   });
 
+  it("nennt für eine gekündigte Vorlage keinen Termin mehr, auch wenn die letzte Rechnung erst nach dem Vertragsende kommt (#4643)", async () => {
+    await rechnung("Hosting", { unitPrice: 240_00, recurrence: "P1Y", next: "2027-05-01", end: "2027-05-01" });
+    await sql`update recurring_invoices set service_period = 'vorher', min_term_end = '2027-04-30', notice_period = 'P1M', notice_done_for = '2027-04-30'`;
+    expect((await vertraege.vertragsBericht(HEUTE)).einnahmen).toMatchObject([{ name: "Hosting", endDate: "2027-05-01", kuendigung: null }]);
+  });
+
   it("pausierte, inaktive und beendete Vorlagen zählen nicht, die Zahlungsart spielt keine Rolle", async () => {
     await rechnung("Läuft", { unitPrice: 100_00, end: "2027-12-31" });
     await rechnung("Inaktiv", { unitPrice: 100_00, active: false });

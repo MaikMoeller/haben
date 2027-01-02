@@ -107,7 +107,7 @@ Die Angaben sind freiwillig; Mindestlaufzeit und Kündigungsfrist gehören zusam
 - **Abhaken** kannst du an der Vorlage unter **Kündigung**, ob du gekündigt hast oder der Vertrag weiterlaufen soll.
 
     Haben erinnert dann bis zur nächsten Laufzeit nicht mehr; unter **Fristen** steht der Vertrag bis zum Kündigungstag als „Abgehakt“. **Wieder öffnen** nimmt den Haken zurück.
-- **Gekündigt?** Dann setze beim Abhaken auch das Häkchen: Das Vertragsende wird zugleich das Ende des Dauerbelegs bzw. „Letzte Rechnung bis“, und die Frist entfällt. Dieses Ende änderst du danach nur an der Vorlage selbst, nicht mit **Wieder öffnen**.
+- **Gekündigt?** Dann setze beim Abhaken auch das Häkchen: Das Vertragsende wird zugleich das Ende des Dauerbelegs bzw. „Letzte Rechnung bis“, und die Frist entfällt. Mit **Vergangener Zeitraum** steht dort der Tag der Rechnung über den letzten Zeitraum, auch wenn er nach dem Vertragsende liegt. Dieses Ende änderst du danach nur an der Vorlage selbst, nicht mit **Wieder öffnen**.
 - **Welche Verträge:** auch pausierte Dauerbelege, denn ihr Vertrag läuft weiter; nur unter **Verträge** fehlen sie. Beendete und inaktive Vorlagen fehlen, ebenso solche, die spätestens mit der Laufzeit enden.
 
 Ob eine Klausel wirksam ist und in welcher Form du kündigen musst, prüft Haben nicht.

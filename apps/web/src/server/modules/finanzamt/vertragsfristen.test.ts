@@ -104,6 +104,14 @@ describe.skipIf(!testDatabaseUrl)("Vertragsfristen (Postgres)", () => {
     expect(await liste("2027-02-01")).toMatchObject([{ datum: "2028-01-31", status: "offen", vertrag: { ende: "2028-04-30" } }]);
   });
 
+  it("gekündigt und im Nachhinein abgerechnet erinnert nichts mehr, auch wenn die letzte Rechnung nach der nächsten Laufzeit kommt (#4643)", async () => {
+    const laufzeit = { min_term_end: "2027-06-30", renewal_months: 1, notice_period: "P1M", notice_done_for: "2027-06-30" };
+    const takt = { recurrence: "P1Y", next_date: "2028-01-01", service_period: "vorher" };
+    await rechnung("Gekündigt", { ...laufzeit, ...takt, end_date: "2028-01-01" });
+    await rechnung("Läuft weiter", { ...laufzeit, ...takt });
+    expect(await liste("2027-06-15")).toMatchObject([{ titel: "Letzter Kündigungstag für Läuft weiter", status: "offen", vertrag: { ende: "2027-07-31" } }]);
+  });
+
   it("die Übersicht bekommt offene Kündigungstage der nächsten 30 Tage, der früheste zuerst", async () => {
     await dauerbeleg("Zweiter", { ...SOFTWARE, min_term_end: "2027-04-25" });
     await dauerbeleg("Erster", { ...SOFTWARE, min_term_end: "2027-04-10" });

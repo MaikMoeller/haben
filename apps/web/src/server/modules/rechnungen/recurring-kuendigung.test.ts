@@ -96,6 +96,24 @@ describe.skipIf(!testDatabaseUrl)("Laufzeit und Kündigung der wiederkehrenden R
     expect(await zeile(jaehrlich.id)).toMatchObject({ end_date: ENDE, active: false });
   });
 
+  it("im Nachhinein abgerechnet entsteht auch die Rechnung über den letzten Zeitraum (#4643)", async () => {
+    const jaehrlich = await recurring.createRecurring(ACTOR, wartung({ recurrence: "P1Y", nextDate: "2027-07-01", servicePeriod: "vorher" }));
+    await abhaken(jaehrlich.id, true);
+    expect(await zeile(jaehrlich.id)).toMatchObject({ end_date: "2027-07-01", notice_done_for: ENDE, active: true });
+    await recurring.runDueRecurring("2027-07-01", kleinunternehmerStand);
+    expect(await sql`select service_from::text, service_to::text from invoices`).toEqual([{ service_from: "2026-07-01", service_to: ENDE }]);
+    expect(await zeile(jaehrlich.id)).toMatchObject({ active: false });
+  });
+
+  it("im Nachhinein und monatlich endet die Abrechnung mit dem letzten Vertragsmonat (#4643)", async () => {
+    const { id } = await recurring.createRecurring(ACTOR, wartung({ nextDate: "2027-01-01", servicePeriod: "vorher" }));
+    await abhaken(id, true);
+    await recurring.runDueRecurring("2027-12-31", kleinunternehmerStand);
+    const rechnungen = await sql`select service_to::text as bis from invoices order by service_to`;
+    expect(rechnungen).toHaveLength(7);
+    expect(rechnungen.at(-1)).toEqual({ bis: ENDE });
+  });
+
   it("der Haken übersteht das Speichern des Formulars, das die Laufzeit immer mitschickt", async () => {
     const { id } = await recurring.createRecurring(ACTOR, wartung());
     await abhaken(id);

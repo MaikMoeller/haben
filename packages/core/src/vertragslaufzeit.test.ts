@@ -5,6 +5,7 @@ import {
   kuendigungsfristText,
   kuendigungstermin,
   laufzeitFehler,
+  letzteRechnungNachKuendigung,
   letzterKuendigungstag,
   naechsterKuendigungstermin,
   type Vertragslaufzeit,
@@ -120,6 +121,60 @@ describe("Termin einer Vorlage (#4050)", () => {
     const abgehakt = { ...vorlage, noticeDoneFor: "2027-04-30" };
     expect(kuendigungstermin(abgehakt, "2027-01-31")).toEqual({ kuendigenBis: "2027-01-31", vertragsende: "2027-04-30", erledigt: true });
     expect(kuendigungstermin(abgehakt, "2027-02-01")).toEqual({ kuendigenBis: "2028-01-31", vertragsende: "2028-04-30", erledigt: false });
+  });
+});
+
+describe("letzte Rechnung nach der Kündigung (#4643)", () => {
+  const takt = { nextDate: "2027-01-01", recurrence: "P1M", anchorDay: 1, servicePeriod: "vorher" as const, endDate: null };
+  const letzte = (felder: Partial<Parameters<typeof letzteRechnungNachKuendigung>[0]> = {}, ende = "2027-06-30") =>
+    letzteRechnungNachKuendigung({ ...takt, ...felder }, ende);
+
+  it("im Nachhinein abgerechnet kommt die Rechnung nach dem Vertragsende noch dazu", () => {
+    expect(letzte()).toEqual({ bis: "2027-07-01", zeitraum: { from: "2027-06-01", to: "2027-06-30" } });
+    expect(letzte({ recurrence: "P1Y", nextDate: "2027-07-01" })).toEqual({ bis: "2027-07-01", zeitraum: { from: "2026-07-01", to: "2027-06-30" } });
+  });
+
+  it("endet der Vertrag mitten im Zeitraum, zählt die Rechnung darüber mit", () => {
+    expect(letzte({}, "2027-06-15")).toEqual({ bis: "2027-07-01", zeitraum: { from: "2027-06-01", to: "2027-06-30" } });
+  });
+
+  it.each([
+    ["monatlich am 15.", { nextDate: "2027-01-15", anchorDay: 15 }, "2027-07-10", "2027-08-15", "2027-07-01", "2027-07-31"],
+    ["monatlich am 31.", { nextDate: "2027-01-31", anchorDay: 31 }, "2027-06-15", "2027-07-31", "2027-06-01", "2027-06-30"],
+    ["vierteljährlich am 15.", { nextDate: "2027-01-15", anchorDay: 15, recurrence: "P3M" }, "2027-07-10", "2027-10-15", "2027-07-01", "2027-09-30"],
+    ["wöchentlich", { nextDate: "2027-01-01", recurrence: "P1W" }, "2027-06-30", "2027-07-02", "2027-06-25", "2027-07-01"],
+  ])("liegt das Vertragsende erst im Zeitraum eines späteren Termins, zählt dieser: %s", (_fall, felder, ende, bis, from, to) => {
+    expect(letzte(felder, ende)).toEqual({ bis, zeitraum: { from, to } });
+  });
+
+  it("die Zeiträume „laufend“, „folgend“, „bis“ und „keiner“ enden mit dem Vertragsende", () => {
+    for (const servicePeriod of ["laufend", "folgend", "bis", "keiner"] as const) {
+      expect(letzte({ servicePeriod })).toEqual({ bis: "2027-06-30", zeitraum: null });
+    }
+  });
+
+  it("ist der letzte Zeitraum schon abgerechnet, kommt nichts mehr dazu", () => {
+    expect(letzte({ nextDate: "2027-08-01" })).toEqual({ bis: "2027-06-30", zeitraum: null });
+  });
+
+  it("verlängert ein früheres Ende der Vorlage nicht", () => {
+    expect(letzte({ nextDate: "2027-01-15", anchorDay: 15, endDate: "2027-07-10" })).toEqual({ bis: "2027-06-30", zeitraum: null });
+    expect(letzte({ nextDate: "2027-01-15", anchorDay: 15, endDate: "2027-07-20" }, "2027-07-10").bis).toBe("2027-07-15");
+  });
+
+  it("endet auch am Rand des Kalenders", () => {
+    expect(letzte({ recurrence: "P1Y" }, "9999-12-31")).toEqual({ bis: "9999-12-31", zeitraum: null });
+  });
+
+  it("eine gekündigte Vorlage erinnert nicht wieder, auch wenn ihre letzte Rechnung erst nach der nächsten Laufzeit kommt", () => {
+    const jaehrlich = { ...takt, recurrence: "P1Y", nextDate: "2028-01-01" };
+    const { bis } = letzteRechnungNachKuendigung(jaehrlich, "2027-06-30");
+    expect(bis).toBe("2028-01-01");
+    const monatsweise = { ...vertrag("2027-06-30", 1, "P1M"), ...jaehrlich, endDate: bis, noticeDoneFor: "2027-06-30" };
+    expect(kuendigungstermin(monatsweise, "2027-02-01")).toBeNull();
+    expect(kuendigungstermin(monatsweise, "2027-06-15")).toBeNull();
+    // Nur abgehakt, ohne dieses Ende: Der Vertrag läuft weiter, die nächste Laufzeit ist offen
+    expect(kuendigungstermin({ ...monatsweise, endDate: null }, "2027-06-15")).toMatchObject({ vertragsende: "2027-07-31", erledigt: false });
   });
 });
 

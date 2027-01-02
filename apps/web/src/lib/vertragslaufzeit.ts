@@ -1,4 +1,4 @@
-import { laufzeitFehler, kuendigungsfristText, naechsterKuendigungstermin, type Vertragslaufzeit } from "@haben/core";
+import { laufzeitFehler, kuendigungsfristText, type LetzteRechnung, naechsterKuendigungstermin, type Vertragslaufzeit } from "@haben/core";
 import { formatDate } from "./format.ts";
 
 /* Laufzeit und Kündigung (#4050) in den Formularen von Dauerbeleg und wiederkehrender Rechnung */
@@ -56,4 +56,17 @@ export function laufzeitErgebnis(v: LaufzeitState, heute: string): string | null
   return termin
     ? `Letzter Kündigungstag ${formatDate(termin.kuendigenBis)}, Vertragsende ${formatDate(termin.vertragsende)}.`
     : "Der letzte Kündigungstag ist vorbei. Trag die Verlängerung ein, dann rechnet Haben den nächsten aus.";
+}
+
+/**
+ * Was die letzte Rechnung einer gekündigten Vorlage abrechnet (#4643); null, wenn nach dem Vertragsende keine mehr kommt. Passt ihr
+ * Zeitraum nicht zum Vertragsende, sagt der Hinweis, was zu prüfen ist; zu früh endet er nur, wenn die Vorlage schon ein Ende hat.
+ */
+export function letzteRechnungHinweis({ bis, zeitraum }: LetzteRechnung, vertragsende: string): string | null {
+  if (zeitraum === null) return null;
+  const rechnung = `Die letzte Rechnung am ${formatDate(bis)} gilt für ${formatDate(zeitraum.from)} bis ${formatDate(zeitraum.to)}`;
+  if (zeitraum.to === vertragsende) return `${rechnung}.`;
+  const pruefen =
+    zeitraum.to > vertragsende ? "Prüfe auf dieser Rechnung Zeitraum und Betrag." : "Die Tage danach bis zum Vertragsende rechnet die Vorlage nicht mehr ab.";
+  return `${rechnung}, der Vertrag endet am ${formatDate(vertragsende)}. ${pruefen}`;
 }

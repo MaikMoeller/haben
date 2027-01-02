@@ -1,17 +1,15 @@
-import { addDays, datumDeutsch, kuendigungsfristText, kuendigungstermin, type Vertragslaufzeit } from "@haben/core";
+import { addDays, datumDeutsch, kuendigungsfristText, type KuendbareVorlage, kuendigungstermin } from "@haben/core";
 import { and, eq, isNotNull, ne } from "drizzle-orm";
 import { db, schema } from "../../db/index.ts";
 import type { Frist } from "./fristen.ts";
 
-interface Vertrag extends Vertragslaufzeit {
+type Vertrag = KuendbareVorlage & {
   id: string;
   name: string;
   /** Lieferant oder Kunde */
   partner: string;
-  endDate: string | null;
-  noticeDoneFor: string | null;
   link: string;
-}
+};
 
 /** Vorlagen mit Laufzeit; ein pausierter Dauerbeleg zählt mit, denn sein Vertrag läuft weiter */
 async function vertraegeMitLaufzeit(): Promise<Vertrag[]> {
@@ -30,7 +28,16 @@ async function vertraegeMitLaufzeit(): Promise<Vertrag[]> {
       .from(d)
       .where(and(isNotNull(d.minTermEnd), ne(d.status, "beendet"))),
     db
-      .select({ id: r.id, name: r.name, partner: schema.contacts.name, ...laufzeit(r) })
+      .select({
+        id: r.id,
+        name: r.name,
+        partner: schema.contacts.name,
+        ...laufzeit(r),
+        nextDate: r.nextDate,
+        recurrence: r.recurrence,
+        anchorDay: r.anchorDay,
+        servicePeriod: r.servicePeriod,
+      })
       .from(r)
       .innerJoin(schema.contacts, eq(schema.contacts.id, r.contactId))
       .where(and(isNotNull(r.minTermEnd), eq(r.active, true))),

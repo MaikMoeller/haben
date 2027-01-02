@@ -1,4 +1,4 @@
-import { kuendigungstermin } from "@haben/core";
+import { kuendigungstermin, letzteRechnungNachKuendigung } from "@haben/core";
 import { eq } from "drizzle-orm";
 import { withActor } from "../../db/actor.ts";
 import { schema, type Tx } from "../../db/index.ts";
@@ -12,16 +12,18 @@ async function lockVorlage(tx: Tx, id: string) {
 }
 
 /**
- * Hakt die Kündigung zum angezeigten Vertragsende ab (#4050), auf Wunsch wird es „Letzte Rechnung bis“. Liegt keine Rechnung mehr
- * bis dahin, wird die Vorlage inaktiv, wie nach dem letzten Lauf. Erzeugte Rechnungen ändern sich nicht. `updatedAt` steigt nur
- * mit dem Ende: Danach baut die Seite ihr Formular neu auf, und der Haken allein soll nichts Getipptes verwerfen.
+ * Hakt die Kündigung zum angezeigten Vertragsende ab (#4050), auf Wunsch wird es „Letzte Rechnung bis“. Wer im Nachhinein
+ * abrechnet, bekommt dort den Tag der Rechnung über den letzten Zeitraum (#4643). Liegt keine Rechnung mehr bis dahin, wird die
+ * Vorlage inaktiv, wie nach dem letzten Lauf. Erzeugte Rechnungen ändern sich nicht. `updatedAt` steigt nur mit dem Ende: Danach
+ * baut die Seite ihr Formular neu auf, und der Haken allein soll nichts Getipptes verwerfen.
  */
 export async function recurringKuendigungAbhaken(actor: string, { id, vertragsende, endeEintragen }: KuendigungAbhaken, heute: string): Promise<void> {
   await withActor(actor, async (tx) => {
     const vorlage = await lockVorlage(tx, id);
     if (!vorlage.active) throw new RecurringConflict("Die Vorlage ist nicht aktiv.");
     if (kuendigungstermin(vorlage, heute)?.vertragsende !== vertragsende) throw new RecurringConflict(TERMIN_VERALTET);
-    const ende = endeEintragen ? { endDate: vertragsende, updatedAt: new Date(), ...(vorlage.nextDate > vertragsende ? { active: false } : {}) } : {};
+    const { bis } = letzteRechnungNachKuendigung(vorlage, vertragsende);
+    const ende = endeEintragen ? { endDate: bis, updatedAt: new Date(), ...(vorlage.nextDate > bis ? { active: false } : {}) } : {};
     await tx
       .update(schema.recurringInvoices)
       .set({ noticeDoneFor: vertragsende, ...ende })
