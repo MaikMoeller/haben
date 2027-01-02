@@ -247,13 +247,14 @@ test("Erneut auslesen nach einer Wartezeit (#3627): Einstellung in der Karte, n�
   await gehe(page, "/belege");
   await page.locator("input[type=file][multiple]").setInputFiles([foto(5)]);
   await expect(zeile("beleg-5.jpg")).toContainText("Pr체fen");
-  await expect(leiste()).toContainText(/n채chster Versuch um \d\d:\d\d Uhr f체r 1 Beleg/);
+  // Ab 23:50 Uhr liegt der n채chste Versuch am Folgetag, dann steht auch das Datum da (`umUhrzeit`)
+  await expect(leiste()).toContainText(/n채chster Versuch (am \d\d\.\d\d\.\d{4} )?um \d\d:\d\d Uhr f체r 1 Beleg/);
   await expect(leiste()).not.toContainText("nicht ausgelesen");
   expect(await axeVerstoesse(page), "Belegliste mit ausstehendem Versuch").toEqual([]);
 
   await zeile("beleg-5.jpg").click();
   const hinweis = page.getByRole("status").filter({ hasText: "KI-Dienst gerade nicht bereit" });
-  await expect(hinweis).toContainText(/Haben liest den Beleg um \d\d:\d\d Uhr erneut aus \(Versuch 2 von 3\)\./);
+  await expect(hinweis).toContainText(/Haben liest den Beleg (am \d\d\.\d\d\.\d{4} )?um \d\d:\d\d Uhr erneut aus \(Versuch 2 von 3\)\./);
   await expect(hinweis).toHaveClass("banner banner-info");
   expect(await axeVerstoesse(page), "Beleg mit ausstehendem Versuch").toEqual([]);
   ausgelastet.clear();
