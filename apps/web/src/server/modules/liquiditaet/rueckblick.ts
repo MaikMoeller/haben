@@ -49,6 +49,8 @@ export interface RueckblickBericht {
   /** null: noch keine Aufnahme */
   rueckblick: Rueckblick | null;
   hinweise: string[];
+  /** Namen der Konten der gewählten Aufnahme; leer ohne Aufnahme, für den Kopf des Exports */
+  konten: string[];
 }
 
 interface AufnahmeKonto {
@@ -73,7 +75,7 @@ export async function liquiditaetsRueckblick(
   const t = schema.liquiditySnapshots;
   const liste = await db.select({ id: t.id, datum: t.date }).from(t).orderBy(desc(t.date));
   const wahl = liste.find((a) => a.datum === aufnahme) ?? liste.find((a) => a.datum <= addDays(heute, -VORAUSWAHL_TAGE)) ?? liste.at(-1);
-  if (!wahl) return { aufnahmen: [], rueckblick: null, hinweise: [] };
+  if (!wahl) return { aufnahmen: [], rueckblick: null, hinweise: [], konten: [] };
   const [zeile] = await db.select().from(t).where(eq(t.id, wahl.id));
   // Der stündliche Job kann sie zwischen beiden Abfragen gelöscht haben
   if (!zeile) return liquiditaetsRueckblick(heute, { raster });
@@ -95,7 +97,7 @@ export async function liquiditaetsRueckblick(
   const hinweise = vergleichbar
     ? [...grenzeText(konten, ergebnis, moeglichBis), ...annahmeText(konten, ergebnis), ...(await luecken(konten, ergebnis))]
     : fehltText(konten, fehlend);
-  return { aufnahmen: liste.map((a) => a.datum), rueckblick: ergebnis, hinweise };
+  return { aufnahmen: liste.map((a) => a.datum), rueckblick: ergebnis, hinweise, konten: konten.map((k) => k.name) };
 }
 
 /** Der spätere Tag aus letztem Import und Abruf; ein Abruf, der erst nach einer Lücke zum Import beginnt, zählt nicht */

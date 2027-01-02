@@ -61,7 +61,7 @@ describe.skipIf(!testDatabaseUrl)("Liquiditätsvorschau: Rückblick (Postgres)",
   it("ohne Aufnahme leer, und Ansehen schreibt nichts", async () => {
     await konto("Giro", "geschaeft", 1_000_000);
     const vorher = await sql`select count(*)::int as n from audit_log`;
-    expect(await liquiditaet.liquiditaetsRueckblick("2026-11-20", { raster: "woche" })).toEqual({ aufnahmen: [], rueckblick: null, hinweise: [] });
+    expect(await liquiditaet.liquiditaetsRueckblick("2026-11-20", { raster: "woche" })).toEqual({ aufnahmen: [], rueckblick: null, hinweise: [], konten: [] });
     expect(await sql`select count(*)::int as n from liquidity_snapshots`).toEqual([{ n: 0 }]);
     expect(await sql`select count(*)::int as n from audit_log`).toEqual(vorher);
   });

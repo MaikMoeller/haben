@@ -2,7 +2,8 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import type { PlanpostenStand } from "../server/modules/liquiditaet/index.ts";
-import { ohnePlanpostenText, SzenarioHinweis, szenarioKunde, szenarioTage, weglassbar } from "./LiquiditaetSzenario.tsx";
+import { ohnePlanpostenText, szenarioKundeName } from "@haben/core";
+import { SzenarioHinweis, szenarioTage, weglassbar } from "./LiquiditaetSzenario.tsx";
 
 /* Szenario der Liquiditätsvorschau (#2539): Tage aus dem Feld, Name der Wahl und der Satz über der Kurve */
 
@@ -23,9 +24,9 @@ describe("Szenario der Liquiditätsvorschau", () => {
 
   it("nennt Kunden, alle und einen Kunden aus einem Link, der hier keine Eingänge hat", () => {
     const kunden = [{ id: "a", name: "Nordwerk" }];
-    expect(szenarioKunde(kunden, "a")).toBe("Nordwerk");
-    expect(szenarioKunde(kunden, "alle")).toBe("Alle Kunden");
-    expect(szenarioKunde(kunden, "b")).toBe("Kunde ohne Eingänge");
+    expect(szenarioKundeName(kunden, "a")).toBe("Nordwerk");
+    expect(szenarioKundeName(kunden, "alle")).toBe("Alle Kunden");
+    expect(szenarioKundeName(kunden, "b")).toBe("Kunde ohne Eingänge");
   });
 
   const satz = (tage: number, anzahl: number, betrag: number) =>

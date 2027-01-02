@@ -1,8 +1,10 @@
+import { aufnahmeNichtGefundenText } from "@haben/core";
 import { Link, createFileRoute, useNavigate } from "@tanstack/react-router";
 import { z } from "zod/mini";
 import { Field } from "../../components/Field.tsx";
 import { LiquiditaetRueckblick, RueckblickLeer } from "../../components/LiquiditaetRueckblick.tsx";
 import { formatDate } from "../../lib/format.ts";
+import { rueckblickExportAdresse } from "../../lib/liquiditaet-export.ts";
 import { tabTitel } from "../../lib/tab-titel.ts";
 import { getLiquiditaetsRueckblick } from "../../server/functions/liquiditaet.ts";
 import styles from "../../styles/auswertungen.css?url";
@@ -36,9 +38,8 @@ function RueckblickPage() {
   const navigate = useNavigate({ from: Route.fullPath });
   const raster = suche.raster ?? "woche";
   const neu = (s: Partial<Suche>) => navigate({ search: { ...suche, ...s }, resetScroll: false });
-  const geloescht = suche.aufnahme && rueckblick && suche.aufnahme !== rueckblick.datum ? suche.aufnahme : null;
   const alleHinweise = [
-    ...(geloescht && rueckblick ? [`Eine Aufnahme vom ${formatDate(geloescht)} gibt es nicht; hier steht die vom ${formatDate(rueckblick.datum)}.`] : []),
+    ...(suche.aufnahme && rueckblick && suche.aufnahme !== rueckblick.datum ? [aufnahmeNichtGefundenText(suche.aufnahme, rueckblick.datum)] : []),
     ...hinweise,
   ];
 
@@ -72,6 +73,13 @@ function RueckblickPage() {
                 </select>
               )}
             </Field>
+            {/* Export (#2539): die gewählte Aufnahme und das Raster als CSV oder PDF (A4 quer), ohne Dialog */}
+            <a className="btn" href={rueckblickExportAdresse("csv", { aufnahme: rueckblick.datum, raster })} download>
+              CSV
+            </a>
+            <a className="btn" href={rueckblickExportAdresse("pdf", { aufnahme: rueckblick.datum, raster })} download>
+              PDF
+            </a>
           </div>
         )}
       </div>

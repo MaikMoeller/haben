@@ -1,11 +1,23 @@
-import { addDays, formatEuro, RUECKBLICK_GRUPPEN, type Raster, type Rueckblick, type RueckblickZeitraum } from "@haben/core";
+import {
+  RUECKBLICK_LEER,
+  addDays,
+  formatEuro,
+  mitVorzeichen,
+  rueckblickGruendeFussnote,
+  rueckblickGruendeText,
+  rueckblickGruendeZeilen,
+  rueckblickKennzahlen,
+  liquiditaetZeitraumText,
+  type Raster,
+  type Rueckblick,
+  type RueckblickZeitraum,
+} from "@haben/core";
 import { Link } from "@tanstack/react-router";
 import { useState, type ReactNode } from "react";
 import { formatDate } from "../lib/format.ts";
 import { siehtSeite } from "../lib/rollen.ts";
 import { BalanceChart } from "./BalanceChart.tsx";
 import { KennzahlKarte } from "./KennzahlKarte.tsx";
-import { zeitraumText } from "./LiquiditaetVerlauf.tsx";
 import { ScrollTable } from "./ScrollTable.tsx";
 
 /*
@@ -14,25 +26,17 @@ import { ScrollTable } from "./ScrollTable.tsx";
  * Richtung steht im Vorzeichen und in Worten. Am Handy stehen die Beträge unter ihrem Namen (data-label, liquiditaet.css).
  */
 
-/** Abweichung mit Vorzeichen, auch dem Plus */
-const mitVorzeichen = (cent: number) => (cent > 0 ? `+${formatEuro(cent)}` : formatEuro(cent));
-
-const abweichungText = (cent: number) => (cent === 0 ? "wie vorhergesagt" : `${cent < 0 ? "niedriger" : "höher"} als vorhergesagt`);
-
 export function LiquiditaetRueckblick({ rueckblick, raster, rolle }: { rueckblick: Rueckblick; raster: Raster; rolle: string }) {
   const letzter = rueckblick.tage.at(-1);
+  const kennzahlen = rueckblickKennzahlen(rueckblick);
   return (
     <>
-      {letzter && (
+      {letzter && kennzahlen && (
         <>
           <div className="grid-3 liq-kennzahlen">
-            <KennzahlKarte label="Vorhergesagt" cent={letzter.erwartet} detail={`für den ${formatDate(letzter.datum)}`} />
-            <KennzahlKarte label="Tatsächlich" cent={letzter.tatsaechlich} detail={`am ${formatDate(letzter.datum)}`} />
-            <KennzahlKarte
-              label="Abweichung"
-              cent={letzter.tatsaechlich - letzter.erwartet}
-              detail={`Kontostand ${abweichungText(letzter.tatsaechlich - letzter.erwartet)}`}
-            />
+            {kennzahlen.map((k) => (
+              <KennzahlKarte key={k.label} label={k.label} cent={k.wert} detail={k.detail} />
+            ))}
           </div>
           <RueckblickKurve rueckblick={rueckblick} bis={letzter.datum} />
         </>
@@ -134,7 +138,7 @@ function ZeitraumZeile({ z, raster }: { z: RueckblickZeitraum; raster: Raster })
   return (
     <tr>
       <th scope="row">
-        {zeitraumText(z, raster)}
+        {liquiditaetZeitraumText(z, raster)}
         {z.stichtag !== z.bis && <div className="small muted">Stand {formatDate(z.stichtag).slice(0, 6)}</div>}
       </th>
       <Betraege erwartet={z.erwartet} tatsaechlich={z.tatsaechlich} />
@@ -143,7 +147,7 @@ function ZeitraumZeile({ z, raster }: { z: RueckblickZeitraum; raster: Raster })
 }
 
 function Gruende({
-  gruende: { bis, start, zeilen, abweichung },
+  gruende,
   start: stand,
   letzterTag,
   rolle,
@@ -154,21 +158,14 @@ function Gruende({
   letzterTag: string;
   rolle: string;
 }) {
-  const groesste = zeilen.find((z) => z.abweichung !== 0);
+  const { bis, zeilen, abweichung } = gruende;
   const offen = zeilen.some((z) => z.gruppe === "offen");
   return (
     <section className="card" aria-labelledby="liq-gruende-titel">
       <h2 id="liq-gruende-titel">Woher die Abweichung bis {formatDate(bis)} kommt</h2>
-      <p>
-        {groesste
-          ? `Größte Abweichung: ${RUECKBLICK_GRUPPEN[groesste.gruppe]}. Der Kontostand liegt dadurch ${formatEuro(Math.abs(groesste.abweichung))} ${abweichungText(groesste.abweichung)}.`
-          : start === 0
-            ? "Es kam alles wie vorhergesagt."
-            : "Nur der Startstand wich ab."}
-      </p>
+      <p>{rueckblickGruendeText(gruende)}</p>
       <p className="small muted">
-        Gezählt sind nur ganze Wochen{letzterTag > bis && `, die Kennzahlen oben reichen bis ${formatDate(letzterTag)}`}. Zu ihrer Gruppe zählt eine Zahlung,
-        sobald sie im Bankabgleich zugeordnet ist.
+        {rueckblickGruendeFussnote(letzterTag, bis)}
         {offen && siehtSeite(rolle, "/bank") && (
           <>
             {" "}
@@ -191,18 +188,12 @@ function Gruende({
           </tr>
         }
       >
-        {start !== 0 && (
-          <tr>
+        {rueckblickGruendeZeilen(gruende, stand).map((z) => (
+          <tr key={z.label}>
             <th scope="row">
-              Startstand
-              <div className="small muted">Stand vor der Aufnahme nachträglich geändert</div>
+              {z.label}
+              {z.hint && <div className="small muted">{z.hint}</div>}
             </th>
-            <Betraege erwartet={stand.erwartet} tatsaechlich={stand.tatsaechlich} />
-          </tr>
-        )}
-        {zeilen.map((z) => (
-          <tr key={z.gruppe}>
-            <th scope="row">{RUECKBLICK_GRUPPEN[z.gruppe]}</th>
             <Betraege erwartet={z.erwartet} tatsaechlich={z.tatsaechlich} />
           </tr>
         ))}
@@ -215,14 +206,9 @@ function Gruende({
 export function RueckblickLeer() {
   return (
     <section className="card">
-      <h2>Noch nichts zu vergleichen</h2>
-      <p>
-        Haben hält einmal je Woche fest, was die Vorschau für die nächsten 13 Wochen erwartet. Ab der ersten Aufnahme steht hier, wie weit der tatsächliche
-        Kontostand davon abwich.
-      </p>
-      <p className="small muted">
-        Die Aufnahme entsteht von selbst, sobald Haben einen Kontostand kennt. Ohne den Zeitplaner des Servers gibt es keine und damit keinen Rückblick.
-      </p>
+      <h2>{RUECKBLICK_LEER.titel}</h2>
+      <p>{RUECKBLICK_LEER.absaetze[0]}</p>
+      <p className="small muted">{RUECKBLICK_LEER.absaetze[1]}</p>
     </section>
   );
 }

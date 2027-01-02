@@ -181,6 +181,8 @@ import { Route as ApiArchivVoranmeldungsdateiIdRouteImport } from './routes/api/
 import { Route as ApiAuswertungenBwaFormatRouteImport } from './routes/api/auswertungen/bwa.$format'
 import { Route as ApiAuswertungenKostenstellenFormatRouteImport } from './routes/api/auswertungen/kostenstellen.$format'
 import { Route as ApiAuswertungenKundenFormatRouteImport } from './routes/api/auswertungen/kunden.$format'
+import { Route as ApiAuswertungenLiquiditaetRueckblickFormatRouteImport } from './routes/api/auswertungen/liquiditaet-rueckblick.$format'
+import { Route as ApiAuswertungenLiquiditaetFormatRouteImport } from './routes/api/auswertungen/liquiditaet.$format'
 import { Route as ApiBeleganhangIdNrRouteImport } from './routes/api/beleganhang/$id.$nr'
 import { Route as ApiBelegseiteIdNrRouteImport } from './routes/api/belegseite/$id.$nr'
 import { Route as ApiDokumentArtIdRouteImport } from './routes/api/dokument/$art.$id'
@@ -1090,6 +1092,18 @@ const ApiAuswertungenKundenFormatRoute =
     path: '/api/auswertungen/kunden/$format',
     getParentRoute: () => rootRouteImport,
   } as any)
+const ApiAuswertungenLiquiditaetRueckblickFormatRoute =
+  ApiAuswertungenLiquiditaetRueckblickFormatRouteImport.update({
+    id: '/api/auswertungen/liquiditaet-rueckblick/$format',
+    path: '/api/auswertungen/liquiditaet-rueckblick/$format',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const ApiAuswertungenLiquiditaetFormatRoute =
+  ApiAuswertungenLiquiditaetFormatRouteImport.update({
+    id: '/api/auswertungen/liquiditaet/$format',
+    path: '/api/auswertungen/liquiditaet/$format',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const ApiBeleganhangIdNrRoute = ApiBeleganhangIdNrRouteImport.update({
   id: '/api/beleganhang/$id/$nr',
   path: '/api/beleganhang/$id/$nr',
@@ -1342,6 +1356,8 @@ export interface FileRoutesByFullPath {
   '/api/auswertungen/bwa/$format': typeof ApiAuswertungenBwaFormatRoute
   '/api/auswertungen/kostenstellen/$format': typeof ApiAuswertungenKostenstellenFormatRoute
   '/api/auswertungen/kunden/$format': typeof ApiAuswertungenKundenFormatRoute
+  '/api/auswertungen/liquiditaet-rueckblick/$format': typeof ApiAuswertungenLiquiditaetRueckblickFormatRoute
+  '/api/auswertungen/liquiditaet/$format': typeof ApiAuswertungenLiquiditaetFormatRoute
   '/api/beleganhang/$id/$nr': typeof ApiBeleganhangIdNrRoute
   '/api/belegseite/$id/$nr': typeof ApiBelegseiteIdNrRoute
   '/api/dokument/$art/$id': typeof ApiDokumentArtIdRoute
@@ -1530,6 +1546,8 @@ export interface FileRoutesByTo {
   '/api/auswertungen/bwa/$format': typeof ApiAuswertungenBwaFormatRoute
   '/api/auswertungen/kostenstellen/$format': typeof ApiAuswertungenKostenstellenFormatRoute
   '/api/auswertungen/kunden/$format': typeof ApiAuswertungenKundenFormatRoute
+  '/api/auswertungen/liquiditaet-rueckblick/$format': typeof ApiAuswertungenLiquiditaetRueckblickFormatRoute
+  '/api/auswertungen/liquiditaet/$format': typeof ApiAuswertungenLiquiditaetFormatRoute
   '/api/beleganhang/$id/$nr': typeof ApiBeleganhangIdNrRoute
   '/api/belegseite/$id/$nr': typeof ApiBelegseiteIdNrRoute
   '/api/dokument/$art/$id': typeof ApiDokumentArtIdRoute
@@ -1720,6 +1738,8 @@ export interface FileRoutesById {
   '/api/auswertungen/bwa/$format': typeof ApiAuswertungenBwaFormatRoute
   '/api/auswertungen/kostenstellen/$format': typeof ApiAuswertungenKostenstellenFormatRoute
   '/api/auswertungen/kunden/$format': typeof ApiAuswertungenKundenFormatRoute
+  '/api/auswertungen/liquiditaet-rueckblick/$format': typeof ApiAuswertungenLiquiditaetRueckblickFormatRoute
+  '/api/auswertungen/liquiditaet/$format': typeof ApiAuswertungenLiquiditaetFormatRoute
   '/api/beleganhang/$id/$nr': typeof ApiBeleganhangIdNrRoute
   '/api/belegseite/$id/$nr': typeof ApiBelegseiteIdNrRoute
   '/api/dokument/$art/$id': typeof ApiDokumentArtIdRoute
@@ -1910,6 +1930,8 @@ export interface FileRouteTypes {
     | '/api/auswertungen/bwa/$format'
     | '/api/auswertungen/kostenstellen/$format'
     | '/api/auswertungen/kunden/$format'
+    | '/api/auswertungen/liquiditaet-rueckblick/$format'
+    | '/api/auswertungen/liquiditaet/$format'
     | '/api/beleganhang/$id/$nr'
     | '/api/belegseite/$id/$nr'
     | '/api/dokument/$art/$id'
@@ -2098,6 +2120,8 @@ export interface FileRouteTypes {
     | '/api/auswertungen/bwa/$format'
     | '/api/auswertungen/kostenstellen/$format'
     | '/api/auswertungen/kunden/$format'
+    | '/api/auswertungen/liquiditaet-rueckblick/$format'
+    | '/api/auswertungen/liquiditaet/$format'
     | '/api/beleganhang/$id/$nr'
     | '/api/belegseite/$id/$nr'
     | '/api/dokument/$art/$id'
@@ -2287,6 +2311,8 @@ export interface FileRouteTypes {
     | '/api/auswertungen/bwa/$format'
     | '/api/auswertungen/kostenstellen/$format'
     | '/api/auswertungen/kunden/$format'
+    | '/api/auswertungen/liquiditaet-rueckblick/$format'
+    | '/api/auswertungen/liquiditaet/$format'
     | '/api/beleganhang/$id/$nr'
     | '/api/belegseite/$id/$nr'
     | '/api/dokument/$art/$id'
@@ -2388,6 +2414,8 @@ export interface RootRouteChildren {
   ApiAuswertungenBwaFormatRoute: typeof ApiAuswertungenBwaFormatRoute
   ApiAuswertungenKostenstellenFormatRoute: typeof ApiAuswertungenKostenstellenFormatRoute
   ApiAuswertungenKundenFormatRoute: typeof ApiAuswertungenKundenFormatRoute
+  ApiAuswertungenLiquiditaetRueckblickFormatRoute: typeof ApiAuswertungenLiquiditaetRueckblickFormatRoute
+  ApiAuswertungenLiquiditaetFormatRoute: typeof ApiAuswertungenLiquiditaetFormatRoute
   ApiBeleganhangIdNrRoute: typeof ApiBeleganhangIdNrRoute
   ApiBelegseiteIdNrRoute: typeof ApiBelegseiteIdNrRoute
   ApiDokumentArtIdRoute: typeof ApiDokumentArtIdRoute
@@ -3611,6 +3639,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiAuswertungenKundenFormatRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/auswertungen/liquiditaet-rueckblick/$format': {
+      id: '/api/auswertungen/liquiditaet-rueckblick/$format'
+      path: '/api/auswertungen/liquiditaet-rueckblick/$format'
+      fullPath: '/api/auswertungen/liquiditaet-rueckblick/$format'
+      preLoaderRoute: typeof ApiAuswertungenLiquiditaetRueckblickFormatRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/auswertungen/liquiditaet/$format': {
+      id: '/api/auswertungen/liquiditaet/$format'
+      path: '/api/auswertungen/liquiditaet/$format'
+      fullPath: '/api/auswertungen/liquiditaet/$format'
+      preLoaderRoute: typeof ApiAuswertungenLiquiditaetFormatRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/beleganhang/$id/$nr': {
       id: '/api/beleganhang/$id/$nr'
       path: '/api/beleganhang/$id/$nr'
@@ -4010,6 +4052,9 @@ const rootRouteChildren: RootRouteChildren = {
   ApiAuswertungenKostenstellenFormatRoute:
     ApiAuswertungenKostenstellenFormatRoute,
   ApiAuswertungenKundenFormatRoute: ApiAuswertungenKundenFormatRoute,
+  ApiAuswertungenLiquiditaetRueckblickFormatRoute:
+    ApiAuswertungenLiquiditaetRueckblickFormatRoute,
+  ApiAuswertungenLiquiditaetFormatRoute: ApiAuswertungenLiquiditaetFormatRoute,
   ApiBeleganhangIdNrRoute: ApiBeleganhangIdNrRoute,
   ApiBelegseiteIdNrRoute: ApiBelegseiteIdNrRoute,
   ApiDokumentArtIdRoute: ApiDokumentArtIdRoute,
