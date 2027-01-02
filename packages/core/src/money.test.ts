@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { amountError, formatCurrency, formatDeduction, formatEuro, formatEuroKurz, formatHundredths, parseEuro, prozentText, taxOf } from "./money.ts";
+import { amountError, formatCurrency, formatDeduction, formatEuro, formatEuroKurz, formatHundredths, parseEuro, prozentText, taxOf, toCsv } from "./money.ts";
 
 it("kürzt in Hinweisen nur volle Eurobeträge, ein Cent über der Grenze bleibt sichtbar", () => {
   expect(formatEuroKurz(900_000)).toBe("9.000\u00a0€");
@@ -142,5 +142,26 @@ describe("formatCurrency", () => {
     expect(formatCurrency(123456, "EUR")).toBe(formatEuro(123456));
     expect(formatCurrency(123456, "CHF")).toBe("1.234,56\u00a0CHF");
     expect(formatCurrency(-50, "USD")).toBe("-0,50\u00a0USD");
+  });
+});
+
+describe("toCsv: Formelschutz in Textfeldern", () => {
+  it("entschärft einen Zelltext mit führendem Zeilenumbruch wie die übrigen Präfixe", () => {
+    // Wie bei den bereits geschützten Zeichen Tab und CR steht das Hochkomma am Anfang des Zelltextes, also vor
+    // dem Zeilenumbruch; das Feld wird nach RFC 4180 gequotet, weil es einen Zeilenumbruch enthält.
+    expect(toCsv([["\n=2+3"]])).toBe('\ufeff"\'\n=2+3"\r\n');
+    expect(toCsv([["\n\n=2+3"]])).toBe('\ufeff"\'\n\n=2+3"\r\n');
+  });
+
+  it("lässt bestehende Präfixe, Zahlen, Quoting, BOM und CRLF unverändert", () => {
+    expect(toCsv([["=2+3"]])).toBe("\ufeff'=2+3\r\n");
+    expect(toCsv([["+cmd"]])).toBe("\ufeff'+cmd\r\n");
+    expect(toCsv([["-2+3"]])).toBe("\ufeff'-2+3\r\n");
+    expect(toCsv([["@SUM(A1)"]])).toBe("\ufeff'@SUM(A1)\r\n");
+    expect(toCsv([["\t=2+3"]])).toBe("\ufeff'\t=2+3\r\n");
+    expect(toCsv([["\r=2+3"]])).toBe('\ufeff"\'\r=2+3"\r\n');
+    expect(toCsv([["\r\n=2+3"]])).toBe('\ufeff"\'\r\n=2+3"\r\n');
+    expect(toCsv([[-500, 12345, "Hallo"]])).toBe("\ufeff-5,00;123,45;Hallo\r\n");
+    expect(toCsv([["Rechnung; RE-1"]])).toBe('\ufeff"Rechnung; RE-1"\r\n');
   });
 });

@@ -207,8 +207,8 @@ async function includedTaxes(entries: readonly CashBookEntry[]): Promise<(e: Cas
   };
 }
 
-/** Gequotetes Textfeld; beginnt es mit = + - @, wird ein ' vorangestellt, damit Excel es nicht als Formel ausführt */
-const csvText = (value: string) => `"${(/^[=+\-@\t\r]/.test(value) ? `'${value}` : value).replace(/"/g, '""')}"`;
+/** Gequotetes Textfeld; beginnt es mit = + - @, Tabulator oder Zeilenumbruch, wird ein ' vorangestellt, damit Excel es nicht als Formel ausführt */
+const csvText = (value: string) => `"${(/^[=+\-@\t\r\n]/.test(value) ? `'${value}` : value).replace(/"/g, '""')}"`;
 const csvAmount = (cents: Cents) => (cents / 100).toFixed(2).replace(".", ",");
 
 const CSV_COLUMNS = [
