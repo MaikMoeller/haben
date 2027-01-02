@@ -4,7 +4,7 @@ import { vatTerritory, type VatTerritory } from "./vat-territories.ts";
 
 /**
  * Was ein Privatkunde im EU-Ausland bekommt (#3656): elektronische Leistung oder Fernverkauf (§ 3a Abs. 5, § 3c Abs. 1 UStG,
- * mit Schwelle), virtuelle Teilnahme an einer Veranstaltung (§ 3a Abs. 3 Nr. 3 Satz 2 UStG, ohne Schwelle), sonst übrig
+ * mit Schwelle nach § 3f), virtuelle Teilnahme an einer Veranstaltung (§ 3a Abs. 3 Nr. 3 Satz 2 UStG, ohne Schwelle), sonst übrig
  */
 export const EU_SUPPLY_KINDS = ["electronic_or_distance", "virtual_event", "other_supply"] as const;
 

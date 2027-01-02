@@ -1,6 +1,38 @@
 {
   "normen": [
     {
+      "id": "ustg-3a",
+      "norm": "§ 3a UStG",
+      "url": "https://www.gesetze-im-internet.de/ustg_1980/__3a.html",
+      "zweck": "Ort der sonstigen Leistung: Steuerbehandlung nach Kunde und Land; elektronische Leistungen (Abs. 5) und virtuelle Teilnahme (Abs. 3 Nr. 3) bei Privatkunden im EU-Ausland",
+      "stellen": [
+        "packages/core/src/treatment.ts",
+        "packages/core/src/outgoing-tax-policy.ts",
+        "packages/core/src/outgoing-tax.ts",
+        "packages/core/src/eu-schwelle.ts",
+        "apps/web/src/server/modules/rechnungen/advance-procedure.ts",
+        "docs/rechnungen-eu-privatkunden.md",
+        "docs/rechnungen-steuerbehandlungen.md"
+      ],
+      "sha256": "35d5b56c9d3803c5c417f444023537503bf6954b6e83ad684ddfa0f0a5e7494d"
+    },
+    {
+      "id": "ustg-3c",
+      "norm": "§ 3c UStG",
+      "url": "https://www.gesetze-im-internet.de/ustg_1980/__3c.html",
+      "zweck": "Ort der Lieferung beim Fernverkauf an Privatkunden im EU-Ausland",
+      "stellen": ["packages/core/src/eu-schwelle.ts", "packages/core/src/outgoing-tax.ts", "docs/rechnungen-eu-privatkunden.md"],
+      "sha256": "89a059bf130674a2374248ce0840bb02ee3c09577cc27b61f5648ef6afb66658"
+    },
+    {
+      "id": "ustg-3f",
+      "norm": "§ 3f UStG",
+      "url": "https://www.gesetze-im-internet.de/ustg_1980/__3f_1.html",
+      "zweck": "Schwelle von 10.000 € für elektronische Leistungen und Fernverkäufe an Privatkunden im EU-Ausland, Verzicht darauf",
+      "stellen": ["packages/core/src/eu-schwelle.ts", "packages/core/src/outgoing-tax.ts", "docs/rechnungen-eu-privatkunden.md"],
+      "sha256": "bcd446a239fdbb2fb529171fadfcf83ccc7d83316a2012f7830ce28d1cfdfcce"
+    },
+    {
       "id": "ustg-13b",
       "norm": "§ 13b UStG",
       "url": "https://www.gesetze-im-internet.de/ustg_1980/__13b.html",

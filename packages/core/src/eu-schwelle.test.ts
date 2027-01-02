@@ -86,7 +86,7 @@ describe("euSchwelle", () => {
     expect(euSchwelle([rechnung("2026-02-01", 500_000, { einordnung: "zaehlt_nicht" })], 2026)).toMatchObject({ stufe: "keine", laender: [] });
   });
 
-  // § 3a Abs. 5 Satz 3 UStG: „nicht überschreitet“
+  // § 3f Satz 1 Nr. 3 UStG: „nicht überschreitet“
   it("genau 10.000,00 € überschreiten die Schwelle nicht, ein Cent mehr schon", () => {
     const erste = rechnung("2026-03-01", 600_000);
     const genau = euSchwelle([erste, rechnung("2026-06-01", 400_000, { land: "FR" })], 2026);
@@ -140,7 +140,7 @@ describe("euSchwelle", () => {
     expect(stand.stufe).toBe("darunter");
   });
 
-  // § 3a Abs. 3 Nr. 3 Satz 2 UStG kennt keine Schwelle, § 3a Abs. 5 Satz 3 nennt diese Leistungen nicht
+  // § 3a Abs. 3 Nr. 3 Satz 2 UStG kennt keine Schwelle, § 3f Satz 1 Nr. 2 nennt diese Leistungen nicht
   it("Streaming zählt nicht zur Schwelle und löst trotzdem ab dem ersten Euro ausländische Steuer aus", () => {
     const stand = euSchwelle([rechnung("2026-05-01", 1, { einordnung: "ohne_schwelle" })], 2026);
     expect(stand).toMatchObject({ stufe: "keine", laufend: { schwelle: 0, ohne_schwelle: 1, ungeklaert: 0 } });
