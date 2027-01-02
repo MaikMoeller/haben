@@ -147,7 +147,15 @@ describe.skipIf(!testDatabaseUrl)("Lexware Office: XML früherer Belege nachlade
   it("zählt einen Beleg mit zwei nachgeladenen XML einmal", async () => {
     await frueher(["a", "b"]);
     answer = (file, accept) => (accept === "application/xml" ? xml(file) : pdf(file));
-    expect((await lauf()).progress).toMatchObject({ nachgeladen: 1, files: 2 });
+    // Der Beleg zählt nur als nachgeladen, nicht zusätzlich als schon vorhanden: „übernommen“ bleibt bei „gefunden“ (#4639)
+    expect((await lauf()).progress).toMatchObject({ listed: 1, imported: 0, skipped: 0, nachgeladen: 1, files: 2 });
+  });
+
+  it("zählt einen Beleg nicht doppelt, wenn ein Anhang nur als XML kommt und ein anderer sein XML bekommt", async () => {
+    await frueher(["a", "b"], (file) => (file === "b" ? json({}, 500) : pdf(file)));
+    // b liefert jetzt sein XML, die PDF-Ansicht dazu scheitert; a hat zusätzlich ein XML
+    answer = (file, accept) => (file === "b" && accept === "application/pdf" ? json({}, 500) : xml(file));
+    expect((await lauf()).progress).toMatchObject({ listed: 1, imported: 0, skipped: 0, nachgeladen: 1 });
   });
 
   it("kennzeichnet nur das XML als nachgeladen, nicht das PDF aus dem ersten Lauf", async () => {

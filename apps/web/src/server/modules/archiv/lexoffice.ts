@@ -24,7 +24,7 @@ import { type BekannterBeleg, bekannteBelege, zieheNach } from "./lexoffice-nach
 import { offeneDateien, type VermerkteDatei } from "./lexoffice-offene-dateien.ts";
 import { abzufragendeDateien, belegeOhneDatei } from "./lexoffice-spaetere-dateien.ts";
 import { importLexofficeRecurring } from "./lexoffice-vorlagen.ts";
-import { ladeFruehereXml, vermerkeFehlendeXrechnungen } from "./lexoffice-xrechnung.ts";
+import { type Gezaehlt, ladeFruehereXml, vermerkeFehlendeXrechnungen } from "./lexoffice-xrechnung.ts";
 import { LexofficeError, progressMessage, storableText } from "./umzug-gemeinsam.ts";
 import { finish, latestImportFor, importControllersFor, refreshImportRuns, progressSaver, type Save } from "./umzug-lauf.ts";
 
@@ -202,11 +202,16 @@ async function runImport(actor: string, importId: string, client: LexofficeSourc
   progress.phase = "belege";
   await save(true);
   const lauf = { actor, importId, client, categories, progress, listeVom };
+  // Wie jeder schon bekannte Beleg gezählt ist: Bringt ladeFruehereXml ihm noch eine Datei, zählt er einmal als nachgeladen
+  const gezaehlt: Gezaehlt = new Map();
   for (const item of listed) {
     signal.throwIfAborted();
     const vorhanden = bekannt.get(item.id);
     try {
-      if (vorhanden) await aktualisiere(lauf, item, vorhanden, nachzuladen.get(item.id) ?? [], ohneDatei.get(item.id));
+      if (vorhanden) {
+        const geladen = await aktualisiere(lauf, item, vorhanden, nachzuladen.get(item.id) ?? [], ohneDatei.get(item.id));
+        gezaehlt.set(item.id, geladen ? "nachgeladen" : "vorhanden");
+      }
       // false: ein gleichzeitiger Lauf hat den Beleg schon übernommen
       else if (await importVoucher(actor, importId, client, listedVoucher(item), categories, progress)) progress.imported += 1;
       else progress.skipped += 1;
@@ -219,7 +224,7 @@ async function runImport(actor: string, importId: string, client: LexofficeSourc
     }
     await save();
   }
-  await ladeFruehereXml(actor, importId, client, progress, signal);
+  await ladeFruehereXml(actor, importId, client, progress, signal, gezaehlt);
   await vermerkeFehlendeXrechnungen(actor, importId, progress);
   await save(true);
 
@@ -248,4 +253,5 @@ async function aktualisiere(
   const nachgeladen = offen.length > 0 && (await nachladenDateien(actor, importId, client, beleg, offen, progress));
   if (nachgeladen) progress.nachgeladen = (progress.nachgeladen ?? 0) + 1;
   if (!nachgeladen) progress.skipped += 1;
+  return nachgeladen;
 }

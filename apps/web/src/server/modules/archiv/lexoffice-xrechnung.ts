@@ -110,12 +110,6 @@ export async function uebernimmXml(tx: Tx, altId: string, neuId: string, mitAnha
   return (await tx.insert(f).values(neu).onConflictDoNothing().returning({ id: f.id })).length;
 }
 
-async function schonNachgeladen(tx: Tx, voucherId: string, importId: string): Promise<boolean> {
-  const s = schema.legacyFileStates;
-  const stand = and(eq(s.voucherId, voucherId), eq(s.importId, importId), eq(s.state, "nachgeladen"));
-  return (await tx.select({ id: s.id }).from(s).where(stand).limit(1)).length > 0;
-}
-
 /**
  * Der jüngste Stand gilt für den ganzen Beleg: Fehlt neben der nachgeladenen noch eine Datei, wird sie mit späterem Zeitpunkt erneut
  * vermerkt. Sonst stünde der Beleg als vollständig da und ließe sich übernehmen (#1624).
@@ -134,11 +128,22 @@ async function haltOffen(tx: Tx, voucherId: string, offen: VermerkteDatei[], by:
     });
 }
 
+/** Kennung in Lexware Office eines schon bekannten Belegs und wie der Lauf ihn gezählt hat */
+export type Gezaehlt = Map<string, "vorhanden" | "nachgeladen">;
+
 /**
  * Frühere Abrufe haben von empfangenen XRechnungen nur die PDF-Ansicht geholt. Fragt zu jeder dieser PDF-Dateien einmal nach
  * dem XML; die Quelle nennt eins nur, wenn es das Original ist. Kam überall eine Antwort, fragen weitere Läufe nicht mehr.
+ * `gezaehlt` nennt, wie dieser Lauf die schon bekannten Belege gezählt hat, damit keiner doppelt zählt.
  */
-export async function ladeFruehereXml(actor: string, importId: string, client: LexofficeSource, progress: LexofficeImportProgress, signal: AbortSignal) {
+export async function ladeFruehereXml(
+  actor: string,
+  importId: string,
+  client: LexofficeSource,
+  progress: LexofficeImportProgress,
+  signal: AbortSignal,
+  gezaehlt: Gezaehlt,
+) {
   if (!client.fileXml) return;
   const { lexofficeImports: lauf, lexofficeVouchers: v, lexofficeVoucherFiles: f } = schema;
   const gefragt = sql`${lauf.progress}->>'xmlGefragt' = 'true'`;
@@ -173,7 +178,12 @@ export async function ladeFruehereXml(actor: string, importId: string, client: L
         progress.files += await attachVoucherFiles(tx, voucherId, [
           { role: "anhang", sourceFileId: fileId, filename, mimeType: storableText(xml.mimeType), bytes: xml.bytes },
         ]);
-        if (!(await schonNachgeladen(tx, voucherId, importId))) progress.nachgeladen = (progress.nachgeladen ?? 0) + 1;
+        const bisher = gezaehlt.get(lexofficeId);
+        if (bisher !== "nachgeladen") {
+          progress.nachgeladen = (progress.nachgeladen ?? 0) + 1;
+          if (bisher === "vorhanden") progress.skipped -= 1;
+          gezaehlt.set(lexofficeId, "nachgeladen");
+        }
         const offen = ((await offeneDateien(tx)).get(lexofficeId) ?? []).filter(await nochOffen(tx, voucherId));
         const message = "XML der E-Rechnung bei einem späteren Import nachgeladen.";
         await recordFileState(tx, voucherId, { state: "nachgeladen", role: "anhang", sourceFileId: fileId, message }, { actor, importId });

@@ -238,7 +238,7 @@ function ImportProgress({
         <div>
           <span className="small muted">übernommen</span>
           <strong>
-            {progress.imported + progress.skipped}
+            {progress.imported + progress.skipped + (progress.nachgeladen ?? 0)}
             {progress.listed ? ` / ${progress.listed}` : ""}
           </strong>
         </div>
