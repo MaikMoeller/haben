@@ -114,6 +114,7 @@ describe.skipIf(!testDatabaseUrl)("Konto mit aufgehobenen Buchungen ausschließe
   /** Je Art zwei wirksame Buchungen; `aufheben` hebt die erste bzw. zweite wieder auf */
   const ARTEN = {
     Zuordnung: {
+      datum: /09\.10\.2026/,
       meldung: /noch zugeordnet|schon zugeordnet/,
       anlegen: async () => {
         const accountId = await konto(FREMDES, [
@@ -125,6 +126,7 @@ describe.skipIf(!testDatabaseUrl)("Konto mit aufgehobenen Buchungen ausschließe
       },
     },
     Verrechnung: {
+      datum: /1[67]\.10\.2026/,
       meldung: /verrechnet/,
       anlegen: async () => {
         const accountId = await konto(FREMDES, [
@@ -145,6 +147,7 @@ describe.skipIf(!testDatabaseUrl)("Konto mit aufgehobenen Buchungen ausschließe
       },
     },
     "Zahlung mit Ausbuchung": {
+      datum: /03\.10\.2026/,
       meldung: /noch zugeordnet|schon zugeordnet/,
       anlegen: async () => {
         const rechnungen = [await rechnung(), await rechnung()];
@@ -163,12 +166,14 @@ describe.skipIf(!testDatabaseUrl)("Konto mit aufgehobenen Buchungen ausschließe
     },
   };
 
-  for (const [art, { meldung, anlegen }] of Object.entries(ARTEN)) {
+  for (const [art, { datum, meldung, anlegen }] of Object.entries(ARTEN)) {
     it(`${art}: gesperrt, solange eine wirksam ist; sind alle aufgehoben, geht der Ausschluss, auch an der Datenbank`, async () => {
       const { accountId, aufheben } = await anlegen();
       await aufheben(0);
       await expect(bank.excludeAccount(actor, accountId)).rejects.toThrow(meldung);
-      expect(await bank.excludeBlocker(accountId)).toContain("Hebe zuerst alle noch wirksamen Zuordnungen, Verrechnungen und Ausbuchungen auf");
+      const grund = await bank.excludeBlocker(accountId);
+      expect(grund).toMatch(datum);
+      expect(grund).toContain("Hebe zuerst alle noch wirksamen Zuordnungen, Verrechnungen und Ausbuchungen auf");
       await expect(sperrenInDerDatenbank(accountId)).rejects.toThrow(meldung);
 
       await aufheben(1);
@@ -222,13 +227,19 @@ describe.skipIf(!testDatabaseUrl)("Konto mit aufgehobenen Buchungen ausschließe
 
   it("rät nach einem Storno nicht zum Aufheben, denn seine Verrechnung bleibt für immer (#1867)", async () => {
     const accountId = await konto(FREMDES, [["02.10.26", "Sparkasse", "Gebühr", "-5,00"]]);
-    const eintrag = { id: randomUUID(), bankAccountId: accountId, bookingDate: "2026-11-02", amount: -300, counterpartyName: "Sparkasse" };
+    const eintrag = { id: randomUUID(), bankAccountId: accountId, bookingDate: "2026-11-02", amount: -300, counterpartyName: "Buchladen" };
     const { transactionId } = await bank.umsatzEintragen(actor, eintrag);
     await bank.umsatzStornieren(actor, transactionId);
-    const meldung = "Auf diesem Konto wurde ein Umsatz storniert. Ein Storno lässt sich nicht aufheben, deshalb lässt sich das Konto nicht ausschließen.";
-    expect(await bank.excludeBlocker(accountId)).toBe(meldung);
-    await expect(bank.excludeAccount(actor, accountId)).rejects.toThrow(meldung);
+    const meldung = await bank.excludeBlocker(accountId);
+    expect(meldung).toMatch(/02\.11\.2026.*-3,00\s€.*Buchladen.*storniert/);
+    expect(meldung).toContain("Ein Storno lässt sich nicht aufheben");
+    expect(meldung).not.toContain("Hebe zuerst");
+    await expect(bank.excludeAccount(actor, accountId)).rejects.toThrow(meldung!);
     await expect(sperrenInDerDatenbank(accountId)).rejects.toThrow(/verrechnet/);
+
+    // Auch mit einer anderen wirksamen Zuordnung muss die Meldung den stornierten Umsatz nennen (#4468).
+    await gebuehr(await umsatz(-500, accountId), -500);
+    expect(await bank.excludeBlocker(accountId)).toBe(meldung);
   });
 
   it("wartet an der Datenbank auf eine laufende Zuordnung nach einer Aufhebung und lehnt dann ab", async () => {
@@ -245,7 +256,7 @@ describe.skipIf(!testDatabaseUrl)("Konto mit aufgehobenen Buchungen ausschließe
       );
       await new Promise((r) => setTimeout(r, 300));
     });
-    expect(await ausschluss).toMatch(/Inzwischen/);
+    expect(await ausschluss).toMatch(/Inzwischen.*02\.10\.2026.*-5,00\s€.*Sparkasse.*noch zugeordnet/);
     const [a] = await sql`select excluded_at from bank_accounts where id = ${accountId}`;
     expect(a?.excluded_at).toBeNull();
   });

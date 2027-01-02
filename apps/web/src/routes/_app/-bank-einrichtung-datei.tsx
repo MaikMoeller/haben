@@ -1,4 +1,4 @@
-import { AMAZON_MARKETPLACES } from "@haben/core";
+import { alsPrivatkontoMoeglich } from "@haben/core";
 import { Link } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { type FormEvent, useId, useState } from "react";
@@ -8,13 +8,13 @@ import { Field } from "../../components/Field.tsx";
 import { UploadButton } from "../../components/UploadButton.tsx";
 import type { PspDaten } from "../../components/ZahlungsdienstleisterFormular.tsx";
 import { errorMessage } from "../../lib/format.ts";
-import { dateiWeg, istStore, type PspWeg, wegHinweis, wegLabel } from "../../lib/psp-wege.ts";
+import { dateiWeg, istStore, ohneDateiImport, type PspWeg, wegHinweis, wegLabel } from "../../lib/psp-wege.ts";
 import { addProviderAccount } from "../../server/functions/bank.ts";
 import { abrufNachtrag, useDateienImportieren } from "./-bank-datei-import.ts";
 import { hatMarktplatzKonto } from "./-bank-daten.ts";
 import { SchrittKarte } from "./-bank-einrichtung.tsx";
 import { MarktplatzRueckfrage } from "./-bank-konto-neu.tsx";
-import { SachkontoFeld } from "./-bank-sachkonto.tsx";
+import { NeueKontoFelder } from "./-bank-einrichtung-kontofelder.tsx";
 import { type KontoWahl, kontoWaehlen, vorhandeneKonten } from "./-bank-einrichtung-konto.ts";
 import { nachPruefung } from "../../lib/felder-pruefen.ts";
 
@@ -89,6 +89,14 @@ export function WegSchritt({
   );
 }
 
+/** Wie die Umsätze nach der Einrichtung ohne Datei ins Konto kommen. */
+function kontoHinweis(provider: string, name: string) {
+  if (istStore(provider))
+    return `Haben holt die Finanzberichte von ${name} über den Zugang unter Einstellungen › Bank und schreibt sie in dieses Konto. Danach geht es dorthin.`;
+  if (ohneDateiImport(provider)) return `Für ${name} liest Haben keine Datei und ruft nichts ab. Die Umsätze erfasst du von Hand.`;
+  return "Nach dem Anlegen kannst du Umsätze von Hand erfassen oder unter Bank eine Datei importieren.";
+}
+
 /**
  * Schritt „Konto“: Marktplatz (Amazon), Name und Konto in Haben. Mit Datei geht es weiter, ohne legt „Konto anlegen“ es an;
  * `kontoZuerst` legt es auch mit Weg an (Amazon über die SP-API, #1947). Für einen Marktplatz, für den es schon ein Konto
@@ -120,12 +128,14 @@ export function KontoSchritt({
   onWeiter: (wahl: KontoWahl) => void;
 }) {
   const vorhanden = vorhandeneKonten(daten, provider);
-  const [werte, setWerte] = useState<KontoWahl>(wahl ?? { name, marketplace: "", kontoId: null, bankLedgerIndex: null });
+  const [werte, setWerte] = useState<KontoWahl>(wahl ?? { name, marketplace: "", kontoId: null, purpose: "zahlungsdienstleister", bankLedgerIndex: null });
   const [rueckfrage, setRueckfrage] = useState(false);
   const [fehler, setFehler] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const anlegen = useKontoAnlegen(provider);
   const neu = werte.kontoId === null;
+  // Die SP-API von Amazon befüllt nur betriebliche Konten, eine Exportdatei auch ein privates.
+  const zweckWaehlbar = !kontoZuerst && alsPrivatkontoMoeglich(provider);
 
   async function weiter() {
     if (!nurKonto && !kontoZuerst) return onWeiter(werte);
@@ -150,13 +160,7 @@ export function KontoSchritt({
   return (
     <SchrittKarte nummer={nummer} von={von} titel="Konto">
       <form className="stack" aria-label="Konto" onSubmit={onSubmit} noValidate>
-        {nurKonto && (
-          <div className="banner banner-info">
-            {istStore(provider)
-              ? `Haben holt die Finanzberichte von ${name} über den Zugang unter Einstellungen › Bank und schreibt sie in dieses Konto. Danach geht es dorthin.`
-              : `Für ${name} liest Haben keine Datei und ruft nichts ab. Das Konto bucht auf das gewählte Sachkonto; die Umsätze erfasst du per Hand, und Auszahlungen findet der Bankabgleich als Geldtransit.`}
-          </div>
-        )}
+        {nurKonto && <div className="banner banner-info">{kontoHinweis(provider, name)}</div>}
         {vorhanden.length > 0 && (!nurKonto || istStore(provider)) && (
           <Field label="Konto in Haben" hint="Hast du schon ein Konto für diesen Anbieter, nimmt Haben es.">
             {(control) => (
@@ -172,38 +176,8 @@ export function KontoSchritt({
             )}
           </Field>
         )}
-        {neu && provider === "amazon" && (
-          <Field label="Marktplatz" hint="Ein Amazon-Konto gehört zu genau einem Marktplatz; Haben lehnt Abrechnungen eines anderen ab.">
-            {(control) => (
-              <select
-                {...control}
-                value={werte.marketplace}
-                onChange={(e) => setWerte({ ...werte, marketplace: e.target.value, name: werte.name === name || !werte.name ? e.target.value : werte.name })}
-              >
-                <option value="" disabled>
-                  Marktplatz wählen
-                </option>
-                {AMAZON_MARKETPLACES.map((m) => (
-                  <option key={m} value={m}>
-                    {m}
-                  </option>
-                ))}
-              </select>
-            )}
-          </Field>
-        )}
         {neu && (
-          <Field label="Name" hint="So heißt das Konto in Haben.">
-            {(control) => <input {...control} value={werte.name} onChange={(e) => setWerte({ ...werte, name: e.target.value })} />}
-          </Field>
-        )}
-        {neu && (
-          <SachkontoFeld
-            daten={daten.sachkonten}
-            wert={werte.bankLedgerIndex}
-            onChange={(bankLedgerIndex) => setWerte({ ...werte, bankLedgerIndex })}
-            dienstleister
-          />
+          <NeueKontoFelder provider={provider} name={name} sachkonten={daten.sachkonten} zweckWaehlbar={zweckWaehlbar} werte={werte} setWerte={setWerte} />
         )}
         {fehler && (
           <div className="banner banner-danger" role="alert">
@@ -247,7 +221,8 @@ function useKontoAnlegen(provider: string) {
         name: wahl.name.trim(),
         provider: provider as "amazon",
         marketplace: provider === "amazon" ? wahl.marketplace : undefined,
-        bankLedgerIndex: wahl.bankLedgerIndex,
+        purpose: wahl.purpose,
+        bankLedgerIndex: wahl.purpose === "privat" ? null : wahl.bankLedgerIndex,
       },
     });
     return id;

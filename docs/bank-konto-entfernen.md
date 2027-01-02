@@ -17,7 +17,9 @@ Ebenso ersetzt du eine Kreditkarte nach einem [Import mit falschem Vorzeichen](b
 
 Das geht nur, **solange kein Umsatz des Kontos zugeordnet, verrechnet oder ausgebucht ist und es keinen [Kontoauszug](bank-kontoauszuege.md) im Entwurf oder festgeschrieben und nicht storniert hat**.
 
-Hast du schon gebucht, hebst du zuerst alle Zuordnungen, Verrechnungen und Ausbuchungen auf. Ein Konto mit einem [Storno eines Umsatzes von Hand](bank-von-hand.md#stornieren) lässt sich nicht ausschließen, denn dessen Verrechnung bleibt. Ruft Haben die Umsätze eines Zahlungsdienstleisters oder Stores über eine Verbindung ab, entfernst du diese zuerst (außer bei Amazon).
+Hast du schon gebucht, hebst du zuerst alle [Zuordnungen](bank-aufheben.md), Verrechnungen und Ausbuchungen auf. Die Meldung beim Ausschließen nennt einen Umsatz, der noch im Weg steht. Ist die Liste **Zugeordnet** leer, schau unter **Offen** nach. Dort stehen auch teilweise zugeordnete Umsätze.
+
+Ein Konto mit einem [Storno eines Umsatzes von Hand](bank-von-hand.md#stornieren) lässt sich nicht ausschließen, denn dessen Verrechnung bleibt. Ruft Haben die Umsätze eines Zahlungsdienstleisters oder Stores über eine Verbindung ab, entfernst du diese zuerst (außer bei Amazon).
 
 Ein ausgeschlossenes Konto:
 

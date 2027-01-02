@@ -434,6 +434,7 @@ test("Einrichtung über die SP-API: legt das Konto an und führt zu Verbindungen
   await weg.getByRole("button", { name: "Weiter" }).click();
   await expect(page.getByText("Schritt 2 von 2")).toBeVisible();
   const konto = page.getByRole("form", { name: "Konto" });
+  await expect(konto.getByText("Zweck", { exact: true })).toHaveCount(0);
   await konto.getByLabel("Marktplatz", { exact: true }).selectOption("Amazon.it");
   await konto.getByRole("button", { name: /^(Weiter|Konto anlegen)$/ }).click();
   await expect(page).toHaveURL(/\/einstellungen\?bereich=bank#amazon$/);
@@ -455,5 +456,6 @@ test("Einrichtung mit Exportdatei bei eingerichtetem Zugang: das vorhandene Amaz
   await weg.getByRole("button", { name: "Weiter" }).click();
   const konto = page.getByRole("form", { name: "Konto" });
   await expect(konto.getByLabel("Konto in Haben")).toBeVisible();
+  await expect(konto.getByRole("radio", { name: "Privatkonto" })).toBeVisible();
   await expect(konto.getByLabel("Konto in Haben").locator("option", { hasText: "Amazon.de (Amazon.de)" })).toHaveCount(1);
 });

@@ -2,11 +2,14 @@
  * Auswahl „Konto in Haben“ der Einrichtung mit Datei (#2008), ohne Serverfunktionen, damit Tests sie laden können.
  */
 
-/**
- * Was der Schritt „Konto“ festlegt; `kontoId` null: Haben legt ein neues an, auf das Verrechnungskonto oder mit
- * `bankLedgerIndex` auf ein Bank-Sachkonto (#1852)
- */
-export type KontoWahl = { name: string; marketplace: string; kontoId: string | null; bankLedgerIndex: number | null };
+/** Bei einem neuen Konto legt die Wahl den Zweck fest. Nur ein betriebliches Konto bekommt ein Sachkonto. */
+export type KontoWahl = {
+  name: string;
+  marketplace: string;
+  kontoId: string | null;
+  purpose: "zahlungsdienstleister" | "privat";
+  bankLedgerIndex: number | null;
+};
 
 type Konto = { id: string; name: string; provider: string | null; marketplace: string | null };
 

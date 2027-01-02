@@ -489,7 +489,8 @@ test("Bankabgleich: eine inzwischen im zweiten Tab erfolgte Zuordnung meldet die
     await aufrufe.fertig();
     await page.unrouteAll({ behavior: "wait" });
   }
-  const meldung = page.getByRole("alert").filter({ hasText: "Ein Umsatz dieses Kontos ist noch zugeordnet." });
+  const sperrgrund = /250,00\s€.*Kunde der Zweitfirma.*noch zugeordnet/;
+  const meldung = page.getByRole("alert").filter({ hasText: sperrgrund });
   await expect(meldung).toBeVisible();
   await expect(konten).toHaveCount(2);
   expect(await sql`select count(*)::int as n from bank_accounts where excluded_at is not null`).toEqual([{ n: 0 }]);
@@ -497,7 +498,7 @@ test("Bankabgleich: eine inzwischen im zweiten Tab erfolgte Zuordnung meldet die
   // Die Seite kennt die Sperre jetzt: Der nächste Versuch nennt sie gleich, ohne Rückfrage
   await ausschliessenWaehlen();
   await expect(meldung).toHaveCount(0);
-  await expect(page.getByText("Ein Umsatz dieses Kontos ist noch zugeordnet.")).toBeVisible();
+  await expect(page.getByText(sperrgrund)).toBeVisible();
   await expect(dialog).toHaveCount(0);
 
   // Nach dem Aufheben geht der Ausschluss wieder
@@ -766,6 +767,24 @@ test("Navigation: die Verbindungen stehen unter Einstellungen › Bank, alte Lin
   // Die geführte Einrichtung zählt zur Bank
   await go("/bank/verbinden/stripe");
   await expect(bank).toHaveAttribute("aria-current", "page");
+});
+
+test("Bank: PayPal schon vor dem ersten Import als Privatkonto anlegen (#4468)", async () => {
+  await go("/bank");
+  const konto = await zahlungsdienstleisterKontoSchritt(page, "PayPal");
+  const zweck = konto.getByRole("group", { name: "Zweck" });
+  const sachkonto = konto.getByLabel("Sachkonto", { exact: true });
+  await expect(zweck.getByRole("radio", { name: "Zahlungsdienstleister" })).toBeChecked();
+  await sachkonto.selectOption({ index: 1 });
+  await zweck.getByRole("radio", { name: "Privatkonto" }).check();
+  await expect(sachkonto).toHaveCount(0);
+  await konto.getByLabel("Name", { exact: true }).fill("PayPal privat");
+  await konto.getByRole("button", { name: "Weiter" }).click();
+  await page.getByRole("button", { name: "Nur Konto anlegen, Datei später" }).click();
+  await expect(page.getByText("Konto „PayPal privat“ angelegt.")).toBeVisible();
+  expect(await sql`select purpose, ledger_index, bank_ledger_index from bank_accounts where name = 'PayPal privat'`).toEqual([
+    { purpose: "privat", ledger_index: null, bank_ledger_index: null },
+  ]);
 });
 
 test("Abgeschlossenes Jahr mit gebuchter Steuerrückstellung: Angaben gesperrt, ohne Knopf, ein Satz nennt den Grund (#2119)", async () => {

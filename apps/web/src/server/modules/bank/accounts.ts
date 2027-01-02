@@ -195,13 +195,17 @@ export const accountSettingsSchema = z.object({
   autoFeeBookingEnabled: z.boolean().optional(),
 });
 
+function pruefeAnbieterZweck(provider: string, name: string, purpose: AccountPurpose) {
+  if (purpose === "privat" && !alsPrivatkontoMoeglich(provider))
+    throw new BankError(`Das Konto ${name} bleibt betrieblich: Beim App Store und bei Google Play laufen nur Erlöse des Betriebs.`);
+}
+
 /** Neuer Zweck: Ein Konto bei einem Zahlungsdienstleister hat keine IBAN und wird nur zum Privatkonto (#2864) oder zurück */
 function neuerZweck(account: typeof schema.bankAccounts.$inferSelect, gewuenscht: z.infer<typeof accountSettingsSchema>["purpose"]) {
   const purpose = gewuenscht ?? account.purpose;
   if (account.provider && purpose !== "zahlungsdienstleister" && purpose !== "privat")
     throw new BankError("Ein Konto bei einem Zahlungsdienstleister ist entweder Zahlungsdienstleister oder Privatkonto.");
-  if (account.provider && purpose === "privat" && !alsPrivatkontoMoeglich(account.provider))
-    throw new BankError(`Das Konto ${account.name} bleibt betrieblich: Beim App Store und bei Google Play laufen nur Erlöse des Betriebs.`);
+  if (account.provider) pruefeAnbieterZweck(account.provider, account.name, purpose);
   if (!account.provider && purpose === "zahlungsdienstleister")
     throw new BankError("Aus einem Bankkonto wird kein Zahlungsdienstleister; leg dafür ein eigenes Konto an.");
   return purpose;
@@ -303,7 +307,8 @@ export const providerAccountSchema = z
     name: z.string().trim().min(1, "Name fehlt").max(100),
     provider: z.enum(PAYMENT_PROVIDER_KEYS),
     marketplace: z.string().trim().max(40).optional(),
-    /** Bank-Sachkonto statt Verrechnungskonto (#1852 in #1853); ohne Angabe das Verrechnungskonto */
+    purpose: z.enum(["zahlungsdienstleister", "privat"]).default("zahlungsdienstleister"),
+    /** Betriebliche Konten buchen ohne Angabe auf ein Verrechnungskonto (#1852), Privatkonten haben kein eigenes Sachkonto. */
     bankLedgerIndex: bankLedgerIndexSchema.default(null),
   })
   .superRefine((value, ctx) => {
@@ -316,23 +321,23 @@ export const providerAccountSchema = z
   });
 
 export async function createProviderAccount(actor: string, input: z.input<typeof providerAccountSchema>) {
-  const data = providerAccountSchema.parse(input);
-  return withActor(actor, (tx) => providerKontoAnlegen(tx, data));
+  return withActor(actor, (tx) => providerKontoAnlegen(tx, input));
 }
 
 /** Legt das Konto in einer laufenden Transaktion an, etwa zusammen mit der Verbindung des Abrufs (zahlungsdienstleister/, #1729) */
-export async function providerKontoAnlegen(tx: Tx, data: z.input<typeof providerAccountSchema>) {
-  const bankLedgerIndex = data.bankLedgerIndex ?? null;
-  await neuesSachkontoPruefen(tx, "zahlungsdienstleister", bankLedgerIndex, (await loadCompany(tx)).kontenrahmen);
-  const ledgerIndex = bankLedgerIndex === null ? await freierLedgerIndex(tx) : null;
+export async function providerKontoAnlegen(tx: Tx, input: z.input<typeof providerAccountSchema>) {
+  const { name, provider, marketplace, purpose, bankLedgerIndex } = providerAccountSchema.parse(input);
+  pruefeAnbieterZweck(provider, name, purpose);
+  await neuesSachkontoPruefen(tx, purpose, bankLedgerIndex, (await loadCompany(tx)).kontenrahmen);
+  const ledgerIndex = purpose === "zahlungsdienstleister" && bankLedgerIndex === null ? await freierLedgerIndex(tx) : null;
   const [created] = await tx
     .insert(schema.bankAccounts)
     .values({
-      name: data.name,
+      name,
       iban: null,
-      purpose: "zahlungsdienstleister",
-      provider: data.provider,
-      marketplace: data.provider === "amazon" ? (data.marketplace ?? null) : null,
+      purpose,
+      provider,
+      marketplace: provider === "amazon" ? marketplace : null,
       ledgerIndex,
       bankLedgerIndex,
     })

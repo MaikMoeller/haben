@@ -157,6 +157,43 @@ describe.skipIf(!testDatabaseUrl)("Privatkonto bei einem Zahlungsdienstleister (
     expect(await sql`select id from journal_entries`).toHaveLength(0);
   });
 
+  it("nennt beim Ausschließen den teilweise zugeordneten PayPal-Umsatz, auch wenn „Zugeordnet“ leer ist (#4468)", async () => {
+    const paypal = await stand();
+    const id = await umsatz(paypal, -23_80);
+    await bank.allocate(actor, { kind: "gebuehren", transactionId: id, amount: -5_00 });
+    expect(await bank.listTransactions(paypal, "zugeordnet", "")).toEqual([]);
+    expect(await bank.listTransactions(paypal, "offen", "")).toContainEqual(expect.objectContaining({ id, open: -18_80 }));
+
+    const grund = await bank.excludeBlocker(paypal);
+    expect(grund).toContain("06.10.2026");
+    expect(grund).toContain("Softwarehaus Beispiel");
+    expect(grund).toMatch(/-23,80\s€/);
+    await expect(bank.excludeAccount(actor, paypal)).rejects.toThrow(grund!);
+
+    const [zeile] = await sql<{ id: string }[]>`select id from allocations where transaction_id = ${id}`;
+    await bank.reverseAllocation(actor, zeile!.id);
+    expect(await bank.excludeBlocker(paypal)).toBeNull();
+    await bank.excludeAccount(actor, paypal);
+  });
+
+  it("legt PayPal vor dem ersten Import privat an, ohne ein Sachkonto zu belegen (#4468)", async () => {
+    await stand();
+    const privatkonto = await bank.createProviderAccount(actor, { name: "Mein PayPal", provider: "paypal", purpose: "privat" });
+    expect(privatkonto).toMatchObject({ provider: "paypal", purpose: "privat", ledgerIndex: null, bankLedgerIndex: null });
+    await bank.importStatement(actor, { bytes: DATEI, filename: "paypal.csv" }, privatkonto.id);
+    expect(await konto(privatkonto.id)).toMatchObject({ purpose: "privat", openCount: 5 });
+    const stripe = await bank.createProviderAccount(actor, { name: "Stripe", provider: "stripe" });
+    expect(stripe).toMatchObject({ purpose: "zahlungsdienstleister", ledgerIndex: 2 });
+  });
+
+  it("lehnt private Store-Konten und ein Bank-Sachkonto am privaten PayPal-Konto schon beim Anlegen ab (#4468)", async () => {
+    await stand();
+    for (const provider of ["appstore", "googleplay"] as const) {
+      await expect(bank.createProviderAccount(actor, { name: provider, provider, purpose: "privat" })).rejects.toThrow(/betrieblich/);
+    }
+    await expect(bank.createProviderAccount(actor, { name: "PayPal", provider: "paypal", purpose: "privat", bankLedgerIndex: 2 })).rejects.toThrow(/Sachkonto/);
+  });
+
   it("wechselt frei hin und zurück, solange nichts zugeordnet war, und vergibt wieder ein Verrechnungskonto", async () => {
     const paypal = await stand();
     await zweck(paypal, "privat");

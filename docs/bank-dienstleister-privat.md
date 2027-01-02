@@ -6,9 +6,11 @@ description: >-
 
 # Privat genutztes Konto
 
-Zahlst du über dasselbe PayPal-Konto privat und für den Betrieb, wähle unter **⋯ › Name und Zweck …** den Zweck **Privatkonto**. Ob das Guthaben zum Betrieb gehört, klärst du im Zweifel mit deiner Steuerberatung.
+Zahlst du über dasselbe PayPal-Konto privat und für den Betrieb, wähle beim [Anlegen](bank-zahlungsdienstleister.md#konto-anlegen-und-importieren) **Mit Exportdatei** und im Schritt **Konto** den Zweck **Privatkonto**. Ob das Guthaben zum Betrieb gehört, klärst du im Zweifel mit deiner Steuerberatung.
 
-Ändern lässt sich der Zweck in beide Richtungen, solange kein Umsatz des Kontos je zugeordnet war und es keinen Anfangsbestand hat. Ist schon ein Umsatz zugeordnet, siehe [Schon als Zahlungsdienstleister gebucht](#schon-als-zahlungsdienstleister-gebucht).
+Im nächsten Schritt importierst du die CSV-Datei oder wählst **Nur Konto anlegen, Datei später**. Willst du die Umsätze stattdessen [über die API abrufen](bank-verbindungen-api.md#welches-konto-eine-verbindung-füllt), legst du das Konto ohne Datei an und wählst es beim Verbinden unter **Konto in Haben** aus.
+
+Bei einem bestehenden Konto änderst du den Zweck unter **⋯ › Name und Zweck …**, solange kein Umsatz je zugeordnet war und das Konto keinen Anfangsbestand hat. Auch eine wieder aufgehobene Zuordnung legt den Zweck fest.
 
 ## Was dann gilt
 
@@ -51,7 +53,7 @@ Der Zweck ist dann fest. So stellst du um:
 
 1. Alle [Zuordnungen](bank-aufheben.md), Verrechnungen und Ausbuchungen des Kontos aufheben und eine Verbindung zum Anbieter entfernen.
 2. Das Konto unter **Verbindungen** mit **⋯ › Konto ausschließen …** [ausschließen](bank-konto-entfernen.md#fremdes-konto-ausschließen).
-3. Ein neues Konto beim selben Anbieter [anlegen](bank-zahlungsdienstleister.md#konto-anlegen-und-importieren) (**Nur Konto anlegen, Datei später**) und vor der ersten Buchung auf **Privatkonto** stellen.
+3. Beim selben Anbieter ein neues Konto mit dem Zweck **Privatkonto** anlegen.
 4. Dieselben Exportdateien dort importieren und die Umsätze neu zuordnen.
 
 Hat das alte Konto schon Umsätze über die API bekommen, bleibt der Abruf an dieses Konto gebunden; das neue füllst du mit Exportdateien.

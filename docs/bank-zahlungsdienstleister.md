@@ -32,7 +32,7 @@ Eine Auszahlung auf der Bank entspricht dann vielen Rechnungen abzüglich vieler
 
     Die Wahl führt direkt zur Einrichtung. Unter jedem Anbieter steht, wie seine Umsätze kommen. Bei manchen fragt [der erste Schritt nach dem Weg](#export-oder-abruf-wählen).
 
-2. **Konto:** einen Namen, bei **Amazon** den Marktplatz; gibt es schon ein Konto des Anbieters, lässt es sich wählen.
+2. Im Schritt **Konto** wählst du, falls angeboten, ein bestehendes Konto des Anbieters. Einem neuen Konto gibst du einen Namen und bei **Amazon** auch den Marktplatz. Nutzt du das neue Konto auch privat, wähle als Zweck [**Privatkonto**](bank-dienstleister-privat.md). Für Google Play, den App Store und den Abruf über die SP-API von Amazon brauchst du ein betriebliches Konto.
 3. **Datei:** Der Schritt sagt, wo der Export beim Anbieter liegt. Haben legt das Konto an und importiert die gewählten Dateien; **Nur Konto anlegen, Datei später** legt es ohne Datei an.
 4. Neue Exporte importierst du unter **Bank** beim gewählten Konto über **Datei importieren**; bei Google Play, App Store und SumUp fehlt der Punkt.
 
@@ -50,7 +50,7 @@ Ein Export geht nur in das Konto desselben Anbieters, nicht in ein Bankkonto und
 
 ### Verrechnungskonto
 
-Das Konto hat keine IBAN, aber ein eigenes Verrechnungskonto: SKR03 1361 bis 1369, SKR04 1461 bis 1469, je Dienstleister eine Nummer.
+Ein betriebliches Konto beim Zahlungsdienstleister hat keine IBAN und bekommt ein eigenes Verrechnungskonto (SKR03 1361 bis 1369, SKR04 1461 bis 1469). Ein Privatkonto braucht kein eigenes Sachkonto.
 
 Im Feld **Sachkonto** wählst du stattdessen ein Bank-Sachkonto (SKR03 1201 bis 1288, SKR04 1801 bis 1888), wenn deine Steuerberatung das Guthaben wie ein Bankkonto führt; ob das passt, klärst du mit ihr. Wie bei Bankkonten lässt es sich unter **Name und Zweck** bis zur ersten Buchung ändern ([Sachkonto](bank-konto-einstellungen.md#sachkonto)).
 

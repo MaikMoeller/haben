@@ -1,3 +1,5 @@
+import { formatCurrency } from "@haben/core";
+import { formatDate } from "../../../lib/format.ts";
 import { asc, eq, isNotNull, sql } from "drizzle-orm";
 import { type Db, db, schema, type Tx } from "../../db/index.ts";
 import { withActor } from "../../db/actor.ts";
@@ -25,26 +27,43 @@ const wirksam = (tabelle: "allocations" | "bank_neutralizations" | "write_offs",
 
 /** Was dagegen spricht, das Konto auszuschließen; leer, wenn es geht */
 async function hindernis(tx: Tx | Db, accountId: string): Promise<string | null> {
-  const [row] = await tx.execute<{ storniert: boolean; zugeordnet: boolean; verrechnet: boolean; ausgebucht: boolean; auszug: boolean; entwurf: boolean }>(sql`
-    select
-      exists (select 1 from bank_manual_entries m join bank_transactions t on t.id = m.transaction_id
-        where t.bank_account_id = ${accountId} and m.reverses_id is not null) as storniert,
-      exists (select 1 from allocations a join bank_transactions t on t.id = a.transaction_id
-        where t.bank_account_id = ${accountId} and ${wirksam("allocations", "a")}) as zugeordnet,
-      exists (select 1 from bank_neutralizations n join bank_transactions t on t.id in (n.transaction_id, n.counter_transaction_id)
-        where t.bank_account_id = ${accountId} and ${wirksam("bank_neutralizations", "n")}) as verrechnet,
-      exists (select 1 from write_offs w join bank_transactions t on t.id = w.transaction_id
-        where t.bank_account_id = ${accountId} and ${wirksam("write_offs", "w")}) as ausgebucht,
-      exists (select 1 from bank_statements s where s.bank_account_id = ${accountId} and s.locked_at is not null
-        and not exists (select 1 from bank_statement_cancellations c where c.statement_id = s.id)) as auszug,
-      exists (select 1 from bank_statements s where s.bank_account_id = ${accountId} and s.locked_at is null) as entwurf
+  const [row] = await tx.execute<{
+    storniert: string | null;
+    zugeordnet: string | null;
+    verrechnet: string | null;
+    ausgebucht: string | null;
+    auszug: boolean;
+    entwurf: boolean;
+    datum: string;
+    betrag: string;
+    waehrung: string;
+    name: string;
+  }>(sql`
+    with gruende as materialized (
+      select
+        (select t.id from bank_manual_entries m join bank_transactions t on t.id = m.transaction_id
+          where t.bank_account_id = ${accountId} and exists (select 1 from bank_manual_entries r where r.reverses_id = m.id) limit 1) as storniert,
+        (select t.id from allocations a join bank_transactions t on t.id = a.transaction_id
+          where t.bank_account_id = ${accountId} and ${wirksam("allocations", "a")} limit 1) as zugeordnet,
+        (select t.id from bank_neutralizations n join bank_transactions t on t.id in (n.transaction_id, n.counter_transaction_id)
+          where t.bank_account_id = ${accountId} and ${wirksam("bank_neutralizations", "n")} limit 1) as verrechnet,
+        (select t.id from write_offs w join bank_transactions t on t.id = w.transaction_id
+          where t.bank_account_id = ${accountId} and ${wirksam("write_offs", "w")} limit 1) as ausgebucht,
+        exists (select 1 from bank_statements s where s.bank_account_id = ${accountId} and s.locked_at is not null
+          and not exists (select 1 from bank_statement_cancellations c where c.statement_id = s.id)) as auszug,
+        exists (select 1 from bank_statements s where s.bank_account_id = ${accountId} and s.locked_at is null) as entwurf
+    )
+    select g.*, t.booking_date::text as datum, t.amount as betrag, t.currency as waehrung, t.counterparty_name as name
+    from gruende g left join bank_transactions t on t.id = coalesce(g.storniert, g.zugeordnet, g.verrechnet, g.ausgebucht)
   `);
-  // Die Verrechnung eines Stornos bleibt für immer (Trigger 0442): zuerst melden und nicht zum Aufheben raten
-  if (row?.storniert)
-    return "Auf diesem Konto wurde ein Umsatz storniert. Ein Storno lässt sich nicht aufheben, deshalb lässt sich das Konto nicht ausschließen.";
-  if (row?.zugeordnet) return `Ein Umsatz dieses Kontos ist noch zugeordnet. ${ERST_AUFHEBEN}`;
-  if (row?.verrechnet) return `Ein Umsatz dieses Kontos ist noch verrechnet. ${ERST_AUFHEBEN}`;
-  if (row?.ausgebucht) return `Zu einem Umsatz dieses Kontos gibt es noch eine Ausbuchung. ${ERST_AUFHEBEN}`;
+  if (row?.storniert || row?.zugeordnet || row?.verrechnet || row?.ausgebucht) {
+    const umsatz = `Umsatz vom ${formatDate(row.datum)} über ${formatCurrency(Number(row.betrag), row.waehrung)}${row.name ? ` (${row.name})` : ""}`;
+    // Dieselbe Reihenfolge wie in coalesce. Die Verrechnung eines Stornos bleibt für immer (Trigger 0442).
+    if (row.storniert) return `Der ${umsatz} wurde storniert. Ein Storno lässt sich nicht aufheben, deshalb lässt sich das Konto nicht ausschließen.`;
+    if (row.zugeordnet) return `Der ${umsatz} ist noch zugeordnet. Teilweise zugeordnete Umsätze findest du unter „Offen“. ${ERST_AUFHEBEN}`;
+    if (row.verrechnet) return `Der ${umsatz} ist noch verrechnet. ${ERST_AUFHEBEN}`;
+    return `Zum ${umsatz} gibt es noch eine Ausbuchung. ${ERST_AUFHEBEN}`;
+  }
   if (row?.auszug)
     return "Zu diesem Konto gibt es einen festgeschriebenen Kontoauszug. Dann gehört das Konto zu dieser Firma und lässt sich nicht ausschließen.";
   // Ein ausgeschlossenes Konto fehlt auf der Seite Kontoauszüge: Der Entwurf bliebe unerreichbar, seine Datei belegt
@@ -74,19 +93,18 @@ export async function excludeAccount(actor: string, accountId: string): Promise<
     }
     const grund = await hindernis(tx, accountId);
     if (grund) throw new BankError(grund);
-    try {
-      await tx.update(schema.bankAccounts).set({ excludedAt: sql`now()`, openByDefault: false }).where(eq(schema.bankAccounts.id, accountId));
-    } catch (error) {
-      // Eine Zuordnung, die gleichzeitig durchging, fängt der Trigger ab
-      if (
-        error instanceof Error &&
-        /Ein Umsatz des Kontos|Zu einem Umsatz des Kontos/.test(`${error.message} ${String((error as { cause?: unknown }).cause ?? "")}`)
-      ) {
-        throw new BankError(`Inzwischen wurde ein Umsatz dieses Kontos zugeordnet, verrechnet oder ausgebucht. ${ERST_AUFHEBEN}`);
-      }
-      throw error;
-    }
+    await tx.update(schema.bankAccounts).set({ excludedAt: sql`now()`, openByDefault: false }).where(eq(schema.bankAccounts.id, accountId));
     await verwaisteVormerkungenLoeschen(tx);
+  }).catch(async (error: unknown) => {
+    // Der Trigger fängt gleichzeitige Buchungen ab. Erst nach dem Rollback lässt sich der Umsatz nachlesen.
+    if (
+      error instanceof BankError ||
+      !(error instanceof Error) ||
+      !/Ein Umsatz des Kontos|Zu einem Umsatz des Kontos/.test(`${error.message} ${String(error.cause ?? "")}`)
+    )
+      throw error;
+    const grund = await excludeBlocker(accountId);
+    throw new BankError(`Inzwischen hat sich das Konto geändert. ${grund ?? "Versuche den Ausschluss noch einmal."}`);
   });
 }
 
