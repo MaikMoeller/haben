@@ -672,16 +672,19 @@ test("Lieferschein: bricht die Verbindung nach dem Speichern ab, bleiben Formula
   await mitServerAufrufen(page, () => bezeichnungUndMenge(entwurf, "Boje", "2"));
   await expect(page.getByLabel("Vorschau des Lieferscheins").filter({ visible: true }).first()).toContainText("Boje");
   await page.getByRole("button", { name: "Festschreiben" }).click();
-  // Nur das Speichern kommt durch, danach ist die Verbindung weg
+  // Nach dem Speichern ist die Verbindung weg. Nur das Speichern schickt den gezeigten Stand als `basis` mit; die Vorschau
+  // kommt verzögert, enthält die Bezeichnung auch und zählt deshalb nicht
   let getrennt = false;
   await page.route("**/_serverFn/**", async (route) => {
-    if (getrennt || !(route.request().postData() ?? "").includes("Boje")) return route.abort();
+    if (getrennt) return route.abort();
+    if (!(route.request().postData() ?? "").includes('"basis"')) return route.fallback();
     const antwort = await route.fetch();
     getrennt = true;
     await route.fulfill({ response: antwort });
   });
   await bestaetigen(page, "Festschreiben");
-  await expect(page.locator(".banner-danger")).toBeVisible();
+  // Im Formular: Auch die Vorschau daneben meldet es so, wenn sie erst nach dem Trennen startet
+  await expect(entwurf.locator(".banner-danger")).toBeVisible();
   await expect(entwurf).toBeVisible();
   await page.unroute("**/_serverFn/**");
   await gehe(page, new URL(page.url()).pathname);
