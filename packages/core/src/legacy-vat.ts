@@ -13,7 +13,9 @@ export interface LegacyVatVoucher {
   taxes: { rate: BasisPoints; net: Cents; tax: Cents }[];
   /** Verrechnung der Rechnung mit einer Gutschrift (Lexware Office, #4519): Tag und Steueranteile der Gutschrift, positiv */
   credited?: { date: string; shares: TaxShare[] };
-  /** Zahlungen mit Datum; nur für die Ist-Versteuerung gebraucht */
+  /** Anzahlung vor der Leistung: zählt auch bei Soll nach den Zahlungen (§ 13 Abs. 1 Nr. 1 Buchst. a Satz 4 UStG) */
+  advance?: boolean;
+  /** Zahlungen mit Datum; nur für die Ist-Versteuerung und Anzahlungen gebraucht */
   payments: { date: string; amount: Cents }[];
   /**
    * Minderungen des Entgelts ohne Zahlung (Skonto, sonstige Differenz), brutto mit dem Vorzeichen des Belegs: berichtigen die
@@ -193,7 +195,7 @@ function emptyMonth(month: string): LegacyVatMonth {
 
 /**
  * Umsatzsteuer je Monat aus den Lexoffice-Belegen, zum Abgleich mit den übermittelten Voranmeldungen.
- * Einnahmen: Soll nach Belegdatum, Ist anteilig nach Zahlungsdatum. Vorsteuer nach Belegdatum.
+ * Einnahmen: Soll nach Belegdatum, Ist und Anzahlungen anteilig nach Zahlungsdatum. Vorsteuer nach Belegdatum.
  * Die Steuerart des Belegs entscheidet über die Kennzahl (siehe TAX_TYPES), eine eigene Steuerart aus sevDesk über die
  * Kennzahlen, die sie nennt. Bei Bezügen mit Steuerkennzahl (§ 13b, innergemeinschaftlicher Erwerb) rechnet Haben die Steuer
  * je Beleg aus Netto und Satz der Steuerart, wie sevDesk; die Steuer im Beleg zählt dann nicht als Vorsteuer Kz 66.
@@ -244,7 +246,7 @@ export function legacyVatByMonth(vouchers: LegacyVatVoucher[], versteuerung: Ver
       continue;
     }
     const { bucket, byVoucherDate } = voucher.vatFields === undefined ? classify(voucher.taxType, voucher.taxSubType) : classifyCustom(voucher.vatFields);
-    if (versteuerung === "soll" || byVoucherDate) {
+    if ((versteuerung === "soll" && !voucher.advance) || byVoucherDate) {
       addRevenue(
         voucher.date,
         bucket,
@@ -259,9 +261,9 @@ export function legacyVatByMonth(vouchers: LegacyVatVoucher[], versteuerung: Ver
 }
 
 /**
- * Anteile der Zahlungen bei Ist-Versteuerung. Nach einer Verrechnung mit einer Gutschrift verteilen sie sich auf die Steuersätze, die
- * übrig bleiben; was davor bezahlt war, wird am Tag der Verrechnung berichtigt (§ 17 Abs. 1 Satz 8 UStG). War da schon mehr
- * bezahlt, als übrig bleibt, ist offen, was erstattet wird: Dann bleibt es bei den Steuersätzen der Rechnung.
+ * Anteile der Zahlungen bei Ist-Versteuerung und Anzahlungen. Nach einer Verrechnung mit einer Gutschrift verteilen sie sich auf
+ * die Steuersätze, die übrig bleiben; was davor bezahlt war, wird am Tag der Verrechnung berichtigt (§ 17 Abs. 1 Satz 8 UStG). War
+ * da schon mehr bezahlt, als übrig bleibt, ist offen, was erstattet wird: Dann bleibt es bei den Steuersätzen der Rechnung.
  */
 function receivedShares(totals: InvoiceTotals, payments: LegacyVatVoucher["payments"], credited: LegacyVatVoucher["credited"]) {
   const byInvoice = (list: typeof payments) => list.map((p) => ({ date: p.date, shares: paidTaxShares(totals, p.amount) }));

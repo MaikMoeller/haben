@@ -269,10 +269,13 @@ function UmsatzsteuerJeMonat({ year, versteuerung, product }: { year: MigrationD
       </ScrollBox>
       <p className="small muted">
         Aus den übernommenen Belegen berechnet:{" "}
-        {versteuerung === "ist" ? "Einnahmen nach Zahlungsdatum (Ist-Versteuerung)" : "Einnahmen nach Rechnungsdatum (Soll-Versteuerung)"}, Ausgaben (Vorsteuer,
-        § 13b, innergemeinschaftlicher Erwerb, Einfuhrumsatzsteuer in Kz 62) nach Belegdatum. Kz 21, 41, 45 und 60 zählen immer nach Belegdatum. „Steuerfrei“
-        gehört in Kz 48, wenn die Umsätze nach § 4 Nr. 8–29 UStG steuerfrei sind, als Kleinunternehmer ab 2025, und fehlt bei Kleinunternehmern vor 2025 ganz;
-        „OSS“ meldest du nicht in der Voranmeldung. Kleine Abweichungen entstehen, wenn in {product} nachträglich korrigiert wurde.
+        {versteuerung === "ist"
+          ? "Einnahmen nach Zahlungsdatum (Ist-Versteuerung)"
+          : "Einnahmen nach Rechnungsdatum, Abschlagsrechnungen aus Lexware Office nach Zahlungsdatum (Soll-Versteuerung)"}
+        , Ausgaben (Vorsteuer, § 13b, innergemeinschaftlicher Erwerb, Einfuhrumsatzsteuer in Kz 62) nach Belegdatum. Kz 21, 41, 45 und 60 zählen immer nach
+        Belegdatum. „Steuerfrei“ gehört in Kz 48, wenn die Umsätze nach § 4 Nr. 8–29 UStG steuerfrei sind, als Kleinunternehmer ab 2025, und fehlt bei
+        Kleinunternehmern vor 2025 ganz; „OSS“ meldest du nicht in der Voranmeldung. Kleine Abweichungen entstehen, wenn in {product} nachträglich korrigiert
+        wurde.
       </p>
     </EinklappAbschnitt>
   );

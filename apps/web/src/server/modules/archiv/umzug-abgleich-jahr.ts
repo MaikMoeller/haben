@@ -1,4 +1,4 @@
-import { legacyNeutralSums, legacyVatByMonth, lexwareImportVat } from "@haben/core";
+import { kalenderjahr, legacyNeutralSums, legacyVatByMonth, lexwareImportVat } from "@haben/core";
 import { datevYearSums } from "@haben/import";
 import { unclearFrom } from "../auswertungen/index.ts";
 import { fileCheck, fileCounts, legacyFileStatus, OPEN_FILE_STATUSES } from "./dateistand.ts";
@@ -7,6 +7,7 @@ import { fastbillPartlyCanceledChecks, fastbillWaitingChecks } from "./fastbill-
 import { takenOverPaidChecks } from "./legacy-open-stand.ts";
 import { mocoOverpaidChecks } from "./moco-abgleich.ts";
 import type { ReconciliationCheck, ReconciliationData } from "./umzug-abgleich.ts";
+import { advanceVouchers } from "./lexware-abschlag.ts";
 import { creditedInvoices } from "./lexware-verrechnung.ts";
 import { lexware13bChecks, lexware13bVouchers } from "./lexware-13b.ts";
 import { legacyPayments, legacyReductions } from "./umzug-umsatzsteuer.ts";
@@ -142,14 +143,22 @@ function jahresSummen(year: number, d: ReconciliationData, vouchers: Beleg[], ye
 /**
  * Umsatzsteuer je Monat des Jahres. Bei Ist-Versteuerung gehen alle Belege ein, denn eine Zahlung im Jahr kann zu einem
  * Beleg aus einem anderen Jahr gehören; Einnahmen zählen nach den Zahlungen aus dem Zahlungsstatus, Vorsteuer und
- * Sonderfälle wie § 13b nach Belegdatum (siehe `legacyVatByMonth`). Sonst zählen die Belege des Jahres nach Belegdatum.
+ * Sonderfälle wie § 13b nach Belegdatum (siehe `legacyVatByMonth`). Sonst zählen die Belege des Jahres nach Belegdatum,
+ * Abschlagsrechnungen aus Lexware Office nach den Zahlungen.
  */
 function jahresUmsatzsteuer(year: number, { businessRows, versteuerung, taxSets }: ReconciliationData) {
-  const credited = versteuerung === "ist" ? creditedInvoices(businessRows) : new Map<string, never>();
+  const credited = creditedInvoices(businessRows);
+  const advances = advanceVouchers(businessRows);
   return legacyVatByMonth(
     businessRows
-      // Soll: auch Belege früherer Jahre, deren Skonto ins Jahr fällt (§ 17 Abs. 1 UStG, #3629)
-      .filter((v) => versteuerung === "ist" || v.date.startsWith(`${year}-`) || legacyReductions(v).some((r) => r.date.startsWith(`${year}-`)))
+      // Soll: auch Belege früherer Jahre, deren Skonto ins Jahr fällt (§ 17 Abs. 1 UStG, #3629), und Abschläge mit Zahlung im Jahr
+      .filter(
+        (v) =>
+          versteuerung === "ist" ||
+          advances.has(v.lexofficeId) ||
+          v.date.startsWith(`${year}-`) ||
+          legacyReductions(v).some((r) => r.date.startsWith(`${year}-`)),
+      )
       .flatMap((v) => [
         {
           direction: v.direction,
@@ -159,6 +168,7 @@ function jahresUmsatzsteuer(year: number, { businessRows, versteuerung, taxSets 
           gross: v.gross,
           taxes: v.taxes,
           credited: credited.get(v.lexofficeId),
+          advance: advances.has(v.lexofficeId),
           payments: legacyPayments(v),
           reductions: legacyReductions(v),
           taxType: v.taxType,
@@ -170,6 +180,14 @@ function jahresUmsatzsteuer(year: number, { businessRows, versteuerung, taxSets 
       ]),
     versteuerung,
   ).filter((m) => m.month.startsWith(`${year}-`));
+}
+
+/** Jahre, in denen bei Soll ein Abschlag aus Lexware Office mit seiner Zahlung zählt, auch ohne einen Beleg darin (#4638) */
+export function advanceYears(d: ReconciliationData): number[] {
+  if (d.versteuerung !== "soll") return [];
+  const advances = advanceVouchers(d.businessRows);
+  const paid = d.businessRows.filter((v) => advances.has(v.lexofficeId)).flatMap((v) => legacyPayments(v).map((p) => kalenderjahr(p.date)));
+  return [...new Set(paid)].filter((year) => jahresUmsatzsteuer(year, d).length > 0);
 }
 
 /** Einnahmen je Steuerart, damit Sonderfälle (EU, Drittland, § 13b) beim Vergleich auffallen */

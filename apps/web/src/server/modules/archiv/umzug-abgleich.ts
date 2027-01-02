@@ -11,7 +11,7 @@ import { takenOverPaidByYear } from "./legacy-open-stand.ts";
 import { mocoOverpaidByYear } from "./moco-abgleich.ts";
 import { papierkramBankSums } from "./papierkram-bank.ts";
 import { papierkramExportAccountKinds } from "./papierkram-kategorie.ts";
-import { abgleichJahr } from "./umzug-abgleich-jahr.ts";
+import { abgleichJahr, advanceYears } from "./umzug-abgleich-jahr.ts";
 import { legacyTaxSetFields } from "./sevdesk-steuerarten.ts";
 import { latestImportFor } from "./umzug-lauf.ts";
 import { legacyProfitAndLoss, legacySettingsChanges, sevdeskYears } from "./sevdesk-einstellungen.ts";
@@ -134,7 +134,7 @@ export type ReconciliationData = Awaited<ReturnType<typeof reconciliationData>>;
 /** Abgleich je Geschäftsjahr: Was liegt vor, was fehlt noch vor der Kündigung? */
 export async function reconciliation() {
   const data = await reconciliationData();
-  const years = [...data.years].sort((a, b) => b - a).map((year) => abgleichJahr(year, data));
+  const years = [...new Set([...data.years, ...advanceYears(data)])].sort((a, b) => b - a).map((year) => abgleichJahr(year, data));
   return {
     versteuerung: data.versteuerung,
     versteuerungHinweis: data.versteuerungAbweichend ? versteuerungHinweis(data.versteuerungAbweichend) : null,

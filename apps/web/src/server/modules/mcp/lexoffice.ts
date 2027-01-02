@@ -100,8 +100,9 @@ export const LEXOFFICE_BELEG_TOOLS: McpTool[] = [
     description:
       "Aus Lexware Office abgerufene Rechnungen, Gutschriften und Belege eines Jahres oder Monats mit Beträgen je Steuersatz, Steuerart " +
       "und Zahlungen. Damit lässt sich eine Abweichung in der Umsatzsteuer je Monat bis auf den Beleg zurückverfolgen. Bei " +
-      "Ist-Versteuerung kommen standardmäßig auch Einnahmen dazu, die im Zeitraum bezahlt wurden (nachZahlung). Was weder Einnahme " +
-      "noch Ausgabe ist (Privat, Gesellschafter, Kapital, Darlehen, Steuern vom Einkommen), fehlt in belege und steht summiert unter " +
+      "Ist-Versteuerung kommen standardmäßig auch Einnahmen dazu, die im Zeitraum bezahlt wurden (nachZahlung); bei Soll-Versteuerung " +
+      "braucht es das für Abschlagsrechnungen, die nach der Zahlung zählen. Was weder Einnahme noch Ausgabe ist " +
+      "(Privat, Gesellschafter, Kapital, Darlehen, Steuern vom Einkommen), fehlt in belege und steht summiert unter " +
       "nichtEinnahmeOderAusgabe.",
     scope: "haben:lesen",
     input: {

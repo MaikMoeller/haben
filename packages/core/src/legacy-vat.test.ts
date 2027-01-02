@@ -161,3 +161,22 @@ describe("legacyVatByMonth", () => {
     expect(legacyVatByMonth([voucher], "ist")).toEqual([{ ...EMPTY, month: "2025-03", kz45: 4_000 }]);
   });
 });
+
+describe("Anzahlung vor der Leistung (§ 13 Abs. 1 Nr. 1 Buchst. a Satz 4 UStG, #4638)", () => {
+  const months = (voucher: LegacyVatVoucher, versteuerung: "ist" | "soll") =>
+    Object.fromEntries(legacyVatByMonth([voucher], versteuerung).map((m) => [m.month, [m.kz81, m.tax81, m.kz86, m.tax86]]));
+
+  it.each(["soll", "ist"] as const)("%s: Teilzahlungen zählen anteilig je Steuersatz in ihrem Monat", (versteuerung) => {
+    const half = [50_000, 9_500, 5_000, 350];
+    expect(months({ ...invoice, advance: true }, versteuerung)).toEqual({ "2025-04": half, "2025-05": half });
+  });
+
+  it("Soll: ohne Zahlung keine Umsatzsteuer", () => {
+    expect(months({ ...invoice, advance: true, payments: [] }, "soll")).toEqual({});
+  });
+
+  it("Soll: Kennzahlen nach dem Zeitpunkt der Leistung bleiben im Monat der Rechnung", () => {
+    const months13b = legacyVatByMonth([zeroRated("constructionService13b", "2025-06-10", 50_000, { advance: true })], "soll");
+    expect(months13b.map((m) => [m.month, m.kz60])).toEqual([["2025-06", 50_000]]);
+  });
+});
