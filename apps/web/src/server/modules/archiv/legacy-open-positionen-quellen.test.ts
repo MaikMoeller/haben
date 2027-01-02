@@ -48,6 +48,39 @@ describe("Kategorie aus der genauesten Angabe", () => {
   });
 });
 
+describe("Einfuhrumsatzsteuer aus Lexware Office (#4621)", () => {
+  const einfuhr = row("e", "Einfuhrumsatzsteuer", 20_000, 0, 0);
+  const nullSatz = (net: number) => [{ rate: 0, net, tax: 0 }];
+
+  it("zu 0 % ist es die Kategorie des Bescheids, auch mit Zusatz im Namen", () => {
+    const erwartet = { problem: null, lines: [["einfuhrumsatzsteuer", 0, 20_000, 0]] };
+    expect(positions("lexoffice", [einfuhr], {}, nullSatz(20_000))).toEqual(erwartet);
+    expect(positions("lexoffice", [{ ...einfuhr, name: "Einfuhrumsatzsteuer (EUSt)" }], {}, nullSatz(20_000))).toEqual(erwartet);
+  });
+
+  it("mit Steuer darauf oder aus einem anderen Programm bleibt es „Sonstiges“", () => {
+    expect(positions("lexoffice", [row("e", "Einfuhrumsatzsteuer")]).lines).toEqual([["sonstiges", 1900, 10_000, 1_900]]);
+    expect(positions("papierkram", [einfuhr], {}, nullSatz(20_000)).lines).toEqual([["sonstiges", 0, 20_000, 0]]);
+  });
+
+  it("mit Steuer darauf neben einer anderen Kategorie oder laut Beleg bleibt es „Sonstiges“", () => {
+    expect(positions("lexoffice", [row("e", "Einfuhrumsatzsteuer"), row("p", "Porto", 1_000, 190)])).toEqual({
+      problem: null,
+      lines: [
+        ["sonstiges", 1900, 10_000, 1_900],
+        ["porto", 1900, 1_000, 190],
+      ],
+    });
+    expect(positions("lexoffice", [einfuhr], {}, [{ rate: 1900, net: 20_000, tax: 3_800 }]).lines).toEqual([["sonstiges", 1900, 20_000, 3_800]]);
+  });
+
+  it("passen die Kategorien nicht zu den Beträgen, gilt sie nicht für den ganzen Beleg", () => {
+    const { problem, lines } = positions("lexoffice", [einfuhr, row("p", "Porto", 1_000, 0, 0)], {}, nullSatz(25_000));
+    expect(problem).toBe("amounts");
+    expect(lines).toEqual([["sonstiges", 0, 25_000, 0]]);
+  });
+});
+
 describe("Steuer und Rundung je Position", () => {
   const buero = row("a", "Bürobedarf", 1_000, 190);
   const geschenk = row("b", "Geschenke nicht abzugsfähig", 103, 20);
