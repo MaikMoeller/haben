@@ -1,11 +1,26 @@
+import { inCents, PLAN_KOSTENARTEN } from "@haben/core";
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { darf } from "../../lib/rollen.ts";
 import { authMiddleware, readMiddleware } from "../middleware.ts";
-import { planAendern, planAnlegen, planLaden, planLoeschen, planSchema, planSeite } from "../modules/auswertungen/index.ts";
+import {
+  planAendern,
+  planAnlegen,
+  planLaden,
+  planLoeschen,
+  planMonatAendern,
+  planNeuVorbelegung,
+  planNeuVorbelegungSpeichern,
+  planReglerAendern,
+  planReglerSchema,
+  planSchema,
+  planSeite,
+} from "../modules/auswertungen/index.ts";
 
 const jahr = z.number().int().min(1).max(9999);
 const stand = { id: z.uuid(), version: z.number().int().min(1) };
+const kostenart = z.enum(PLAN_KOSTENARTEN);
+const cents = inCents(z.number().int());
 
 /** Plan eines Wirtschaftsjahres (#1611); null, wenn es keinen gibt */
 export const getBwaPlan = createServerFn({ method: "GET" })
@@ -28,6 +43,27 @@ export const updateBwaPlan = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
   .validator(z.object({ ...stand, plan: planSchema }))
   .handler(({ data, context }) => planAendern(context.user.id, data.id, data.version, data.plan));
+
+export const updateBwaPlanMonat = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator(z.object({ ...stand, jahr, kostenart, monat: z.iso.date(), betrag: cents.nullable() }))
+  .handler(({ data, context }) => planMonatAendern(context.user.id, data.id, data.jahr, data.version, data.kostenart, data.monat, data.betrag));
+
+export const updateBwaPlanRegler = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator(z.object({ ...stand, jahr, kostenart, regler: planReglerSchema }))
+  .handler(({ data, context }) => planReglerAendern(context.user.id, data.id, data.jahr, data.version, data.kostenart, data.regler));
+
+/** Entwurfsdaten und Live-Vergleich bleiben wie jede schreibende Planfunktion ausdrücklich beim Inhaber. */
+export const previewBwaPlanNeuVorbelegung = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator(z.object({ ...stand, jahr }))
+  .handler(({ data }) => planNeuVorbelegung(data.id, data.jahr, data.version));
+
+export const saveBwaPlanNeuVorbelegung = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator(z.object({ ...stand, jahr, vorschau: planSchema }))
+  .handler(({ data, context }) => planNeuVorbelegungSpeichern(context.user.id, data.id, data.jahr, data.version, data.vorschau));
 
 export const deleteBwaPlan = createServerFn({ method: "POST" })
   .middleware([authMiddleware])

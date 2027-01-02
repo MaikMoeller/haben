@@ -306,6 +306,17 @@ describe("Server Functions", () => {
     for (const id of VERKAUF_LESEN) expect(fns.find((fn) => fn.id === id)?.method, id).toBe("GET");
   });
 
+  it("Plan-Bearbeitung, Live-Vorschau und Neu-Vorbelegen bleiben ausdrücklich Inhaber-only", () => {
+    for (const name of ["updateBwaPlanMonat", "updateBwaPlanRegler", "previewBwaPlanNeuVorbelegung", "saveBwaPlanNeuVorbelegung"]) {
+      const id = `bwa-plan.ts:${name}`;
+      expect(
+        fns.find((fn) => fn.id === id),
+        id,
+      ).toMatchObject({ method: "POST", middleware: ["authMiddleware"] });
+      expect(STEUERBERATUNG_LIEST).not.toContain(id);
+    }
+  });
+
   it("die Steuerberatung erreicht nur die geprüften lesenden Funktionen", () => {
     const lesend = fns.filter((fn) => fn.middleware.includes("readMiddleware"));
     expect(lesend.map((fn) => fn.id).sort()).toEqual([...STEUERBERATUNG_LIEST].sort());

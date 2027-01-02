@@ -28,11 +28,12 @@ import { loadCompany, wirtschaftsjahrEinstellung, type Company } from "../stammd
 
 export class PlanError extends UserError {}
 
-const GEAENDERT = "Der Plan wurde zwischenzeitlich geändert oder gelöscht. Lade die Seite neu; was du hier noch nicht gespeichert hast, geht dabei verloren.";
+export const GEAENDERT =
+  "Der Plan wurde zwischenzeitlich geändert oder gelöscht. Lade die Seite neu; was du hier noch nicht gespeichert hast, geht dabei verloren.";
 
 const cents = inCents(z.number().int());
 /** −100 % streicht eine Kostenart, weniger drehte ihr Vorzeichen um */
-const regler = inBasisPoints(z.number().int().min(-10_000, "Weniger als −100 % geht nicht.").max(100_000, "Mehr als +1.000 % geht nicht."));
+export const planReglerSchema = inBasisPoints(z.number().int().min(-10_000, "Weniger als −100 % geht nicht.").max(100_000, "Mehr als +1.000 % geht nicht."));
 
 const zeileSchema = z
   .object({
@@ -52,8 +53,8 @@ const zeileSchema = z
 export const planSchema = z.object({
   basis: z.object({ von: z.iso.date(), bis: z.iso.date() }).refine(({ von, bis }) => von <= bis, "Der Zeitraum der Vorbelegung endet vor seinem Beginn."),
   verteilung: z.enum(["saisonal", "gleichmaessig"]),
-  regler,
-  reglerJeKostenart: z.partialRecord(z.enum(PLAN_KOSTENARTEN), regler),
+  regler: planReglerSchema,
+  reglerJeKostenart: z.partialRecord(z.enum(PLAN_KOSTENARTEN), planReglerSchema),
   zeilen: z.array(zeileSchema).max(2000),
 });
 export type PlanEingabe = z.input<typeof planSchema>;

@@ -9,8 +9,10 @@ vi.mock("@tanstack/react-start", () => ({
 vi.mock("../middleware.ts", () => ({ readMiddleware: {}, authMiddleware: {} }));
 vi.mock("../modules/auswertungen/index.ts", async () => {
   const { z } = await import("zod");
+  // bwa-plan.ts wertet planReglerSchema schon beim Import im Validator von updateBwaPlanRegler aus; wie im planSchema-Mock leichtgewichtig
+  const planReglerSchema = z.number();
   const planSchema = z.object({ verteilung: z.string(), regler: z.number(), reglerJeKostenart: z.object({}) });
-  return { planSchema, planSeite: vi.fn(), planLaden: vi.fn(), planAnlegen: vi.fn(), planAendern: vi.fn(), planLoeschen: vi.fn() };
+  return { planSchema, planReglerSchema, planSeite: vi.fn(), planLaden: vi.fn(), planAnlegen: vi.fn(), planAendern: vi.fn(), planLoeschen: vi.fn() };
 });
 
 it.each([

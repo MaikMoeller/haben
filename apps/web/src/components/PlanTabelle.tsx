@@ -1,6 +1,7 @@
 import { formatEuro, MONTHS, planAnsicht, type BwaForm, type Cents, type PlanZeile } from "@haben/core";
 import { Link } from "@tanstack/react-router";
 import { euroAxis } from "../lib/chart.ts";
+import { PlanBearbeitung, type PlanBearbeitungsAktionen } from "./PlanBearbeitung.tsx";
 import { HERKUNFT_TEXT, PlanBestandteile, type PlanSteuer } from "./PlanBestandteile.tsx";
 import { ScrollBox } from "./ScrollTable.tsx";
 
@@ -28,12 +29,14 @@ interface PlanTabelleProps {
   offen: string | undefined;
   /** Nimmt einzeln Übernommenes wieder heraus; fehlt, wo man nur liest */
   onAusnehmen: ((zeile: PlanZeile, knopf: HTMLElement) => void) | undefined;
+  /** Nur am änderbaren gespeicherten Plan: Monatswerte und Regler je Kostenart */
+  bearbeiten?: PlanBearbeitungsAktionen | undefined;
   /** Steuersätze für die Liquiditätsvorschau (#3933); fehlt am Vorschlag, der dort nicht zählt */
   steuer?: PlanSteuer | undefined;
   busy: boolean;
 }
 
-export function PlanTabelle({ form, zeilen, monate, titel, herkunft, jahr, offen, onAusnehmen, steuer, busy }: PlanTabelleProps) {
+export function PlanTabelle({ form, zeilen, monate, titel, herkunft, jahr, offen, onAusnehmen, bearbeiten, steuer, busy }: PlanTabelleProps) {
   const ansicht = planAnsicht(form, zeilen, monate);
   const offeneZeile = ansicht.find((z) => z.key === offen);
   return (
@@ -108,6 +111,11 @@ export function PlanTabelle({ form, zeilen, monate, titel, herkunft, jahr, offen
           </h2>
           {offeneZeile.art === "zeile" && (
             <PlanBestandteile form={form} zeilen={zeilen} zeile={offeneZeile} onAusnehmen={onAusnehmen} steuer={steuer} busy={busy} />
+          )}
+          {bearbeiten && offeneZeile.art === "zeile" && (
+            // Stabiler Schlüssel der Zeile statt der Planversion: Die steigt bei jedem Speichern und darf das fokussierte
+            // Feld nicht neu aufbauen, sonst findet useFokusNachSperre es nicht wieder. Nur ein Zeilenwechsel mountet neu.
+            <PlanBearbeitung key={offeneZeile.key} form={form} zeilen={zeilen} monate={monate} zeile={offeneZeile} aktionen={bearbeiten} busy={busy} />
           )}
           <ScrollBox label="Je Monat">
             <table className="report-table plan-je-monat">

@@ -4,10 +4,14 @@ import {
   formatTaxRate,
   PLAN_HERKUENFTE,
   PLAN_KOSTENARTEN,
+  planKostenartText,
   planMonate,
   planZeileSchluessel,
   VON_HAND_AUSGENOMMEN,
   wirtschaftsjahr,
+  type BasisPoints,
+  type Cents,
+  type PlanKostenart,
   type PlanZeile,
   type TaxRate,
 } from "@haben/core";
@@ -18,6 +22,7 @@ import { z } from "zod/mini";
 import { ConfirmDialog } from "../../components/ConfirmDialog.tsx";
 import { NoticeBanner } from "../../components/NoticeBanner.tsx";
 import { PlanAusgenommen } from "../../components/PlanAusgenommen.tsx";
+import { PlanNeuVorbelegen } from "../../components/PlanNeuVorbelegen.tsx";
 import { PlanTabelle } from "../../components/PlanTabelle.tsx";
 import { PlanVorgaben, prozentText, useReglerEingabe } from "../../components/PlanVorgaben.tsx";
 import { JahrAuswahl, Zeitraumwahl } from "../../components/Zeitraumwahl.tsx";
@@ -29,7 +34,7 @@ import { tabTitel } from "../../lib/tab-titel.ts";
 import { useAction, type Notice } from "../../lib/use-action.ts";
 import { useFokusInListe } from "../../lib/use-fokus-in-liste.ts";
 import { useFokusNachSperre } from "../../lib/use-fokus-nach-sperre.ts";
-import { createBwaPlan, deleteBwaPlan, getBwaPlanSeite, updateBwaPlan } from "../../server/functions/bwa-plan.ts";
+import { createBwaPlan, deleteBwaPlan, getBwaPlanSeite, updateBwaPlan, updateBwaPlanMonat, updateBwaPlanRegler } from "../../server/functions/bwa-plan.ts";
 import type { Plan, PlanSeite, PlanVorschlag } from "../../server/modules/auswertungen/index.ts";
 import styles from "../../styles/auswertungen.css?url";
 import planStyles from "../../styles/plan.css?url";
@@ -115,7 +120,8 @@ interface Aktion {
    * Speichert, lädt neu und meldet den Erfolg, ohne `art` mit Fokus: Der Knopf dazu ist danach weg. `ruhig` bleibt die Seite an
    * ihrer Stelle
    */
-  speichern: (arbeit: () => Promise<unknown>, erfolg: string, art?: { ruhig: true }) => Promise<void>;
+  speichern: (arbeit: () => Promise<unknown>, erfolg: string, art?: { ruhig: true }) => Promise<boolean>;
+  ausfuehren: (arbeit: () => Promise<unknown>) => Promise<boolean>;
 }
 
 /** Hält die Meldung über den Wechsel zwischen Vorschlag und gespeichertem Plan */
@@ -130,8 +136,9 @@ function PlanInhalt({ seite, schreiben }: { seite: PlanSeite; schreiben: boolean
       await router.invalidate({ sync: true });
     });
     if (ok) setNotice({ tone: "ok", text: erfolg, ...(art ?? { fokus: true }) });
+    return ok;
   };
-  const aktion = { busy, setNotice, speichern };
+  const aktion = { busy, setNotice, speichern, ausfuehren: run };
   return (
     <>
       <NoticeBanner notice={notice} />
@@ -267,10 +274,16 @@ function NeuerPlan({ seite: { jahr, form }, vorschlag, aktion: { busy, setNotice
 
 const planText = (z: PlanZeile, ja: boolean, wo: "Plan" | "Vorschlag") => `${postenName(z)} zählt im ${wo} ${ja ? "jetzt mit" : "nicht mehr"}.`;
 
-function GespeicherterPlan({ seite: { jahr, form, planbar, steuerregeln }, plan, schreiben, aktion: { busy, speichern } }: PlanProps & { plan: Plan }) {
+function GespeicherterPlan({ seite: { jahr, form, planbar, steuerregeln, quellenGeaendert }, plan, schreiben, aktion }: PlanProps & { plan: Plan }) {
+  const { busy, speichern } = aktion;
   const { wirtschaftsjahr: wj } = Route.useRouteContext();
   const { zeile } = Route.useSearch();
-  const [aendern, loeschen] = [useServerFn(updateBwaPlan), useServerFn(deleteBwaPlan)];
+  const [aendern, loeschen, monatAendern, reglerAendern] = [
+    useServerFn(updateBwaPlan),
+    useServerFn(deleteBwaPlan),
+    useServerFn(updateBwaPlanMonat),
+    useServerFn(updateBwaPlanRegler),
+  ];
   const [fragt, setFragt] = useState(false);
   const { id, version, basis, verteilung, regler, reglerJeKostenart } = plan;
   const merken = useFokusInListe(busy);
@@ -290,8 +303,26 @@ function GespeicherterPlan({ seite: { jahr, form, planbar, steuerregeln }, plan,
   const satzWaehlen = (z: PlanZeile, steuersatz: TaxRate) => {
     if (!busy) void setzen(z, { steuersatz }, `${postenName(z)}: Steuersatz ${formatTaxRate(steuersatz)} gespeichert.`);
   };
+  const monatSpeichern = (kostenart: PlanKostenart, monat: string, betrag: Cents | null) => {
+    if (busy) return;
+    const name = planKostenartText(kostenart);
+    void speichern(
+      () => monatAendern({ data: { id, jahr, version, kostenart, monat, betrag } }),
+      betrag === null ? `${name}: Monat zurück zur Vorbelegung.` : `${name}: Monatswert von Hand gespeichert.`,
+      { ruhig: true },
+    );
+  };
+  const reglerSpeichern = (kostenart: PlanKostenart, neu: BasisPoints) => {
+    if (busy) return;
+    void speichern(
+      () => reglerAendern({ data: { id, jahr, version, kostenart, regler: neu } }),
+      `${planKostenartText(kostenart)}: Veränderung ${prozentText(neu)} % gespeichert.`,
+      { ruhig: true },
+    );
+  };
   return (
     <>
+      {schreiben && <PlanNeuVorbelegen plan={plan} planbar={planbar} quellenGeaendert={quellenGeaendert} jahrName={jahrText(jahr, wj)} aktion={aktion} />}
       {plan.zeitraumGeaendert && (
         <div className="banner banner-warn" role="note">
           Dein Wirtschaftsjahr hat sich seit dem Anlegen geändert, die Monate passen nicht mehr.
@@ -307,6 +338,9 @@ function GespeicherterPlan({ seite: { jahr, form, planbar, steuerregeln }, plan,
         jahr={jahrText(jahr, wj)}
         offen={zeile}
         busy={busy}
+        bearbeiten={
+          schreiben && !plan.zeitraumGeaendert ? { version, regler, reglerJeKostenart, onMonat: monatSpeichern, onRegler: reglerSpeichern } : undefined
+        }
         steuer={plan.zeitraumGeaendert ? undefined : { regeln: steuerregeln, ab: plan.monate[0]!, onWahl: schreiben ? satzWaehlen : undefined }}
         onAusnehmen={schreiben ? (z, knopf) => planen(z, VON_HAND_AUSGENOMMEN, knopf) : undefined}
       />

@@ -1,4 +1,4 @@
-import { gewinnermittlungImZeitraum, wirtschaftsjahrZu, type BwaForm, type PlanSteuerregeln, type PlanVorgaben } from "@haben/core";
+import { gewinnermittlungImZeitraum, planQuellenGeaendert, wirtschaftsjahrZu, type BwaForm, type PlanSteuerregeln, type PlanVorgaben } from "@haben/core";
 import { db, schema, type Db, type Tx } from "../../db/index.ts";
 import { today } from "../../today.ts";
 import { kleinunternehmerHistory, loadCompany, wirtschaftsjahrEinstellung } from "../stammdaten/index.ts";
@@ -22,6 +22,8 @@ export interface PlanSeite {
   steuerregeln: PlanSteuerregeln;
   /** Nur ohne Plan, nur in einem planbaren Jahr und nur für wen ihn anlegen darf: Er nennt auch Beträge aus Entwürfen */
   vorschlag: PlanVorschlag | null;
+  /** Nur für den Inhaber und nur bei einem gespeicherten, noch planbaren Plan: Quellen sind seit dem Speichern anders */
+  quellenGeaendert: boolean;
 }
 
 /** Wirtschaftsjahre, die einen Plan haben oder für die sich einer anlegen lässt */
@@ -43,6 +45,11 @@ export async function planSeite(
   const zeitraum = plan?.zeitraum ?? planjahr;
   // Ein künftiges Jahr nach seinem Beginn, sonst nach heute: Nur ab heute rechnet die Vorschau mit den Sätzen
   const stichtag = zeitraum && zeitraum.von > today() ? zeitraum.von : today();
+  // Gespeicherte Pläne vergleicht nur der Inhaber mit frisch gelesenen Quellen; die Steuerberatung bekommt weder Vorschlag noch Diff.
+  const frisch =
+    mitVorschlag && planjahr
+      ? await planVorschlagen(jahr, plan ? { verteilung: plan.verteilung, regler: plan.regler, reglerJeKostenart: plan.reglerJeKostenart } : vorgaben, q)
+      : null;
   return {
     jahr,
     jahre: await planJahre(company, q),
@@ -50,6 +57,7 @@ export async function planSeite(
     planbar: planjahr !== undefined,
     plan,
     steuerregeln: { kleinunternehmer: (await kleinunternehmerHistory(q))(stichtag), ohneVorsteuerabzug: company.ohneVorsteuerabzug },
-    vorschlag: mitVorschlag && !plan && zeitraum ? await planVorschlagen(jahr, vorgaben, q) : null,
+    vorschlag: !plan ? frisch : null,
+    quellenGeaendert: plan && frisch ? planQuellenGeaendert(plan, frisch.zeilen, frisch.basis) : false,
   };
 }

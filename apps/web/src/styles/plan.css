@@ -27,3 +27,18 @@
   .plan-tabelle tbody th a { display: inline-flex; align-items: center; min-height: 44px; }
 }
 .form-row.plan-vorgaben { grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 320px)); align-items: start; }
+/* Gespeicherten Plan bearbeiten (#1611): die Kostenarten bleiben in einer eigenen ScrollBox, die Seite selbst nie. */
+.plan-bearbeitung { margin-top: 24px; }
+.plan-bearbeitung h3 { margin-bottom: 8px; font-size: 1rem; }
+.plan-bearbeitung-tabelle { margin-top: 16px; }
+.plan-bearbeitung-tabelle caption { padding: 0 8px 8px; text-align: left; font-weight: 600; }
+.plan-bearbeitung-tabelle .field { min-width: 112px; }
+.plan-bearbeitung-tabelle input { max-width: 120px; }
+@media (max-width: 720px) {
+  /* Das Gesamt steht weiterhin in der vorhandenen Monatsliste darunter; hier zählt jede Kostenart für sich. */
+  .plan-bearbeitung-tabelle :is(th, td):last-child { display: none; }
+  .plan-bearbeitung-tabelle .field { min-width: 96px; }
+  .plan-bearbeitung-tabelle input { max-width: 96px; }
+}
+/* Diff der Neu-Vorbelegen-Vorschau (#1611): Monatsname und Jahr bleiben in einer Zeile, die Tabelle rollt in ihrer ScrollBox. */
+.plan-diff-monat { white-space: nowrap; }

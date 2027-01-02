@@ -40,6 +40,7 @@ describe.skipIf(!testDatabaseUrl)("Planungsseite (Postgres, #1611)", () => {
       planbar: true,
       plan: null,
       vorschlag: { basis: null, zeilen: [], andereGewinnermittlung: false },
+      quellenGeaendert: false,
       steuerregeln: { kleinunternehmer: false, ohneVorsteuerabzug: false },
     });
   });
@@ -107,6 +108,36 @@ describe.skipIf(!testDatabaseUrl)("Planungsseite (Postgres, #1611)", () => {
       (await auswertungen.planSeite(2027, vorgaben, true)).vorschlag!.zeilen.map((z) => [z.betraege[0], z.betraege.reduce<number>((s, b) => s + b!, 0)]);
     expect(await januar(VORGABEN)).toEqual([[105_000, 420_000]]);
     expect(await januar({ ...VORGABEN, verteilung: "gleichmaessig" })).toEqual([[35_000, 420_000]]);
+  });
+
+  it("zeigt geänderte Quellen nur dem Inhaber, nicht der Steuerberatung", async () => {
+    const { createManualEntry } = await import("../buchhaltung/manual.ts");
+    const buchen = (datum: string, betrag: number) =>
+      createManualEntry(
+        "test-user",
+        {
+          date: datum,
+          description: "Erfundene Miete",
+          lines: [
+            { account: "4210", debit: betrag, credit: 0 },
+            { account: "1890", debit: 0, credit: betrag },
+          ],
+        },
+        uhr.heute,
+      );
+    await buchen("2026-01-10", 100_000);
+    const vorschlag = (await auswertungen.planSeite(2027, VORGABEN, true)).vorschlag!;
+    await auswertungen.planAnlegen("test-user", 2027, {
+      ...VORGABEN,
+      basis: { von: vorschlag.basis!.von, bis: vorschlag.basis!.bis },
+      zeilen: vorschlag.zeilen,
+    });
+    expect((await auswertungen.planSeite(2027, VORGABEN, true)).quellenGeaendert).toBe(false);
+    await buchen("2026-07-10", 300_000);
+    expect((await auswertungen.planSeite(2027, VORGABEN, true)).quellenGeaendert).toBe(true);
+    const rat = await auswertungen.planSeite(2027, VORGABEN, false);
+    expect(rat.quellenGeaendert).toBe(false);
+    expect(rat.vorschlag).toBeNull();
   });
 
   it("öffnet bei abweichendem Wirtschaftsjahr das laufende, nicht das Kalenderjahr", async () => {

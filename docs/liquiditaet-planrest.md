@@ -46,5 +46,5 @@ Kleinunternehmer haben keinen, und wer keine Vorsteuer abzieht, wählt ihn nur b
 
 - **Fehlt:** Abschreibungen samt sofort abgeschriebener Geräte, sonstige Erlöse wie die Privatnutzung, Eigenleistungen, neutrale Posten und die Steuern vom Einkommen und Ertrag. Dabei fließt kein Geld, oder die Vorschau rechnet sie selbst. Eine Anschaffung trägst du als [Planposten](liquiditaet-planposten.md) ein.
 - **Planposten** haben keine Kostenart und gehen nicht vom Plan ab. Trag dort nur ein, was nicht schon im Plan steckt.
-- **Belege von Hand:** Erfasst du den Beleg eines geplanten Vertrags von Hand, geht er vom Geschätzten ab. Ersetzt du einen Vertrag durch einen neuen, gilt das für den neuen, bis du den Plan neu anlegst.
+- **Belege von Hand:** Erfasst du den Beleg eines geplanten Vertrags von Hand, geht er vom Geschätzten ab. Ersetzt du einen Vertrag durch einen neuen, gilt das für den neuen, bis du den Plan neu anlegst oder neu vorbelegst.
 - **Privat Gezahltes:** Hast du bisher auch privat gezahlt, etwa Fahrten mit dem eigenen Auto, steckt das im geplanten Betrag, und die Vorschau zeigt etwas zu viel Abfluss.

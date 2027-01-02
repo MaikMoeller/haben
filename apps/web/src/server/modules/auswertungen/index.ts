@@ -110,10 +110,13 @@ export {
   PlanError,
   planLaden,
   planLoeschen,
+  planReglerSchema,
   planSchema,
   type Plan,
   type PlanEingabe,
 } from "./plan-speicher.ts";
+export { planMonatAendern, planReglerAendern } from "./plan-bearbeiten.ts";
+export { planNeuVorbelegung, planNeuVorbelegungSpeichern, type PlanNeuVorbelegung } from "./plan-neu-vorbelegen.ts";
 export { planJahre, planSeite, type PlanSeite } from "./plan-seite.ts";
 export { gezahltJeKostenart, planVorschlagen, type PlanVorschlag } from "./plan-vorbelegung.ts";
 export { vertraegeLaden } from "./plan-vertraege.ts";

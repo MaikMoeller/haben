@@ -3,6 +3,7 @@ import { createElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { PlanAusgenommen } from "./PlanAusgenommen.tsx";
+import type { PlanBearbeitungsAktionen } from "./PlanBearbeitung.tsx";
 import { PlanBestandteile, type PlanSteuer } from "./PlanBestandteile.tsx";
 import { PlanTabelle } from "./PlanTabelle.tsx";
 
@@ -62,6 +63,33 @@ describe("Tabellen der Planung (#1611)", () => {
     expect(beide).toContain(`<th scope="row">Betriebliche Steuern${herkunft}</div>`);
     expect(beide).toContain(`Haftpflicht AG${herkunft} · Versicherungen und Beiträge</div>`);
     expect(tabelle([{ ...POLICE, ausgenommen: null }], undefined)).not.toContain("Versicherungen und Beiträge");
+  });
+
+  it("bindet die Bearbeitung nur ein, wenn der gespeicherte Plan sie ausdrücklich freigibt", () => {
+    const aktionen: PlanBearbeitungsAktionen = {
+      version: 3,
+      regler: 0,
+      reglerJeKostenart: {},
+      onMonat: () => {},
+      onRegler: () => {},
+    };
+    const zeilen = [z({ kostenart: "versicherungen", betraege: [60_000] }), z({ kostenart: "betrieblicheSteuern", betraege: [42_000] })];
+    const html = renderToStaticMarkup(
+      createElement(PlanTabelle, {
+        form: "form43",
+        zeilen,
+        monate: ["2027-01-01"],
+        titel: "Plan 2027",
+        jahr: "2027",
+        offen: "steuernVersicherungenBeitraege",
+        onAusnehmen: undefined,
+        busy: false,
+        bearbeiten: aktionen,
+      }),
+    );
+    expect(html).toContain("Monatswerte bearbeiten");
+    expect(html.match(/Veränderung [^<]* in %/g)).toHaveLength(2);
+    expect(tabelle(zeilen, undefined)).not.toContain("Monatswerte bearbeiten");
   });
 
   it("nennt einen Posten ohne Namen überall nach seiner Kostenart", () => {

@@ -7,7 +7,7 @@ import type { PlanAusgenommen } from "../../components/PlanAusgenommen.tsx";
 import type { PlanTabelle } from "../../components/PlanTabelle.tsx";
 import type { PlanVorgaben } from "../../components/PlanVorgaben.tsx";
 import type { createBwaPlan, updateBwaPlan } from "../../server/functions/bwa-plan.ts";
-import type { Plan, PlanSeite } from "../../server/modules/auswertungen/index.ts";
+import type { Plan, PlanNeuVorbelegung, PlanSeite } from "../../server/modules/auswertungen/index.ts";
 
 type Suche = Record<string, unknown>;
 interface Bauteile {
@@ -30,6 +30,10 @@ const t = vi.hoisted(() => ({
   laedt: false,
   anlegen: vi.fn(),
   aendern: vi.fn(),
+  monat: vi.fn(),
+  regler: vi.fn(),
+  vorschau: vi.fn(),
+  neuSpeichern: vi.fn(),
   laden: vi.fn(),
   loeschen: vi.fn(),
 }));
@@ -68,6 +72,10 @@ vi.mock("@tanstack/react-router", () => ({
 vi.mock("../../server/functions/bwa-plan.ts", () => ({
   createBwaPlan: t.anlegen,
   updateBwaPlan: t.aendern,
+  updateBwaPlanMonat: t.monat,
+  updateBwaPlanRegler: t.regler,
+  previewBwaPlanNeuVorbelegung: t.vorschau,
+  saveBwaPlanNeuVorbelegung: t.neuSpeichern,
   deleteBwaPlan: t.loeschen,
   getBwaPlanSeite: t.laden,
 }));
@@ -140,11 +148,11 @@ const ausnehmen = (z: PlanZeile) => {
 
 const steuerregeln = { kleinunternehmer: false, ohneVorsteuerabzug: false };
 const vorschlagSeite = (): PlanSeite => ({
-  ...{ jahr: 2027, jahre: [2026, 2027, 2028], form: "form43", planbar: true, plan: null, steuerregeln },
+  ...{ jahr: 2027, jahre: [2026, 2027, 2028], form: "form43", planbar: true, plan: null, steuerregeln, quellenGeaendert: false },
   vorschlag: { basis: { ...BASIS, art: "vorjahr" }, zeilen: [REST, NOTAR, MESSE], andereGewinnermittlung: false },
 });
 const planSeite = (plan: Partial<Plan> = {}): PlanSeite => ({
-  ...{ jahr: 2027, jahre: [2026, 2027, 2028], form: "form43", planbar: true, vorschlag: null, steuerregeln },
+  ...{ jahr: 2027, jahre: [2026, 2027, 2028], form: "form43", planbar: true, vorschlag: null, steuerregeln, quellenGeaendert: false },
   plan: {
     ...{ id: "plan-1", version: 3, jahr: 2027, zeitraum: { von: "2027-01-01", bis: "2027-12-31" }, werte: [] },
     ...{ basis: BASIS, verteilung: "gleichmaessig", regler: 250, reglerJeKostenart: { raum: 700 }, zeilen: [REST, NOTAR, MESSE] },
@@ -153,10 +161,28 @@ const planSeite = (plan: Partial<Plan> = {}): PlanSeite => ({
   },
 });
 
+const neueVorschau = (): PlanNeuVorbelegung => ({
+  plan: { basis: BASIS, verteilung: "gleichmaessig", regler: 250, reglerJeKostenart: { raum: 700 }, zeilen: [REST] },
+  diff: {
+    basisGeaendert: false,
+    zeilen: [
+      {
+        schluessel: "sonstigeKosten|vorjahr|",
+        art: "geaendert",
+        vorher: REST,
+        nachher: { ...REST, betraege: Array<number>(MONATE).fill(2_000) },
+        monate: [{ monat: "2027-01-01", vorher: 1_000, nachher: 2_000 }],
+      },
+    ],
+  },
+  andereGewinnermittlung: false,
+});
+
 beforeEach(() => {
   t.slots = [];
   Object.assign(t, { search: {}, gruendung: null, rolle: "inhaber", laedt: false });
-  for (const f of [t.anlegen, t.aendern, t.loeschen]) f.mockClear();
+  for (const f of [t.anlegen, t.aendern, t.monat, t.regler, t.neuSpeichern, t.loeschen]) f.mockClear();
+  t.vorschau.mockReset();
 });
 
 describe("Planungsseite: Vorschlag (#1611)", () => {
@@ -367,6 +393,50 @@ describe("Planungsseite: gespeicherter Plan (#1611)", () => {
   });
   const kopf = { basis: BASIS, verteilung: "gleichmaessig" as const, regler: 250, reglerJeKostenart: { raum: 700 } };
 
+  it("reicht Hand-Monate inklusive 0 und null sowie den Regler mit Kostenart an die eigenen Serverfunktionen", () => {
+    zeige();
+    const aktionen = bauteil("tabelle").bearbeiten;
+    expect(aktionen).toMatchObject({ version: 3, regler: 250, reglerJeKostenart: { raum: 700 } });
+    aktionen!.onMonat("raum", "2027-01-01", 0);
+    aktionen!.onMonat("raum", "2027-01-01", null);
+    aktionen!.onRegler("raum", 1_000);
+    expect(t.monat).toHaveBeenNthCalledWith(1, {
+      data: { id: "plan-1", jahr: 2027, version: 3, kostenart: "raum", monat: "2027-01-01", betrag: 0 },
+    });
+    expect(t.monat).toHaveBeenNthCalledWith(2, {
+      data: { id: "plan-1", jahr: 2027, version: 3, kostenart: "raum", monat: "2027-01-01", betrag: null },
+    });
+    expect(t.regler).toHaveBeenCalledExactlyOnceWith({
+      data: { id: "plan-1", jahr: 2027, version: 3, kostenart: "raum", regler: 1_000 },
+    });
+  });
+
+  it("zeigt den Quellenhinweis nur dem Inhaber und verändert ohne dessen Klick nichts", () => {
+    t.seite = { ...planSeite(), quellenGeaendert: true };
+    const text = () =>
+      zeige()
+        .filter((e) => e.props.role === "note")
+        .map((e) => [e.props.children].flat().join(""))
+        .join(" ");
+    expect(text()).toMatch(/Quellen.*geändert/);
+    expect(text()).toMatch(/unverändert/);
+    expect(t.aendern).not.toHaveBeenCalled();
+    t.rolle = "steuerberatung";
+    expect(text()).not.toMatch(/Quellen.*geändert/);
+  });
+
+  it("zeigt erst die live geladene Neu-Vorbelegen-Vorschau und speichert nur ihren gezeigten Stand", async () => {
+    const vorschau = neueVorschau();
+    t.vorschau.mockResolvedValue(vorschau);
+    expect(knopf("Neu vorbelegen")).toBeDefined();
+    await klick("Neu vorbelegen");
+    expect(t.vorschau).toHaveBeenCalledExactlyOnceWith({ data: { id: "plan-1", jahr: 2027, version: 3 } });
+    expect(t.neuSpeichern).not.toHaveBeenCalled();
+    expect(zeige().some((e) => String(e.props.children).includes("Noch nicht gespeichert"))).toBe(true);
+    await klick("Neu vorbelegen speichern");
+    expect(t.neuSpeichern).toHaveBeenCalledExactlyOnceWith({ data: { id: "plan-1", jahr: 2027, version: 3, vorschau: vorschau.plan } });
+  });
+
   it("übernimmt genau den gewählten Posten, der Rest und die Vorgaben bleiben", () => {
     uebernehmen(NOTAR);
     const gespeichert: Parameters<typeof updateBwaPlan>[0] = {
@@ -454,6 +524,8 @@ describe("Planungsseite: gespeicherter Plan (#1611)", () => {
   it("gibt der Steuerberatung nichts zum Ändern", () => {
     t.rolle = "steuerberatung";
     expect(knopf("Plan löschen")).toBeUndefined();
+    expect(knopf("Neu vorbelegen")).toBeUndefined();
+    expect(bauteil("tabelle").bearbeiten).toBeUndefined();
     expect([bauteil("tabelle").onAusnehmen, bauteil("ausgenommen").onUebernehmen]).toEqual([undefined, undefined]);
   });
 });
