@@ -243,6 +243,7 @@ export {
   listFinalDeliveryNotes,
   cancellationsAndReplacements,
 } from "./delivery-notes-list.ts";
+export { listConfirmationsWithDelivery } from "./confirmations-list.ts";
 export { billableDeliveryNotes, billingState } from "./delivery-note-billable.ts";
 export { deliveryNoteRefs, hasDeliveryNoteLines, invoicesOfNotes } from "./delivery-note-billed.ts";
 export { deliveryNotesToInvoice } from "./delivery-notes-invoice.ts";

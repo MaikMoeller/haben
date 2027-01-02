@@ -43,14 +43,14 @@ Im Einrichtungsassistenten blendet „Nein“ die Menüpunkte der Frage aus, „
     | --- | --- |
     | Angebote | der Hinweis auf [ablaufende Angebote](angebote-versenden.md#nachfassen) unter **Zu erledigen** |
     | Auftragsbestätigungen | die Knöpfe zur Auftragsbestätigung am Angebot |
-    | Lieferscheine | „Lieferschein anlegen“ an Auftragsbestätigung und Rechnung, und solange es noch keinen Lieferschein gibt, „Lieferscheine“ an Auftragsbestätigung, Rechnung und Angebot |
+    | Lieferscheine | „Lieferschein anlegen“ an Auftragsbestätigung und Rechnung, und solange es noch keinen Lieferschein gibt, „Lieferscheine“ an Auftragsbestätigung, Rechnung und Angebot; **Zu liefern** und **Geliefert** über den Auftragsbestätigungen |
     | Artikel | die Rabatte auf Artikel am Kontakt |
     | Zeiteinträge | der Knopf „Zeiteinträge“ am Kontakt |
     | Textbausteine | der Link in den Firmendaten |
     | Dauerbelege | „Als Vorlage anlegen“ und „Als Dauerbeleg anlegen“ im Menü `⋯` am Beleg, der Hinweis „Wiederkehrende Rechnung?“ |
     | Kasse | „Barzahlung in der Kasse erfassen“ an der Rechnung |
 
-- **Rechnungen schreiben:** Die Knöpfe zum Schreiben, Abrechnen und Kopieren entfallen. Wiederkehrende Rechnungen, Storno, Korrektur, Ersatzrechnung und das Hochladen von Ausgangsrechnungen bleiben verfügbar.
+- **Rechnungen schreiben:** Die Knöpfe zum Schreiben, Abrechnen und Kopieren und der Filter **Zu berechnen** über den Auftragsbestätigungen entfallen. Wiederkehrende Rechnungen, Storno, Korrektur, Ersatzrechnung und das Hochladen von Ausgangsrechnungen bleiben verfügbar.
 - **Mahnwesen:** Haben blendet den Reiter und die Einstiege zum Mahnen aus. Überfällige Rechnungen führen von der Übersicht zur Rechnungsliste.
 - **ELSTER-Hinweise in der Übersicht:** dieselbe Auswahl wie „Meldungen gibt die Steuerberatung ab“ unter Einstellungen › ELSTER, siehe [ELSTER einrichten](einrichtung-elster.md#wenn-die-steuerberatung-die-meldungen-abgibt).
 

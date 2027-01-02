@@ -9,22 +9,25 @@ import { Field } from "./Field.tsx";
  * damit ein Screenreader nach dem Tippen hört, wie viele Einträge noch passen. `aktion` gilt für alle gezeigten Einträge
  * und steht neben ihrer Zahl, etwa „Als ZIP herunterladen (14)“ (`ListeAlsZip`). `veraltet`: Der Server wählt gerade neu aus;
  * die alte Zahl bleibt blass stehen und die Aktion hält unsichtbar ihren Platz, damit die Leiste nicht springt.
+ * `hoechstens`: der längste Zähler dieser Liste (`zaehlerHoechstens`). Er hält seinen Platz frei, damit die Chips beim Filtern stehen bleiben.
  */
 export function FilterLeiste({
   label,
   zaehler,
   aktion,
   veraltet = false,
+  hoechstens,
   children,
 }: {
   label: string;
   zaehler: string;
+  hoechstens?: string;
   aktion?: ReactNode;
   veraltet?: boolean;
   children: ReactNode;
 }) {
   const zahl = (
-    <p className="filter-zaehler" role="status">
+    <p className="filter-zaehler" role="status" style={hoechstens ? { minWidth: `${hoechstens.length}ch`, textAlign: "right" } : undefined}>
       {zaehler}
     </p>
   );
@@ -71,6 +74,12 @@ export function zaehlerText(gezeigt: number, gesamt: number, [einzahl, mehrzahl,
   const zahl = (n: number) => n.toLocaleString("de-DE");
   if (gezeigt === gesamt) return `${zahl(gesamt)} ${gesamt === 1 ? einzahl : mehrzahl}`;
   return `${zahl(gezeigt)} von ${zahl(gesamt)} ${gesamt === 1 ? einzahl : mehrzahlDativ}`;
+}
+
+/** Der längste Zähler, den eine Liste dieser Größe zeigen kann: „9 von 9 Belegen“ */
+export function zaehlerHoechstens(gesamt: number, [einzahl, mehrzahl, mehrzahlDativ = mehrzahl]: readonly [string, string, string?]): string {
+  const zahl = gesamt.toLocaleString("de-DE");
+  return `${zahl} von ${zahl} ${gesamt === 1 ? einzahl : mehrzahlDativ}`;
 }
 
 /**

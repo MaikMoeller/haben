@@ -12,32 +12,43 @@ import {
   confirmationsSentByMail,
   quoteBilledProblem,
   createOrderConfirmation,
-  deliveryStatusByConfirmation,
   getOrderConfirmation,
+  listConfirmationsWithDelivery,
   listDeliveryNotes,
-  listOrderConfirmations,
   mailsForConfirmation,
   orderConfirmationCount,
   orderConfirmationInputSchema,
   undeliveredMailsOf,
 } from "../modules/rechnungen/index.ts";
-import { editorArticles, listCustomerChoicesWithReferences, listTextBlocks, listUnits, loadCompany, standardTexte } from "../modules/stammdaten/index.ts";
+import {
+  editorArticles,
+  listCustomerChoicesWithReferences,
+  listTextBlocks,
+  listUnits,
+  loadCompany,
+  loadEinrichtung,
+  standardTexte,
+} from "../modules/stammdaten/index.ts";
 import { today } from "../today.ts";
-import { detailId } from "./schemas.ts";
+import { ausblendungLesen } from "../../lib/bereiche.ts";
+import { BESTAETIGUNGSFILTER } from "../../lib/verkaufslisten.ts";
+import { detailId, verkaufslisteSchema } from "./schemas.ts";
 
 const PAGE_SIZE = 50;
 
 export const getOrderConfirmations = createServerFn({ method: "GET" })
   .middleware([authMiddleware])
-  .validator(z.object({ search: z.string().trim().max(100).optional(), page: z.int().min(1).max(10_000_000).optional() }))
-  .handler(async ({ data }) => {
+  .validator(verkaufslisteSchema.extend({ status: z.enum(BESTAETIGUNGSFILTER).optional() }))
+  .handler(async ({ data: { page, ...filter } }) => {
+    // Ohne Lieferscheine (Einstellungen › Bereiche) ist zu berechnen, was bestätigt ist, sonst nur Geliefertes
+    const einrichtung = filter.status === "berechnen" ? await loadEinrichtung() : null;
+    const nurGeliefertes = !ausblendungLesen(einrichtung?.ausgeblendeteBereiche ?? []).includes("/lieferscheine");
     const [list, alle] = await Promise.all([
-      listOrderConfirmations({ search: data.search, limit: PAGE_SIZE, offset: ((data.page ?? 1) - 1) * PAGE_SIZE }),
-      data.search ? orderConfirmationCount() : null,
+      listConfirmationsWithDelivery({ ...filter, nurGeliefertes, limit: PAGE_SIZE, offset: ((page ?? 1) - 1) * PAGE_SIZE }),
+      orderConfirmationCount(),
     ]);
-    const ids = list.data.map((row) => row.id);
-    const [states, mailed] = await Promise.all([deliveryStatusByConfirmation(ids), confirmationsSentByMail(ids)]);
-    return { ...list, data: list.data.map((row) => ({ ...row, delivery: states.get(row.id)!, mailed: mailed.has(row.id) })), alle: alle ?? list.total };
+    const mailed = await confirmationsSentByMail(list.data.map((row) => row.id));
+    return { ...list, data: list.data.map((row) => ({ ...row, mailed: mailed.has(row.id) })), alle };
   });
 
 export const getNewOrderConfirmation = createServerFn({ method: "GET" })

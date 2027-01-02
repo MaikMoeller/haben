@@ -2,6 +2,7 @@ import { notFound } from "@tanstack/react-router";
 import { z } from "zod";
 import { ERSTES_JAHR, HOECHSTENS_JAHRE, LETZTES_JAHR } from "../../lib/jahre.ts";
 import { HOECHSTE_SCHWELLE } from "../../lib/kunden-auswahl.ts";
+import { zeitraumFelder } from "../../lib/listen-zeitraum.ts";
 import { kalenderjahr } from "@haben/core";
 
 /** Geschäftsjahr in Eingaben der Server Functions und Download-Routen */
@@ -27,6 +28,13 @@ export function detailId(id: string): string {
 
 /** Suche einer Liste in Positionen und Texten (#2075); so lang wie das Suchfeld der Belegliste annimmt */
 export const textSucheSchema = z.object({ suche: z.string().max(200) });
+
+/** Suche, Zeitraum und Seite der Listen von Auftragsbestätigungen und Lieferscheinen; `status` kommt je Liste dazu */
+export const verkaufslisteSchema = z.object({
+  search: z.string().trim().max(100).optional(),
+  page: z.int().min(1).max(10_000_000).optional(),
+  ...zeitraumFelder,
+});
 
 /** Stand eines Entwurfs beim Festschreiben und beim Speichern davor (draft-version.ts) */
 export const draftVersionSchema = z.string().regex(/^[0-9a-f]{32}$/);

@@ -1,8 +1,8 @@
-import { and, asc, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { db, schema, type Db, type Tx } from "../../db/index.ts";
 import { cancelledIds } from "./cancelled-invoices.ts";
-import { invoicedByPosition } from "./confirmation-invoiced.ts";
-import { confirmationOfLine, invoicesNaming, invoicesOfNotes, onInvoice } from "./delivery-note-billed.ts";
+import { billedByConfirmation } from "./confirmation-invoiced.ts";
+import { invoicesNaming, invoicesOfNotes, onInvoice } from "./delivery-note-billed.ts";
 import { activeDeliveryNote } from "./delivery-note-changes.ts";
 import { deliveredByConfirmation } from "./delivery-notes.ts";
 import { cancellationsAndReplacements } from "./delivery-notes-list.ts";
@@ -36,33 +36,7 @@ const key = (confirmationId: string, position: number) => `${confirmationId}:${p
 /** Geliefert und noch nicht berechnet, je `${bestätigung}:${position}` */
 async function openDeliveries(q: Db | Tx, confirmationIds: string[]): Promise<Map<string, number>> {
   const open = await deliveredByConfirmation(q, confirmationIds);
-  if (confirmationIds.length === 0) return open;
-  const l = schema.invoiceLines;
-  const inv = schema.invoices;
-  const billed = await q
-    .select({
-      confirmationId: confirmationOfLine,
-      position: sql<number>`${l.confirmationPosition}`,
-      quantity: sql<string>`sum(${l.quantity})`,
-      corrected: sql<boolean>`bool_or(exists (select 1 from invoices c where c.corrects_id = ${inv.id} and c.kind = 'korrektur' and c.status = 'final'))`,
-    })
-    .from(l)
-    .innerJoin(inv, eq(inv.id, l.invoiceId))
-    .where(
-      and(inArray(confirmationOfLine, confirmationIds), eq(inv.kind, "rechnung"), isNotNull(l.confirmationPosition), sql`${inv.id} not in (${cancelledIds})`),
-    )
-    .groupBy(sql`1`, sql`2`);
-  // Was Korrekturen zurücknehmen, rechnet nur invoicedByPosition; eine Abfrage je Bestätigung, deshalb nur mit Korrektur
-  const corrected = [...new Set(billed.filter((row) => row.corrected).map((row) => row.confirmationId!))];
-  const exact = new Map<string, number>();
-  for (const id of corrected) {
-    const { final, drafts } = await invoicedByPosition(q, id);
-    for (const [position, quantity] of [...final, ...drafts]) exact.set(key(id, position), (exact.get(key(id, position)) ?? 0) + quantity);
-  }
-  for (const row of billed) {
-    const at = key(row.confirmationId!, row.position);
-    open.set(at, (open.get(at) ?? 0) - (exact.get(at) ?? Number(row.quantity)));
-  }
+  for (const [at, quantity] of await billedByConfirmation(q, confirmationIds)) open.set(at, (open.get(at) ?? 0) - quantity);
   return open;
 }
 

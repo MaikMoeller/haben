@@ -15,10 +15,11 @@ import {
 import { land } from "../../../lib/land.ts";
 import { jeReferenz, referenzWerte } from "../../../lib/referenzen.ts";
 import { buildNumberedConfirmationPdf, companyFilename, type NumberedConfirmationDocument } from "@haben/dokumente";
-import { and, asc, count, desc, eq, or, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, gte, lte, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import { formatDate } from "../../../lib/format.ts";
 import { datumImBereich } from "../../../lib/jahre.ts";
+import type { ListenZeitraum } from "../../../lib/listen-zeitraum.ts";
 import { withActor } from "../../db/actor.ts";
 import { db, schema, type Db, type Tx } from "../../db/index.ts";
 import { UserError } from "../../errors.ts";
@@ -354,8 +355,10 @@ export async function confirmationQuotePreview(id: string) {
   };
 }
 
-export async function listOrderConfirmations(query: { limit: number; offset: number; reference?: ExternalReference; search?: string }) {
+export async function listOrderConfirmations(query: { limit: number; offset: number; reference?: ExternalReference; search?: string } & ListenZeitraum) {
   const filter = and(
+    query.von ? gte(table.issueDate, query.von) : undefined,
+    query.bis ? lte(table.issueDate, query.bis) : undefined,
     query.reference ? byReference(query.reference) : undefined,
     query.search
       ? or(
@@ -370,7 +373,7 @@ export async function listOrderConfirmations(query: { limit: number; offset: num
   return { data: await withCancelledOn(db, rows), total: total!.count, limit: query.limit, offset: query.offset };
 }
 
-/** Alle Bestätigungen ohne Suche: Die Liste entscheidet damit zwischen Leerzustand und „Kein Treffer“ */
+/** Alle Bestätigungen ohne Suche und Filter: Die Liste entscheidet damit zwischen Leerzustand und „Kein Treffer“ */
 export async function orderConfirmationCount() {
   const [row] = await db.select({ count: count() }).from(table);
   return row!.count;

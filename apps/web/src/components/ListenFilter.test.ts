@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { z } from "zod/mini";
-import { entwurfNachAdresse, grenzeText, zaehlerText } from "./ListenFilter.tsx";
+import { entwurfNachAdresse, grenzeText, zaehlerHoechstens, zaehlerText } from "./ListenFilter.tsx";
 import { textInAdresse } from "../lib/text-in-adresse.ts";
 
 describe("Zähler rechts in der Filterleiste (#1974)", () => {
@@ -26,6 +26,13 @@ describe("Zähler rechts in der Filterleiste (#1974)", () => {
   it("schreibt große Zahlen mit Tausenderpunkt", () => {
     expect(zaehlerText(1234, 1234, buchungen)).toBe("1.234 Buchungen");
     expect(zaehlerText(12, 1234, buchungen)).toBe("12 von 1.234 Buchungen");
+  });
+
+  it("kennt den längsten Text einer Liste, kein anderer Zähler braucht mehr Platz", () => {
+    const belege = ["Beleg", "Belege", "Belegen"] as const;
+    expect(zaehlerHoechstens(1234, belege)).toBe("1.234 von 1.234 Belegen");
+    for (const gesamt of [1, 9, 1234])
+      for (const gezeigt of [0, 1, gesamt]) expect(zaehlerText(gezeigt, gesamt, belege).length).toBeLessThanOrEqual(zaehlerHoechstens(gesamt, belege).length);
   });
 
   it("nimmt nach „von“ auch bei Umsätzen den Dativ", () => {

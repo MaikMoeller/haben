@@ -73,7 +73,7 @@ Festgeschriebene Lieferscheine haben in der Liste **PDF herunterladen**, **Druck
 
 Alle Lieferscheine stehen unter **Verkauf › Lieferscheine**: Entwürfe zuerst, dann die festgeschriebenen, die neuesten zuerst, jeder mit Kunde, Lieferdatum, Bezug (Auftragsbestätigung oder Rechnung) und Status.
 
-Die Suche nimmt Nummer, Kunde oder Nummer des Bezugs.
+Die Suche nimmt Nummer, Kunde oder Nummer des Bezugs. Dazu filterst du nach **Zeitraum** (Lieferdatum) und Stand; durch eine Korrektur ersetzte Lieferscheine stehen nur unter **Alle**.
 
 Das PDF zeigt den Kopftext, Positionen mit Menge und Text, ohne Preise, und ein Feld für die Empfangsbestätigung, solange die [Gestaltung](beleggestaltung-logo.md#logo-und-blatt) es nicht abschaltet. Außerdem stehen darin:
 

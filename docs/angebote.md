@@ -11,7 +11,13 @@ Unter **Angebote** schreibst du Angebote mit demselben Editor wie Rechnungen. Ni
 
 Das Suchfeld über der Liste filtert nach Nummer, Kunde und Bruttobetrag, ab drei Zeichen auch nach [Positionen und Texten](suche.md#was-sie-findet).
 
-Die Suche bleibt beim Neuladen und Teilen der Adresse erhalten.
+Daneben wählst du einen **Zeitraum** nach Angebotsdatum (Jahr, Quartal, Monat oder eigener) und den Stand:
+
+- **Offen** umfasst auch abgelaufene Angebote, auf die der Kunde nicht geantwortet hat.
+- **Angenommen** zeigt angenommene Angebote, die noch nicht vollständig abgerechnet sind. Über eine Auftragsbestätigung abgerechnete bleiben auch hier, ebenso angenommene importierte, die das frühere Programm nicht als vollständig berechnet meldet.
+- **Erledigt** sind abgerechnete, abgelehnte und durch eine Revision ersetzte.
+
+Suche und Filter bleiben beim Neuladen und Teilen der Adresse erhalten.
 
 Rechts in jeder Zeile eines eigenen Angebots stehen dieselben Schnellaktionen wie in der [Rechnungsliste](rechnungen-liste.md#rechnungsliste-und-status), **Entwurf löschen** nur bei Entwürfen. [Importierte Angebote](angebote-abrechnen.md#importierte-angebote) haben keine.
 
